@@ -230,7 +230,9 @@ public final class MenuChannel {
             record("claimed", request, null, null, null);
             String kind = request.getStep();
             ChannelAnswer.Answer answer = ChannelAnswer.of(kind, step != null,
-                    actions.isOnReconnect() || worldQuit != null, mc.world != null, isJoining(mc.currentScreen));
+                    actions.isOnReconnect() || worldQuit != null, mc.world != null, isJoining(mc.currentScreen),
+                    ChannelAnswer.pausedSinglePlayer(mc.world != null, mc.getIntegratedServer() != null,
+                            pause.isPaused()));
             if (!request.isAccepted()) {
                 refuse(files, request, request.getRefusal(), request.getDetail());
             } else if (answer == ChannelAnswer.Answer.BUSY) {
@@ -241,6 +243,10 @@ public final class MenuChannel {
                 close(mc, files, request);
             } else if (answer == ChannelAnswer.Answer.QUIT_WORLD) {
                 quitWorld(mc, files, request);
+            } else if (answer == ChannelAnswer.Answer.PAUSED_SCREEN) {
+                // The paused game runs no bundle step and no inbox request: the channel works on
+                // the screen that pauses it, as on a menu.
+                takeScreenStep(mc, files, request, true);
             } else if (answer == ChannelAnswer.Answer.IN_WORLD) {
                 // In a world the command inbox is the channel. The detail says whether a screen
                 // pauses the game, which is why a command-inbox request may get no answer.
@@ -389,14 +395,10 @@ public final class MenuChannel {
             mc.shutdown();
             return;
         }
-        if (MenuRequest.SCREEN.equals(kind)) {
-            describe(mc, files, request);
-        } else if (MenuRequest.HOVER.equals(kind) || MenuRequest.POINTER.equals(kind) || MenuRequest.CLICK.equals(kind)
-                || MenuRequest.TYPE.equals(kind) || MenuRequest.CONFIG.equals(kind)) {
-            screenStep(mc, files, request);
-        } else if (MenuRequest.SCREENSHOT.equals(kind)) {
-            picture(mc, request);
-        } else if (MenuRequest.MODS.equals(kind)) {
+        if (takeScreenStep(mc, files, request, false)) {
+            return;
+        }
+        if (MenuRequest.MODS.equals(kind)) {
             mods(mc, request);
         } else if (MenuRequest.CREATE.equals(kind)) {
             create(mc, files, request);
@@ -407,8 +409,28 @@ public final class MenuChannel {
         }
     }
 
+    /**
+     * A step on the open screen (a description, a picture, a hover, the pointer, a click, typing, a
+     * config screen), at a menu or, with {@code paused}, on the screen that pauses single player,
+     * where every answer and record of it adds {@code paused=true}; false for another step.
+     */
+    private boolean takeScreenStep(Minecraft mc, InboxFiles files, MenuRequest request, boolean paused) {
+        String kind = request.getStep();
+        if (MenuRequest.SCREEN.equals(kind)) {
+            describe(mc, files, request, paused);
+        } else if (MenuRequest.HOVER.equals(kind) || MenuRequest.POINTER.equals(kind) || MenuRequest.CLICK.equals(kind)
+                || MenuRequest.TYPE.equals(kind) || MenuRequest.CONFIG.equals(kind)) {
+            screenStep(mc, files, request, paused);
+        } else if (MenuRequest.SCREENSHOT.equals(kind)) {
+            picture(mc, request, paused);
+        } else {
+            return false;
+        }
+        return true;
+    }
+
     /** {@code SCREEN_INFO} and its buttons and slots, then the answer; changes nothing. */
-    private void describe(Minecraft mc, InboxFiles files, MenuRequest request) {
+    private void describe(Minecraft mc, InboxFiles files, MenuRequest request, boolean paused) {
         ScreenReader.Info info = ScreenReader.read(mc, mc.currentScreen);
         ScreenReader.write(info, "id", request.getId());
         Map<String, String> fields = new LinkedHashMap<String, String>();
@@ -416,6 +438,7 @@ public final class MenuChannel {
         if (info.screen != null) {
             fields.putAll(ScreenReader.summary(info));
         }
+        ChannelAnswer.markPaused(fields, paused);
         record("done", request, null, null, fields);
         MenuResult result = MenuResult.done(request);
         for (Map.Entry<String, String> field : fields.entrySet()) {
@@ -428,11 +451,12 @@ public final class MenuChannel {
      * A picture of the menu on screen, by the screenshot command's rules; its file is numbered
      * by the wall clock, since no world tick runs here. The answer waits for the capture.
      */
-    private void picture(Minecraft mc, MenuRequest request) {
+    private void picture(Minecraft mc, MenuRequest request, boolean paused) {
         final Step s = new Step(request, false);
         step = s;
         final Map<String, String> fields = new LinkedHashMap<String, String>();
         fields.put("screen", screenName(mc.currentScreen));
+        ChannelAnswer.markPaused(fields, paused);
         record("started", request, null, null, fields);
         ScreenshotRequest picture = new ScreenshotRequest(request.getArgs().get(0), 0, System.currentTimeMillis(),
                 request.getHide());
@@ -455,7 +479,7 @@ public final class MenuChannel {
      * the world's own screen steps; the answer comes when the step ends, a hover's after its ticks,
      * a queued click's after its release and typing's after its last character.
      */
-    private void screenStep(Minecraft mc, final InboxFiles files, final MenuRequest request) {
+    private void screenStep(Minecraft mc, final InboxFiles files, final MenuRequest request, final boolean paused) {
         final Step s = new Step(request, false);
         step = s;
         screens.takeAtMenu(mc, request.getScreenOptions(), request.getId(), new ScreenSteps.Outcome() {
@@ -471,19 +495,22 @@ public final class MenuChannel {
                     out.put("showing", showing);
                 }
                 out.putAll(fields);
+                ChannelAnswer.markPaused(out, paused);
                 if ("refused".equals(result)) {
                     step = null;
-                    refuse(files, request, reason, out.get("detail"));
+                    refuse(files, request, reason, out.get("detail"), paused);
                     return;
                 }
                 MenuChannel.this.finish(s, "done".equals(result) ? "done" : "failed", reason, out);
             }
         });
         if (step == s) {
+            Map<String, String> started = new LinkedHashMap<String, String>();
+            ChannelAnswer.markPaused(started, paused);
             // Still under way, as a hover is for its ticks, a queued click until its release and
             // typing for its characters; a park, a release, a config screen, a direct click or a
             // refusal has answered already.
-            record("started", request, null, null, null);
+            record("started", request, null, null, started);
         }
     }
 
@@ -844,6 +871,11 @@ public final class MenuChannel {
     }
 
     private void refuse(InboxFiles files, MenuRequest request, String reason, String detail) {
+        refuse(files, request, reason, detail, false);
+    }
+
+    /** A refusal; with {@code paused}, of a step taken on the screen that pauses single player. */
+    private void refuse(InboxFiles files, MenuRequest request, String reason, String detail, boolean paused) {
         LogRecord record = LogRecord.of(EventType.MENU_STEP)
                 .add("side", "CLIENT")
                 .add("action", "refused")
@@ -852,8 +884,17 @@ public final class MenuChannel {
                 .add("request", request.getLine())
                 .add("reason", reason)
                 .add("detail", detail);
+        if (paused) {
+            record.add("paused", "true");
+        }
         ToolkitLog.write(record);
-        MenuResult.refused(request, reason).with("detail", detail).writeTo(files.getDirectory());
+        refusedResult(request, reason, detail, paused).writeTo(files.getDirectory());
+    }
+
+    /** A refusal's answer file, {@code paused=true} for a step taken on the screen that pauses single player. */
+    static MenuResult refusedResult(MenuRequest request, String reason, String detail, boolean paused) {
+        MenuResult result = MenuResult.refused(request, reason).with("detail", detail);
+        return paused ? result.with("paused", "true") : result;
     }
 
     private static void record(String action, MenuRequest request, String reason, String folder,
