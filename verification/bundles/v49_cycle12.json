@@ -1,0 +1,1196 @@
+{
+  "v49_scene": {
+    "description": "The scene of every v49 card, on any world or server, at fixed coordinates, rerunnable. The caller moved to 201.5 153 201.5, chunks waited, mob spawning off, noon with the daylight cycle off, natural regeneration on, v49 fixtures removed, air from 195 152 195 to 207 157 207, a stone floor at y 151 under it, the scene chest at 201 152 204 facing north (slot 0 stone 64, slot 1 dirt 10, slot 2 iron_ingot 5, slot 3 a diamond sword named v49 sword), then the caller at 201.5 152 201.5 facing south (yaw 0), creative, empty inventory, no effects. Expect BUNDLE_END failed=0, one CONTAINER record per chest slot (four) and V49_SCENE_READY.",
+    "stopOnFailure": true,
+    "commands": [
+      "gamemode creative @s",
+      "tp @s 201.5 153 201.5 0 0",
+      "devtool await chunks 192 192 210 210 300",
+      "gamerule doMobSpawning false",
+      "gamerule doDaylightCycle false",
+      "time set 6000",
+      "gamerule naturalRegeneration true",
+      "kill @e[tag=v49_fx]",
+      {
+        "command": "fill 195 152 195 207 157 207 minecraft:air",
+        "toleratedFailures": [
+          "commands.fill.failed"
+        ]
+      },
+      {
+        "command": "fill 195 151 195 207 151 207 minecraft:stone",
+        "toleratedFailures": [
+          "commands.fill.failed"
+        ]
+      },
+      {
+        "command": "setblock 201 152 204 minecraft:air",
+        "toleratedFailures": [
+          "commands.setblock.noChange"
+        ]
+      },
+      "setblock 201 152 204 minecraft:chest 2 replace {Items:[{Slot:0b,id:\"minecraft:stone\",Count:64b},{Slot:1b,id:\"minecraft:dirt\",Count:10b},{Slot:2b,id:\"minecraft:iron_ingot\",Count:5b},{Slot:3b,id:\"minecraft:diamond_sword\",Count:1b,tag:{display:{Name:\"v49 sword\",Lore:[\"v49 lore line\"]}}}]}",
+      "tp @s 201.5 152 201.5 0 0",
+      "clear @s",
+      "effect @s clear",
+      "devtool inspect container 201 152 204",
+      "devtool mark V49_SCENE_READY"
+    ]
+  },
+  "v49_chest_open": {
+    "description": "Opens the scene chest (run v49_scene first): the chest refilled with its four known slots, the caller emptied and back at 201.5 152 201.5 facing south, the chest's north face turned to (the turn is held while the teleport is unconfirmed, from 1.11.0), used, and the open screen listed. Expect CLIENT_ACTION step=face done (action=requested heldForTeleport present), step=use target=block targetBlock=minecraft:chest done, SCREEN_INFO screen=net.minecraft.client.gui.inventory.GuiChest container=true slots=63 with the tier's size (427x240 on the development client, 480x270 on the isolated runtimes), SCREEN_SLOT slot=0 item=minecraft:stone count=64 at x=133 y=54 (427x240) or x=160 y=69 (480x270), and V49_CHEST_OPEN. The chest stays open.",
+    "stopOnFailure": true,
+    "commands": [
+      "tp @s 201.5 152 201.5 0 0",
+      "clear @s",
+      "effect @s clear",
+      {
+        "command": "setblock 201 152 204 minecraft:air",
+        "toleratedFailures": [
+          "commands.setblock.noChange"
+        ]
+      },
+      "setblock 201 152 204 minecraft:chest 2 replace {Items:[{Slot:0b,id:\"minecraft:stone\",Count:64b},{Slot:1b,id:\"minecraft:dirt\",Count:10b},{Slot:2b,id:\"minecraft:iron_ingot\",Count:5b},{Slot:3b,id:\"minecraft:diamond_sword\",Count:1b,tag:{display:{Name:\"v49 sword\",Lore:[\"v49 lore line\"]}}}]}",
+      "devtool client face block 201 152 204 north wait=done",
+      {
+        "command": "devtool client use wait=done",
+        "delayTicks": 2
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 10
+      },
+      "devtool mark V49_CHEST_OPEN"
+    ]
+  },
+  "v49_chest_check": {
+    "description": "Reads what the server kept after the chest click lines (slot 0 shift, slot 1 left twice, slot 2 right then left, slot 2 key=1, slot 999, button 0, scroll 1). Expect the chest with dirt 10 in slot 1 and the sword in slot 3 only, and the caller's inventory with iron_ingot 5 in slot 0 and stone 64 in slot 8 (a shift click from a chest fills the player's slots from the end), as CYCLE-010 C12 read it on the direct route. Ends with V49_CHEST_CHECKED.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool inspect container 201 152 204",
+      "devtool inspect inventory",
+      "devtool mark V49_CHEST_CHECKED"
+    ]
+  },
+  "v49_close_any": {
+    "description": "Leaves no screen open: a waited close, whose refusal (noScreen when nothing is open) is tolerated, then the screen listed. Expect SCREEN_INFO screen=none and V49_CLOSED. Not a card's evidence.",
+    "stopOnFailure": true,
+    "commands": [
+      {
+        "command": "devtool client close wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_CLOSED"
+    ]
+  },
+  "v49_inv_open": {
+    "description": "The survival inventory for the isolated screen cards: caller at 201.5 152 201.5, survival, no effects (an effect shifts the inventory), five stone in hotbar slot 0, the inventory opened by its key and listed. Expect SCREEN_INFO screen=net.minecraft.client.gui.inventory.GuiInventory width=480 height=270 scale=2.00 container=true; SCREEN_BUTTON id=74300 x=156 y=28 (Inventory Button Bar's backpack button), id=76 label=cos.gui.buttoncos x=217 y=119 (Cosmetic Armor Reworked's tab), id=10 (recipe book); SCREEN_SLOT slot=36 x=160 y=194 item=minecraft:stone count=5; V49_INV_OPEN. The inventory stays open.",
+    "stopOnFailure": true,
+    "commands": [
+      "tp @s 201.5 152 201.5 0 0",
+      "gamemode survival @s",
+      "clear @s",
+      "effect @s clear",
+      "give @s minecraft:stone 5",
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 10
+      },
+      "devtool mark V49_INV_OPEN"
+    ]
+  },
+  "v49_t2_hover": {
+    "description": "REQ-286 c1 and c3 on the open scene chest (development client, 427x240 at GUI scale 2, run v49_chest_open first). (1) hover at slot 0's centre 141 62 with expect=GuiChest and item=minecraft:stone and a picture v49_t2_h_stone: expect HOVER placed=true tooltip=drawn item=minecraft:stone line1=Stone picture=saved restored=true, CLIENT_ACTION result=done, no detail=noFrame. (2) hover at slot 1's centre 159 62 (dirt) with item=minecraft:stone: wrongItem, tolerated (TOLERATED key=devtool.client.wrongItem source=declared). (3) hover at 225 41, inside the chest's frame beside its title, with no slot: noTooltip, HOVER tooltip=notObserved, tolerated. (4) hover with expect=GuiInventory: refused screenChanged (devtool.client.actionFailed, tolerated). (5) hover at 2000 2000, outside the screen: refused badArguments (tolerated). (6) hover at slot 0 with park=true: HOVER parked=true, then a picture v49_t2_h_parked showing no tooltip and no highlighted slot, then pointer release: POINTER action=released restored=true. Ends with V49_T2_HOVER_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T2_HOVER_BEGIN",
+      "devtool client hover 141 62 ticks=20 expect=net.minecraft.client.gui.inventory.GuiChest item=minecraft:stone screenshot=v49_t2_h_stone wait=done",
+      {
+        "command": "devtool client hover 159 62 ticks=20 item=minecraft:stone wait=done",
+        "toleratedFailures": [
+          "devtool.client.wrongItem"
+        ]
+      },
+      {
+        "command": "devtool client hover 225 41 ticks=20 item=minecraft:stone wait=done",
+        "toleratedFailures": [
+          "devtool.client.noTooltip"
+        ]
+      },
+      {
+        "command": "devtool client hover 141 62 ticks=20 expect=net.minecraft.client.gui.inventory.GuiInventory wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      {
+        "command": "devtool client hover 2000 2000 wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      "devtool client hover 141 62 ticks=20 park=true expect=net.minecraft.client.gui.inventory.GuiChest wait=done",
+      {
+        "command": "devtool screenshot v49_t2_h_parked 2 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_t2_h_parked",
+      "devtool client pointer release wait=done",
+      "devtool mark V49_T2_HOVER_END"
+    ]
+  },
+  "v49_t4_hover": {
+    "description": "REQ-286 c1 and c3 on the open scene chest (isolated runtime, 480x270 at GUI scale 2, run v49_chest_open first). (1) hover at slot 0's centre 168 77 with expect=GuiChest and item=minecraft:stone and a picture v49_t4_h_stone: expect HOVER placed=true tooltip=drawn item=minecraft:stone line1=Stone picture=saved restored=true, CLIENT_ACTION result=done, no detail=noFrame. (2) hover at slot 1's centre 186 77 (dirt) with item=minecraft:stone: wrongItem, tolerated (TOLERATED key=devtool.client.wrongItem source=declared). (3) hover at 252 56, inside the chest's frame beside its title, with no slot: noTooltip, HOVER tooltip=notObserved, tolerated. (4) hover with expect=GuiInventory: refused screenChanged (devtool.client.actionFailed, tolerated). (5) hover at 2000 2000, outside the screen: refused badArguments (tolerated). (6) hover at slot 0 with park=true: HOVER parked=true, then a picture v49_t4_h_parked showing no tooltip and no highlighted slot, then pointer release: POINTER action=released restored=true. Ends with V49_T4_HOVER_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T4_HOVER_BEGIN",
+      "devtool client hover 168 77 ticks=20 expect=net.minecraft.client.gui.inventory.GuiChest item=minecraft:stone screenshot=v49_t4_h_stone wait=done",
+      {
+        "command": "devtool client hover 186 77 ticks=20 item=minecraft:stone wait=done",
+        "toleratedFailures": [
+          "devtool.client.wrongItem"
+        ]
+      },
+      {
+        "command": "devtool client hover 252 56 ticks=20 item=minecraft:stone wait=done",
+        "toleratedFailures": [
+          "devtool.client.noTooltip"
+        ]
+      },
+      {
+        "command": "devtool client hover 168 77 ticks=20 expect=net.minecraft.client.gui.inventory.GuiInventory wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      {
+        "command": "devtool client hover 2000 2000 wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      "devtool client hover 168 77 ticks=20 park=true expect=net.minecraft.client.gui.inventory.GuiChest wait=done",
+      {
+        "command": "devtool screenshot v49_t4_h_parked 2 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_t4_h_parked",
+      "devtool client pointer release wait=done",
+      "devtool mark V49_T4_HOVER_END"
+    ]
+  },
+  "v49_t2_hover_cut": {
+    "description": "The pointer given back when the screen goes (the GuiOpenEvent restore, CYC12-002 review I5). Run v49_chest_open first. A hover of 200 ticks at slot 0 (141 62) with no wait, then 40 ticks later a waited close of the chest. Expect HOVER result=failed with reason=screenChanged (or the cut-short reason the record names) and restored=true, written at the close; CLIENT_ACTION step=close result=done showing=none; SCREEN_INFO screen=none; no HOVER parked=true. Ends with V49_T2_CUT_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T2_CUT_BEGIN",
+      "devtool client hover 141 62 ticks=200 expect=net.minecraft.client.gui.inventory.GuiChest",
+      {
+        "command": "devtool client close wait=done",
+        "delayTicks": 40
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_T2_CUT_END"
+    ]
+  },
+  "v49_t4_hover_cut": {
+    "description": "The pointer given back when the screen goes (the GuiOpenEvent restore, CYC12-002 review I5). Run v49_chest_open first. A hover of 200 ticks at slot 0 (168 77) with no wait, then 40 ticks later a waited close of the chest. Expect HOVER result=failed with reason=screenChanged (or the cut-short reason the record names) and restored=true, written at the close; CLIENT_ACTION step=close result=done showing=none; SCREEN_INFO screen=none; no HOVER parked=true. Ends with V49_T4_CUT_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T4_CUT_BEGIN",
+      "devtool client hover 168 77 ticks=200 expect=net.minecraft.client.gui.inventory.GuiChest",
+      {
+        "command": "devtool client close wait=done",
+        "delayTicks": 40
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_T4_CUT_END"
+    ]
+  },
+  "v49_park": {
+    "description": "REQ-287 c1 (with HEI on the isolated screens runtime; without it on the development client). Run v49_chest_open first. Slot 0 clicked twice on the queued default, 8 ticks apart so the game does not read a double click (PICKUP_ALL) (the stone picked up, then put back, so the cursor is empty in the picture), the pointer parked, a picture v49_park, the pointer released. Expect two CLIENT_ACTION step=click slot=0 route=queue done (cursor=minecraft:stone after the first, empty after the second); POINTER action=parked parked=true with x and y at a free corner; SCREENSHOT saved; the picture (read) with no tooltip and no highlighted slot; POINTER action=released restored=true; V49_PARK_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_PARK_BEGIN",
+      "devtool client click slot 0 wait=done",
+      {
+        "command": "devtool client click slot 0 wait=done",
+        "delayTicks": 8
+      },
+      "devtool client pointer park wait=done",
+      {
+        "command": "devtool screenshot v49_park 2 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_park",
+      "devtool client pointer release wait=done",
+      "devtool mark V49_PARK_END"
+    ]
+  },
+  "v49_no_screen": {
+    "description": "REQ-288 c4 and REQ-261 c3 (and hover and pointer) with no screen open, each refused noScreen by the client (devtool.client.actionFailed with reason=noScreen in the detail, tolerated). Expect SCREEN_INFO screen=none first, then TYPE result=refused reason=noScreen, HOVER or CLIENT_ACTION result=refused reason=noScreen for hover, POINTER or CLIENT_ACTION result=refused reason=noScreen for pointer park, CLIENT_ACTION step=click result=refused reason=noScreen for click slot 5; four TOLERATED records; V49_NOSCREEN_END. Positive controls: the same steps acting with a screen open in the hover, park, typing and click cards of the same launch.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_NOSCREEN_BEGIN",
+      {
+        "command": "devtool client close wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client type a wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      {
+        "command": "devtool client hover 10 10 wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      {
+        "command": "devtool client pointer park wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      {
+        "command": "devtool client click slot 5 wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      "devtool mark V49_NOSCREEN_END"
+    ]
+  },
+  "v49_t2_chat": {
+    "description": "REQ-288 c1 on the development client, in the game's own chat screen: the toggle key (bound to K) pressed once so the history shows and the plain chat screen opens, the chat key pressed, hello typed, Enter typed, the toggle pressed again. Expect CLIENT_OPTION option=hideChatHistory value=false by=key; SCREEN_INFO screen=net.minecraft.client.gui.GuiChat (not HistoryHiddenChat); TYPE chars=5 route=queue typed=5 fieldText=hello; TYPE key=enter route=queue; the server's chat line '<Developer> hello' in latest.log between V49_T2_CHAT_BEGIN and V49_T2_CHAT_END; SCREEN_INFO screen=none after the Enter; CLIENT_OPTION value=true by=key; V49_T2_CHAT_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T2_CHAT_BEGIN",
+      "devtool client key key.agenttesttoolkit.toggleChatHistory press route=queue wait=done",
+      {
+        "command": "devtool client key key.chat press wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool client type hello wait=done",
+      "devtool client type key=enter wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client key key.agenttesttoolkit.toggleChatHistory press route=queue wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_T2_CHAT_END"
+    ]
+  },
+  "v49_t4_chat": {
+    "description": "Typing into the chat screen on Cleanroom while the history is hidden (the toolkit's HistoryHiddenChat; REQ-288 c1's line on the second backend). Expect SCREEN_INFO screen=com.mahghuuuls.agenttesttoolkit.client.HistoryHiddenChat; TYPE chars=8 route=queue fieldText=hello_t4; TYPE key=enter; the chat line '<RuntimeTester> hello_t4' in the client console log between the marks; SCREEN_INFO screen=none; V49_T4_CHAT_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T4_CHAT_BEGIN",
+      "devtool client key key.chat press wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool client type hello_t4 wait=done",
+      "devtool client type key=enter wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_T4_CHAT_END"
+    ]
+  },
+  "v49_type_more": {
+    "description": "Typing paths both tiers share: survival inventory open, client key refused screenOpen with a screen open (REQ-254 kept), a click outside the frame so no field has focus, a typed e closing the inventory (a letter that is also a binding acts as a person's key), the same key acting with no screen (positive control), the chat opened and abc typed on the direct route, three backspaces, Escape. Expect SCREEN_INFO GuiInventory; CLIENT_ACTION step=key binding=key.jump result=refused reason=screenOpen (tolerated); TYPE chars=1 route=queue typed=1 then SCREEN_INFO screen=none; CLIENT_ACTION step=key binding=key.jump result=done; TYPE route=direct fieldText=abc; TYPE key=backspace times=3 fieldText empty; TYPE key=escape and SCREEN_INFO screen=none; V49_TYPE_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_TYPE_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      "gamemode survival @s",
+      "effect @s clear",
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client key key.jump press wait=done",
+        "toleratedFailures": [
+          "devtool.client.actionFailed"
+        ]
+      },
+      "devtool client click at 240 30 wait=done",
+      "devtool client type e wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool client key key.jump press wait=done",
+      {
+        "command": "devtool client key key.chat press wait=done",
+        "delayTicks": 20
+      },
+      {
+        "command": "devtool client type abc route=direct wait=done",
+        "delayTicks": 5
+      },
+      "devtool client type key=backspace times=3 wait=done",
+      "devtool client type key=escape wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "gamemode creative @s",
+      "devtool mark V49_TYPE_END"
+    ]
+  },
+  "v49_t4_inv_hover": {
+    "description": "REQ-286 c2, c4 and c5 on the isolated screens runtime (run v49_inv_open first; 480x270). The first hover waits 120 ticks so the recipe toast is gone. (1) HEI's first ingredient at 343 36 with item=minecraft:stone and a picture v49_t4_h_hei: HOVER tooltip=drawn item=minecraft:stone line1=Stone (line2=Minecraft) restored=true, done. (2) Inventory Button Bar's button centre 166 38 with item=none and a picture v49_t4_h_ibb: HOVER tooltip=drawn item=none line1=Backpack restored=true, done. (3) hotbar slot 0 at 168 202 with item=minecraft:stone: done. Pictures read: HEI's tooltip at the grid; the button's tooltip and highlight. Ends with V49_T4_INV_HOVER_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T4_INV_HOVER_BEGIN",
+      {
+        "command": "devtool client hover 343 36 ticks=20 item=minecraft:stone screenshot=v49_t4_h_hei wait=done",
+        "delayTicks": 120
+      },
+      "devtool client hover 166 38 ticks=20 item=none screenshot=v49_t4_h_ibb wait=done",
+      "devtool client hover 168 202 ticks=20 expect=net.minecraft.client.gui.inventory.GuiInventory item=minecraft:stone wait=done",
+      "devtool mark V49_T4_INV_HOVER_END"
+    ]
+  },
+  "v49_t4_clicks": {
+    "description": "REQ-289 c1 and c2, and a mod's button by label (REQ-261 c2 under the queued default), on the isolated screens runtime (run v49_inv_open first). (1) click at 166 38 route=direct: CLIENT_ACTION step=click route=direct done, the screen stays GuiInventory (SCREEN_INFO). (2) click at 166 38 on the default: route=queue, showing=com.mahghuuuls.intrinsicbackpack.client.GuiBackpack, SCREEN_INFO the same, picture v49_t4_backpack. (3) closed, inventory again, click button label=cos.gui.buttoncos on the default: route=queue, SCREEN_INFO names Cosmetic Armor Reworked's screen (class read at C2). (4) closed, inventory again, the same with route=direct: the same screen. Ends with V49_T4_CLICKS_END; the inventory is closed at the end.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T4_CLICKS_BEGIN",
+      "devtool client click at 166 38 route=direct wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 10
+      },
+      "devtool mark V49_T4_AFTER_DIRECT",
+      "devtool client click at 166 38 wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool screenshot v49_t4_backpack 2 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_t4_backpack",
+      "devtool client close wait=done",
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client click button label=cos.gui.buttoncos wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 10
+      },
+      "devtool mark V49_T4_CAR_QUEUE",
+      "devtool client close wait=done",
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client click button label=cos.gui.buttoncos route=direct wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 10
+      },
+      "devtool mark V49_T4_CAR_DIRECT",
+      "devtool client close wait=done",
+      "devtool mark V49_T4_CLICKS_END"
+    ]
+  },
+  "v49_t4_type": {
+    "description": "REQ-288 c2 on the isolated screens runtime (run v49_inv_open first). A click on HEI's search field at 396 256, stone typed, a picture v49_t4_hei_search, then the field emptied again (click, End, five backspaces) so HEI keeps no filter for later launches. Expect CLIENT_ACTION step=click route=queue done; TYPE chars=5 route=queue typed=5 result=done; the picture (read) with HEI's list showing only items whose names match stone; TYPE key=backspace times=5; V49_T4_TYPE_END. The inventory stays open.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_T4_TYPE_BEGIN",
+      {
+        "command": "devtool client click at 396 256 wait=done",
+        "delayTicks": 10
+      },
+      "devtool client type stone wait=done",
+      {
+        "command": "devtool screenshot v49_t4_hei_search 5 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_t4_hei_search",
+      "devtool client type key=end wait=done",
+      "devtool client type key=backspace times=5 wait=done",
+      "devtool client click at 240 30 wait=done",
+      "devtool mark V49_T4_TYPE_END"
+    ]
+  },
+  "v49_death_zombie": {
+    "description": "REQ-293 c1 and REQ-294 c4: a zombie kills the operator while a wait runs. Survival at 201.5 152 201.5, difficulty normal, natural regeneration off, healed, then instant damage II and 15 ticks later instant damage I (12 then 6: 2 health left, read by inspect player), a zombie with AI, a helmet and empty hands summoned 2 blocks south, then await log server for a text no one writes, for 600 ticks (command index 12). Expect PLAYER_INSPECT health 2.0; OPERATOR_DEATH player=<operator> trueSource=minecraft:zombie trueSourceUuid immediateSource=minecraft:zombie damageType=mob deathMessage naming a Zombie bundle=v49_death_zombie step=12; AWAIT outcome=cancelled reason=operatorDied; BUNDLE_END stoppedEarly=true reason=operatorDied failed=1; inbox answer failed bundleFailed firstFailure=devtool.bundle.operatorDied stopKey=devtool.bundle.operatorDied; no chat or log line v49_after_zombie_should_not_run. Follow with the inbox client respawn and v49_death_reset.",
+    "stopOnFailure": true,
+    "result": true,
+    "commands": [
+      "devtool mark V49_DZ_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      "gamemode survival @s",
+      "difficulty normal",
+      "gamerule naturalRegeneration false",
+      "clear @s",
+      "effect @s clear",
+      "effect @s minecraft:instant_health 1 4 true",
+      {
+        "command": "effect @s minecraft:instant_damage 1 1 true",
+        "delayTicks": 5
+      },
+      {
+        "command": "effect @s minecraft:instant_damage 1 0 true",
+        "delayTicks": 15
+      },
+      {
+        "command": "devtool inspect player",
+        "delayTicks": 5
+      },
+      "summon minecraft:zombie 201.5 152 203.5 {Tags:[\"v49_fx\",\"v49_dz\"],IsBaby:0b,PersistenceRequired:1b,CanPickUpLoot:0b,HandItems:[{},{}],ArmorItems:[{},{},{},{id:\"minecraft:leather_helmet\",Count:1b,tag:{Unbreakable:1b}}]}",
+      "devtool await log server v49_never_written_dz 600",
+      "say v49_after_zombie_should_not_run"
+    ]
+  },
+  "v49_death_reset": {
+    "description": "After a death card and its respawn: creative, natural regeneration on, v49 fixtures, items and orbs on the scene removed, no effects, healed, empty inventory, back at 201.5 152 201.5. Every removal may find nothing. Expect BUNDLE_END failed=0 and V49_DEATH_RESET.",
+    "stopOnFailure": true,
+    "commands": [
+      "gamemode creative @s",
+      "gamerule naturalRegeneration true",
+      "kill @e[tag=v49_fx]",
+      "kill @e[type=minecraft:item,x=190,y=140,z=190,dx=25,dy=25,dz=25]",
+      "kill @e[type=minecraft:xp_orb,x=190,y=140,z=190,dx=25,dy=25,dz=25]",
+      "effect @s clear",
+      "effect @s minecraft:instant_health 1 4 true",
+      "clear @s",
+      "tp @s 201.5 152 201.5 0 0",
+      "devtool mark V49_DEATH_RESET"
+    ]
+  },
+  "v49_kill_stop": {
+    "description": "REQ-294 c1: stopOnFailure false, kill @s, then say. Expect OPERATOR_DEATH damageType=outOfWorld bundle=v49_kill_stop step=1 trueSource=none; BUNDLE_END stoppedEarly=true reason=operatorDied; the inbox answer failed bundleFailed firstFailure=devtool.bundle.operatorDied stopKey=devtool.bundle.operatorDied; the result file's failures naming the key; no line v49_after_kill_should_not_run. The operator stays dead for v49_run_while_dead.",
+    "stopOnFailure": false,
+    "result": true,
+    "commands": [
+      "gamemode survival @s",
+      "kill @s",
+      "say v49_after_kill_should_not_run"
+    ]
+  },
+  "v49_run_while_dead": {
+    "description": "REQ-294 c3: run through the inbox while the operator is on the death screen (after v49_kill_stop). Expect the answer failed with executed=0 and firstFailure=devtool.bundle.operatorDied, the failure line naming 'at its start', no BUNDLE_START step run, no line v49_run_while_dead_should_not_run.",
+    "result": true,
+    "commands": [
+      "say v49_run_while_dead_should_not_run"
+    ]
+  },
+  "v49_may_die": {
+    "description": "REQ-294 c2 and the REQ-275 lifecycle wait on respawn: the v49_kill_stop bundle with operatorMayDie and a waited respawn before the say. Expect OPERATOR_DEATH damageType=outOfWorld bundle=v49_may_die step=1; CLIENT_ACTION step=respawn result=done and AWAIT condition=client step=respawn outcome=satisfied; the line v49_after_respawn_ran; BUNDLE_END failed=0 stoppedEarly=false; the answer done.",
+    "operatorMayDie": true,
+    "stopOnFailure": false,
+    "result": true,
+    "commands": [
+      "gamemode survival @s",
+      "kill @s",
+      {
+        "command": "devtool client respawn wait=done",
+        "delayTicks": 20
+      },
+      "say v49_after_respawn_ran"
+    ]
+  },
+  "v49_nested_child": {
+    "description": "Child of v49_nested_parent: kill @s, then say. Run only nested. Expect its BUNDLE_END stoppedEarly=true reason=operatorDied before the parent's, and no line v49_child_after_should_not_run.",
+    "stopOnFailure": false,
+    "commands": [
+      "kill @s",
+      "say v49_child_after_should_not_run"
+    ]
+  },
+  "v49_nested_parent": {
+    "description": "A nested bundle stops with its parent (REQ-294). Survival, the child v49_nested_child run nested (it kills the operator), then say. Expect OPERATOR_DEATH bundle=v49_nested_child step=0 (or the bundle the record names, recorded); the child's BUNDLE_END then the parent's, both stoppedEarly=true reason=operatorDied; no line v49_parent_after_should_not_run; the answer failed firstFailure=devtool.bundle.operatorDied.",
+    "stopOnFailure": false,
+    "result": true,
+    "commands": [
+      "gamemode survival @s",
+      "devtool run v49_nested_child",
+      "say v49_parent_after_should_not_run"
+    ]
+  },
+  "v49_totem": {
+    "description": "REQ-293 c2: a death a totem prevents writes nothing. Survival, healed, a totem of undying in the off hand, instant damage IV (48, lethal), then a check that the totem acted (Absorption on the player) and the say. Expect no OPERATOR_DEATH and no death message between V49_TOTEM_BEGIN and V49_TOTEM_END; testfor passes (the totem fired); PLAYER_INSPECT with the off hand empty and absorption; the line v49_totem_survived; BUNDLE_END failed=0, no reason=operatorDied. Positive control: v49_death_zombie's record in the same launch.",
+    "stopOnFailure": true,
+    "result": true,
+    "commands": [
+      "devtool mark V49_TOTEM_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      "gamemode survival @s",
+      "clear @s",
+      "effect @s clear",
+      "effect @s minecraft:instant_health 1 4 true",
+      "replaceitem entity @s slot.weapon.offhand minecraft:totem_of_undying 1",
+      {
+        "command": "effect @s minecraft:instant_damage 1 3 true",
+        "delayTicks": 5
+      },
+      {
+        "command": "testfor @s {ActiveEffects:[{Id:22b}]}",
+        "delayTicks": 5
+      },
+      "devtool inspect player",
+      "say v49_totem_survived",
+      "devtool mark V49_TOTEM_END",
+      "gamemode creative @s",
+      "effect @s clear",
+      "effect @s minecraft:instant_health 1 4 true"
+    ]
+  },
+  "v49_close_busy": {
+    "description": "The lifecycle wait on close and the server's busy refusal of a second close (REQ-275 amended note; CYC12-007 review round 2, I1). Inventory opened, closed with wait=done (passes), opened again and closed with wait=started waitTicks=100 (passes on the first answer, waitTicks=100 on action=requested), opened again, then two closes in one tick: the second refused at once with devtool.client.busy (tolerated) while the first waits for its answer. Expect AWAIT condition=client step=close mode=done outcome=satisfied, then AWAIT step=close mode=started outcome=satisfied; one CLIENT_ACTION side=CLIENT step=close result=done for the pair; TOLERATED key=devtool.client.busy source=declared; SCREEN_INFO screen=none; BUNDLE_END failed=0; V49_BUSY_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_BUSY_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client close wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client close wait=started waitTicks=100",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client close",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client close",
+        "toleratedFailures": [
+          "devtool.client.busy"
+        ]
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 20
+      },
+      "devtool mark V49_BUSY_END"
+    ]
+  },
+  "v49_waits": {
+    "description": "REQ-295 c1, c2, c4 and REQ-296 c1, any tier. (1) screenshot v49_w1 then await record SCREENSHOT action=saved label=v49_w1: AWAIT condition=record outcome=satisfied matchedType=SCREENSHOT. (2) screenshot v49_w2 (no hide, so the game prints its Saved line) then await log client \"Saved screenshot\": AWAIT condition=log source=client outcome=satisfied matchedLine naming v49_w2-<tick>.png player clientTick. (3) await log server never_written 40: AWAIT outcome=timedOut waitedFor=never_written, TOLERATED devtool.wait.timeout. (4) stone in hotbar slot 0, dirt in slot 3; select 0 then select 3 with wait=server: AWAIT mode=server serverSlot=3 satisfied, and the next step assert nbt held id minecraft:dirt passes. (5) look 90 0 wait=server: AWAIT mode=server serverYaw=90.00 satisfied; PLAYER_INSPECT yaw 90. Ends with V49_WAITS_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_WAITS_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      "clear @s",
+      "replaceitem entity @s slot.hotbar.0 minecraft:stone 1",
+      "replaceitem entity @s slot.hotbar.3 minecraft:dirt 1",
+      "devtool screenshot v49_w1 5",
+      "devtool await record SCREENSHOT action=saved label=v49_w1",
+      "devtool screenshot v49_w2 5",
+      "devtool await log client \"Saved screenshot\"",
+      {
+        "command": "devtool await log server never_written 40",
+        "toleratedFailures": [
+          "devtool.wait.timeout"
+        ]
+      },
+      "devtool client select 0 wait=server",
+      "devtool client select 3 wait=server",
+      "devtool assert nbt held id minecraft:dirt",
+      "devtool client look 90 0 wait=server",
+      "devtool inspect player",
+      "clear @s",
+      "devtool mark V49_WAITS_END"
+    ]
+  },
+  "v49_self_text": {
+    "description": "Rule 31: a line the toolkit itself writes never ends a log wait. Started with the inbox's run without waiting for its answer; while it waits the agent sends the inbox request mark V49_SELF_TEXT, whose MARK and INBOX records contain the text. Expect the MARK label=V49_SELF_TEXT record inside the wait, then AWAIT condition=log outcome=timedOut waitedFor=V49_SELF_TEXT after 100 ticks (TOLERATED devtool.wait.timeout), BUNDLE_END failed=0, V49_SELF_DONE.",
+    "stopOnFailure": true,
+    "commands": [
+      {
+        "command": "devtool await log server V49_SELF_TEXT 100",
+        "toleratedFailures": [
+          "devtool.wait.timeout"
+        ]
+      },
+      "devtool mark V49_SELF_DONE"
+    ]
+  },
+  "v49_await_self_dev": {
+    "description": "await client for a player already online with a toolkit client (Developer, development runtimes): passes at once; then for a player who never comes: a timeout naming him. Expect AWAIT condition=client player=Developer online=true clientVersion=1.11.0 outcome=satisfied waitedTicks=0; AWAIT player=Nobody outcome=timedOut after 40 ticks with TOLERATED key=devtool.wait.timeout; V49_AWAIT_SELF.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool await client Developer 20",
+      {
+        "command": "devtool await client Nobody 40",
+        "toleratedFailures": [
+          "devtool.wait.timeout"
+        ]
+      },
+      "devtool mark V49_AWAIT_SELF"
+    ]
+  },
+  "v49_await_self_rt": {
+    "description": "await client for a player already online (RuntimeTester, isolated runtimes): passes at once; then for a player who never comes: a timeout naming him. Expect AWAIT player=RuntimeTester online=true outcome=satisfied waitedTicks=0 with that runtime's clientVersion; AWAIT player=Nobody outcome=timedOut after 40 ticks with TOLERATED key=devtool.wait.timeout; V49_AWAIT_SELF.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool await client RuntimeTester 20",
+      {
+        "command": "devtool await client Nobody 40",
+        "toleratedFailures": [
+          "devtool.wait.timeout"
+        ]
+      },
+      "devtool mark V49_AWAIT_SELF"
+    ]
+  },
+  "v49_focus_fallback": {
+    "description": "The fallbacks after the emulated focus loss (REQ-289, REQ-288 fallback=focusLost). Run v49_chest_open first, and run this last in its launch before the config card: until the game takes focus back, later queued input falls back. focus lost and focus gained take no wait=; each is followed by a delay. focus lost, then slot 1 clicked twice 8 ticks apart (no double click), then e typed. Expect CLIENT_ACTION step=focus emulated=true windowChanged=false; both clicks route=direct fallback=focusLost done (dirt picked up, then put back); TYPE route=direct fallback=focusLost and SCREEN_INFO screen=none (the chest closed by the inventory key); the focus gained record done or refused noRealFocus (a client answer, recorded, not a bundle failure); BUNDLE_END failed=0 tolerated=0; V49_FOCUS_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_FOCUS_BEGIN",
+      "devtool client focus lost",
+      {
+        "command": "devtool client click slot 1 wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client click slot 1 wait=done",
+        "delayTicks": 8
+      },
+      "devtool client type e wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client focus gained",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool mark V49_FOCUS_END",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "v49_config_last_forge": {
+    "description": "Opens Forge's own config screen in play, as the last step, so the run ends at its dispatch: in single player the screen pauses the integrated server; while it is paused the client request channel takes screen, hover, pointer, type, click and screenshot (REQ-216 as amended, owner decision (1) option a). Expect CONFIG_SCREEN modid=forge with the GuiConfig screen class and showing; in single player 'Saving and pausing game...' and config/devtool/inbox/paused.json naming the screen. The next steps are the channel's (C40: screen steps and Done; C24: quit).",
+    "commands": [
+      "devtool mark V49_CFG_LAST",
+      "devtool client config forge"
+    ]
+  },
+  "v49_config_last_ib": {
+    "description": "As v49_config_last_forge with Intrinsic Backpack's config screen (isolated screens runtime), the first pause of its session. Expect CONFIG_SCREEN modid=intrinsicbackpack screen=net.minecraftforge.fml.client.config.GuiConfig; 'Saving and pausing game...'; paused.json naming GuiConfig. The next steps are C39's channel requests on the paused screen.",
+    "commands": [
+      "devtool mark V49_CFG_LAST",
+      "devtool client config intrinsicbackpack"
+    ]
+  },
+  "v49_config_last_ib2": {
+    "description": "The second pause of the screens single-player session, for C7's paused quit: HEI's own config screen (mod id jei), so the client line CONFIG_SCREEN modid=jei is written only by this open and the plan waits for it (the screen is shown, and the game reads as paused from the next frame, before the channel's next read). Expect CONFIG_SCREEN modid=jei in play and the pause; the channel screen sent next answers paused=true.",
+    "commands": [
+      "devtool mark V49_CFG_LAST2",
+      "devtool client config jei"
+    ]
+  },
+  "v49_join_log": {
+    "description": "REQ-295 c3, run by A on the development dedicated server before B connects: waits for a server log line containing joined the game, up to 2400 ticks. Expect AWAIT condition=log source=server outcome=satisfied matchedLine 'Second joined the game' with matchedTick; V49_JOIN_LOG_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_JOIN_LOG_BEGIN",
+      "devtool await log server \"joined the game\" 2400",
+      "devtool mark V49_JOIN_LOG_END"
+    ]
+  },
+  "v49_await_second": {
+    "description": "REQ-298 c1, run by A while B (Second) is at its title screen; B's connect is sent at least 6 seconds (120 ticks) after this run starts. Expect AWAIT condition=client player=Second outcome=satisfied with waitedTicks of at least 100, after the server's CLIENT_HELLO player=Second clientVersion=1.11.0 allowActions=true; V49_AWAIT_SECOND_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_AWAIT_SECOND_BEGIN",
+      "devtool await client Second 600",
+      "devtool mark V49_AWAIT_SECOND_END"
+    ]
+  },
+  "v49_fw_refusals": {
+    "description": "REQ-292 c2 and the offline target, run by A while B (Second) has client.allowActions=false. Expect TOLERATED key=devtool.client.notAllowed for client for Second look 90 0 (no CLIENT_ACTION side=CLIENT in B's log), TOLERATED key=devtool.client.noPlayer for client for Nobody look 0 0; BUNDLE_END failed=0 tolerated=2. The message naming Second is read from the single inbox request of the same card.",
+    "stopOnFailure": true,
+    "commands": [
+      {
+        "command": "devtool client for Second look 90 0",
+        "toleratedFailures": [
+          "devtool.client.notAllowed"
+        ]
+      },
+      {
+        "command": "devtool client for Nobody look 0 0",
+        "toleratedFailures": [
+          "devtool.client.noPlayer"
+        ]
+      },
+      "devtool mark V49_FW_REFUSALS_END"
+    ]
+  },
+  "v49_fw_main": {
+    "description": "REQ-292 c1 and the forwarded paths, run by A (Developer) with B (Second, allowActions=true) online; run v49_scene first. B: survival, no effects, five stone. (1) B teleported to 205.5 152 201.5, then client for Second look 90 0 wait=done (held for B's teleport): AWAIT satisfied player=Second; inspect player Second 5 ticks later: yaw 90. (2) look 0 90 wait=server for B: AWAIT mode=server serverPitch=90.00. (2b) two cows tagged v49fwc, nearA at 199.5 152 203.5 (2.8 blocks from A, 6.3 from B) and nearB at 205.5 152 204.5 (3 from B, 5 from A); client for Second face @e[tag=v49fwc,c=1]: the selector resolves for B, so B's face record has aimX near 205.5 and aimZ near 204.5 (nearB), not near 199.5 (nearA); the cows removed. (3) client for Second inventory, then hover at hotbar slot 0 (141 187, 427x240) with item=minecraft:stone: B's HOVER tooltip=drawn item=minecraft:stone restored=true. (4) close for B with wait=done. (5) kill Second: no OPERATOR_DEATH (B is not the operator), the bundle goes on (say line). (6) client for Second respawn wait=done 25 ticks later: done. Server CLIENT_ACTION action=requested and action=reported name player=Second forwardedBy=Developer; B's own CLIENT_ACTION side=CLIENT records carry forwardedBy=Developer. Expect BUNDLE_END failed=0; V49_FW_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_FW_BEGIN",
+      "gamemode survival Second",
+      "effect Second clear",
+      "clear Second",
+      "give Second minecraft:stone 5",
+      "tp Second 205.5 152 201.5 0 0",
+      "devtool client for Second look 90 0 wait=done",
+      {
+        "command": "devtool inspect player Second",
+        "delayTicks": 5
+      },
+      "devtool client for Second look 0 90 wait=server",
+      "summon minecraft:cow 199.5 152 203.5 {CustomName:\"v49fw nearA\",NoAI:1b,PersistenceRequired:1b,Silent:1b,Tags:[\"v49_fx\",\"v49fwc\"]}",
+      "summon minecraft:cow 205.5 152 204.5 {CustomName:\"v49fw nearB\",NoAI:1b,PersistenceRequired:1b,Silent:1b,Tags:[\"v49_fx\",\"v49fwc\"]}",
+      {
+        "command": "devtool client for Second face @e[tag=v49fwc,c=1] wait=done",
+        "delayTicks": 5
+      },
+      "kill @e[tag=v49fwc]",
+      {
+        "command": "devtool client for Second inventory wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client for Second hover 141 187 ticks=20 expect=net.minecraft.client.gui.inventory.GuiInventory item=minecraft:stone wait=done",
+        "delayTicks": 10
+      },
+      "devtool client for Second close wait=done",
+      {
+        "command": "kill Second",
+        "delayTicks": 5
+      },
+      "say v49_fw_after_kill_runs",
+      {
+        "command": "devtool client for Second respawn wait=done",
+        "delayTicks": 25
+      },
+      "gamemode creative Second",
+      "devtool mark V49_FW_END"
+    ]
+  },
+  "v49_fw_hold_leave": {
+    "description": "REQ-292 c4, run by A: a forwarded sneak hold of 200 ticks on B, waited; B quits through its own channel once the server writes the hold's started report (the agent's helper sends it). Expect CLIENT_ACTION action=reported player=Second binding=key.sneak result=started; Second left the game; AWAIT outcome=cancelled reason=targetLost player=Second; the answer failed with firstFailure=devtool.wait.cancelled and detail 'devtool.wait.cancelled: player=Second'; no V49_FW_HOLD_NOT_REACHED.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_FW_HOLD_BEGIN",
+      "devtool client for Second key key.sneak hold 200 wait=done waitTicks=400",
+      "devtool mark V49_FW_HOLD_NOT_REACHED"
+    ]
+  },
+  "v49_ad3": {
+    "description": "REQ-297 c1 (AD-3) with REQ-258's amendment and REQ-296's face and select. A red wool floor at y 3 from -3 -3 to 3 3 with air from y 4 to 8 above it (underground on a default world, on the surface of a flat one), night vision. The caller stands at 0.5 4 1.0, half a block from the target, then tp @s 0.5 4 0.5 0 0 and, in the same tick, client look 0 90 wait=server. Expect CLIENT_ACTION action=requested step=look heldForTeleport of at least 1; AWAIT mode=server satisfied serverPitch=90.00; picture v49_ad3_floor (read) filled by the red floor; PLAYER_INSPECT pitch 90. Then tp to 0.5 4 1.0 and face block 0 3 3 up wait=server: heldForTeleport at least 1, satisfied. Then stone in hotbar 0 and dirt in 3, select 0 and select 3 wait=server, assert nbt held id minecraft:dirt passes. Ends with V49_AD3_END back on the scene platform.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_AD3_BEGIN",
+      "gamemode creative @s",
+      "tp @s 0.5 120 0.5 0 0",
+      "devtool await chunks -16 -16 16 16 300",
+      "fill -3 3 -3 3 3 3 minecraft:wool 14",
+      "fill -3 4 -3 3 8 3 minecraft:air",
+      "effect @s minecraft:night_vision 120 0 true",
+      {
+        "command": "tp @s 0.5 4 1.0 0 0",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 0.5 4 0.5 0 0",
+        "delayTicks": 40
+      },
+      "devtool client look 0 90 wait=server",
+      {
+        "command": "devtool screenshot v49_ad3_floor 2 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_ad3_floor",
+      "devtool inspect player",
+      {
+        "command": "tp @s 0.5 4 1.0 0 0",
+        "delayTicks": 20
+      },
+      "devtool client face block 0 3 3 up wait=server",
+      "clear @s",
+      "replaceitem entity @s slot.hotbar.0 minecraft:stone 1",
+      "replaceitem entity @s slot.hotbar.3 minecraft:dirt 1",
+      "devtool client select 0 wait=server",
+      "devtool client select 3 wait=server",
+      "devtool assert nbt held id minecraft:dirt",
+      "clear @s",
+      "effect @s clear",
+      "tp @s 201.5 152 201.5 0 0",
+      "devtool mark V49_AD3_END"
+    ]
+  },
+  "v49_srv_config_forge": {
+    "description": "REQ-290 in a world on the development dedicated server (no pause there), with Forge's own config screen (Intrinsic Backpack is not in the development runtime). Run v49_scene first. (1) client config forge wait=done: CONFIG_SCREEN modid=forge with a GuiConfig class, showing the same; SCREEN_INFO and SCREEN_BUTTON label=Done. (2) click button label=Done (queued): back to play, showing=none. (3) the chest opened, then client config forge 10 ticks later: CONFIG_SCREEN closedContainer=true; PLAYER_INSPECT openContainer=inventory (the server was told). (4) Escape typed: SCREEN_INFO screen=none. Ends with V49_FCFG_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_FCFG_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      "devtool client config forge wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool client click button label=Done wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool client face block 201 152 204 north wait=done",
+      {
+        "command": "devtool client use wait=done",
+        "delayTicks": 2
+      },
+      {
+        "command": "devtool client config forge wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool inspect player",
+        "delayTicks": 5
+      },
+      "devtool client type key=escape wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_FCFG_END"
+    ]
+  },
+  "v49_srv_config_ib": {
+    "description": "REQ-290 c2 on the isolated dedicated server (no pause there), and the probe of which entries a world allows: Intrinsic Backpack's config screen opened in play and pictured, then a click on the compartment_count field (282 56) and 9 typed, which Forge's config screen does not take while a world is open (the entry needs a world restart and is drawn disabled). Run v49_scene first. Expect CONFIG_SCREEN modid=intrinsicbackpack screen=net.minecraftforge.fml.client.config.GuiConfig with no pause; SCREEN_INFO 480x270 with the buttons Done, Undo Changes, Reset to Default, Apply globally; picture v49_scfg_world (read: which entries are enabled in a world); CLIENT_ACTION step=click done; TYPE without fieldText=9 (the disabled field took nothing); picture v49_scfg_disabled. The config screen stays open for the plan's typing requests or for Escape. Ends with V49_SCFG_OPEN.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_SCFG_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      "devtool client config intrinsicbackpack wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool screenshot v49_scfg_world 2 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_scfg_world",
+      "devtool client click at 282 56 wait=done",
+      "devtool client type 9 wait=done",
+      {
+        "command": "devtool screenshot v49_scfg_disabled 2 hide=toasts",
+        "delayTicks": 2
+      },
+      "devtool await screenshot v49_scfg_disabled",
+      "devtool mark V49_SCFG_OPEN"
+    ]
+  },
+  "v49_srv_config_container": {
+    "description": "REQ-290 over an open container on the isolated dedicated server (run after v49_srv_config_ib and its Escape). The chest opened, then client config intrinsicbackpack 10 ticks later. Expect CONFIG_SCREEN closedContainer=true; PLAYER_INSPECT openContainer=inventory (the server was told); Escape typed: SCREEN_INFO screen=none. Ends with V49_SCFG_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "tp @s 201.5 152 201.5 0 0",
+      "devtool client face block 201 152 204 north wait=done",
+      {
+        "command": "devtool client use wait=done",
+        "delayTicks": 2
+      },
+      {
+        "command": "devtool client config intrinsicbackpack wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool inspect player",
+        "delayTicks": 5
+      },
+      "devtool client type key=escape wait=done",
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_SCFG_END"
+    ]
+  },
+  "v49_srv_stop": {
+    "description": "Ends the development dedicated server in order, run by A through the inbox while A is connected: save-all, then stop 20 ticks later. Expect the server's saving lines and 'Stopping server'; the answer failed with serverStopped or discardedOnServerStop (the stop ends the run); the server process exits by itself; A at the Disconnected screen.",
+    "commands": [
+      "devtool mark V49_SRV_STOP",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "v49_sort_chest_open": {
+    "description": "Inventory Tweaks' sort button (tweaks profile; REQ-261 c2 as CYCLE-010 read it, under the queued default). Run v49_scene first. The scene chest refilled in disorder (dirt 5 in slot 0, stone 3 in slot 4, dirt 7 in slot 9, stone 2 in slot 13), opened and listed. Expect CONTAINER records of the four slots, SCREEN_INFO GuiChest, SCREEN_BUTTON records with Inventory Tweaks' labels (s among them), V49_SORT_OPEN. The chest stays open.",
+    "stopOnFailure": true,
+    "commands": [
+      "tp @s 201.5 152 201.5 0 0",
+      "clear @s",
+      {
+        "command": "setblock 201 152 204 minecraft:air",
+        "toleratedFailures": [
+          "commands.setblock.noChange"
+        ]
+      },
+      "setblock 201 152 204 minecraft:chest 2 replace {Items:[{Slot:0b,id:\"minecraft:dirt\",Count:5b},{Slot:4b,id:\"minecraft:stone\",Count:3b},{Slot:9b,id:\"minecraft:dirt\",Count:7b},{Slot:13b,id:\"minecraft:stone\",Count:2b}]}",
+      "devtool inspect container 201 152 204",
+      "devtool client face block 201 152 204 north wait=done",
+      {
+        "command": "devtool client use wait=done",
+        "delayTicks": 2
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 10
+      },
+      "devtool mark V49_SORT_OPEN"
+    ]
+  },
+  "v49_sort_check": {
+    "description": "After client click button label=s: the chest as the server keeps it. Expect the dirt merged into one stack of 12 and the stone into one of 5 in the first slots (CONTAINER records), then a waited close, V49_SORT_CHECKED.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool inspect container 201 152 204",
+      "devtool client close wait=done",
+      "devtool mark V49_SORT_CHECKED"
+    ]
+  },
+  "v49_old_server_side": {
+    "description": "REQ-299 c1 and the server-side parts with a 1.10.0 client (RuntimeTester, old-client runtime). Run v49_scene first. Expect AWAIT condition=client player=RuntimeTester clientVersion=1.10.0 satisfied at once; select 0 and select 3 wait=server satisfied (serverSlot=3) and assert nbt held id minecraft:dirt passing; look 90 0 wait=server satisfied serverYaw=90.00; after tp to 202.1 152 202.1, look 0 90 wait=server with heldForTeleport of at least 1 satisfied; screenshot v49_old_w1 and await record SCREENSHOT action=saved label=v49_old_w1 satisfied (the 1.10.0 client reports pictures); await log server never_written 40 timedOut (tolerated); await log client refused at once with devtool.await.noClientReport (tolerated); BUNDLE_END failed=0; V49_OLD_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_OLD_BEGIN",
+      "devtool await client RuntimeTester 20",
+      "tp @s 201.5 152 201.5 0 0",
+      "clear @s",
+      "replaceitem entity @s slot.hotbar.0 minecraft:stone 1",
+      "replaceitem entity @s slot.hotbar.3 minecraft:dirt 1",
+      "devtool client select 0 wait=server",
+      "devtool client select 3 wait=server",
+      "devtool assert nbt held id minecraft:dirt",
+      "devtool client look 90 0 wait=server",
+      "tp @s 202.1 152 202.1 0 0",
+      "devtool client look 0 90 wait=server",
+      "devtool screenshot v49_old_w1 5",
+      "devtool await record SCREENSHOT action=saved label=v49_old_w1",
+      {
+        "command": "devtool await log server never_written 40",
+        "toleratedFailures": [
+          "devtool.wait.timeout"
+        ]
+      },
+      {
+        "command": "devtool await log client \"Saved screenshot\"",
+        "toleratedFailures": [
+          "devtool.await.noClientReport"
+        ]
+      },
+      "clear @s",
+      "devtool mark V49_OLD_END"
+    ]
+  },
+  "v49_old_refusals": {
+    "description": "REQ-299: the steps that need a 1.11.0 client, sent to the 1.10.0 client, each refused at once by the server with devtool.client.noClient (tolerated): hover, pointer park, type, config, and a click with an explicit route=. Expect five TOLERATED key=devtool.client.noClient, no CLIENT_ACTION side=CLIENT for them in the client log, BUNDLE_END failed=0 tolerated=5. The messages naming 1.10.0 and 1.11.0 are read from the single inbox requests of the same card.",
+    "stopOnFailure": true,
+    "commands": [
+      {
+        "command": "devtool client hover 10 10",
+        "toleratedFailures": [
+          "devtool.client.noClient"
+        ]
+      },
+      {
+        "command": "devtool client pointer park",
+        "toleratedFailures": [
+          "devtool.client.noClient"
+        ]
+      },
+      {
+        "command": "devtool client type a",
+        "toleratedFailures": [
+          "devtool.client.noClient"
+        ]
+      },
+      {
+        "command": "devtool client config intrinsicbackpack",
+        "toleratedFailures": [
+          "devtool.client.noClient"
+        ]
+      },
+      {
+        "command": "devtool client click at 10 10 route=direct",
+        "toleratedFailures": [
+          "devtool.client.noClient"
+        ]
+      },
+      "devtool mark V49_OLD_REFUSED"
+    ]
+  },
+  "v49_old_click": {
+    "description": "REQ-289 'from a 1.10.0 client, a click runs as in 1.10.0': a click with no route sent to the 1.10.0 client. Inventory opened (creative), click at 240 30, closed with wait=done. Expect the 1.10.0 client's CLIENT_ACTION side=CLIENT step=click route=screen done; the server's action=reported; AWAIT step=close satisfied (the lifecycle wait is server-side); V49_OLD_CLICK.",
+    "stopOnFailure": true,
+    "commands": [
+      "tp @s 201.5 152 201.5 0 0",
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 5
+      },
+      {
+        "command": "devtool client click at 240 30 wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client close wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_OLD_CLICK"
+    ]
+  },
+  "v49_may_live": {
+    "description": "A bundle with operatorMayDie whose operator never dies (L15 staged): it runs as any bundle. Expect BUNDLE_END failed=0 stoppedEarly=false, no OPERATOR_DEATH between V49_MAY_LIVE_BEGIN and V49_MAY_LIVE_END, the line v49_may_live_ran, the answer done.",
+    "operatorMayDie": true,
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_MAY_LIVE_BEGIN",
+      "say v49_may_live_ran",
+      {
+        "command": "devtool mark V49_MAY_LIVE_END",
+        "delayTicks": 5
+      }
+    ]
+  },
+  "v49_smoke_pointer_t2": {
+    "description": "Smoke of the LWJGL 2 pointer path on the development client before the hover and click cards (run v49_chest_open first; 427x240): one hover at slot 0 with item=minecraft:stone, then slot 1 clicked twice on the queued default, 8 ticks apart, then the screen listed. Expect HOVER placed=true tooltip=drawn item=minecraft:stone restored=true; two CLIENT_ACTION step=click route=queue done (dirt on the cursor, then back), no fallback; SCREEN_INFO GuiChest; V49_SMOKE_POINTER.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool client hover 141 62 ticks=20 item=minecraft:stone wait=done",
+      "devtool client click slot 1 wait=done",
+      {
+        "command": "devtool client click slot 1 wait=done",
+        "delayTicks": 8
+      },
+      {
+        "command": "devtool client screen wait=done",
+        "delayTicks": 5
+      },
+      "devtool mark V49_SMOKE_POINTER"
+    ]
+  },
+  "v49_t4_click_read": {
+    "description": "A screen read right after a queued click sees the screen after it (b833063, WaitingSteps.usesInput): run v49_inv_open first (480x270). client click at 166 38 (Inventory Button Bar's backpack button) with no wait, and in the same tick client screen with no wait. Expect the click record route=queue showing=com.mahghuuuls.intrinsicbackpack.client.GuiBackpack, and the following SCREEN_INFO screen=com.mahghuuuls.intrinsicbackpack.client.GuiBackpack (not GuiInventory), written after the click record; then the backpack closed. Ends with V49_CLICK_READ_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_CLICK_READ_BEGIN",
+      "devtool client click at 166 38",
+      "devtool client screen",
+      {
+        "command": "devtool client close wait=done",
+        "delayTicks": 30
+      },
+      "devtool mark V49_CLICK_READ_END"
+    ]
+  },
+  "v49_type_read": {
+    "description": "A screen read right after typing sees the screen after it (b833063): survival inventory opened, a click outside the frame, then client type e and client screen in the same tick, both with no wait. Expect TYPE chars=1 route=queue, then SCREEN_INFO screen=none written after the TYPE record (the typed e closed the inventory before the read); V49_TYPE_READ_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_TYPE_READ_BEGIN",
+      "tp @s 201.5 152 201.5 0 0",
+      "gamemode survival @s",
+      "effect @s clear",
+      {
+        "command": "devtool client inventory wait=done",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool client click at 240 30 wait=done",
+        "delayTicks": 5
+      },
+      "devtool client type e",
+      "devtool client screen",
+      {
+        "command": "gamemode creative @s",
+        "delayTicks": 30
+      },
+      "devtool mark V49_TYPE_READ_END"
+    ]
+  },
+  "v49_t2_hover_long": {
+    "description": "L1 on LWJGL 2: a hover of 200 client ticks at slot 0 (141 62, 427x240) while the agent samples the real cursor position (scripts/cursor-watch.ps1). Run v49_chest_open first. Expect HOVER placed=true tooltip=drawn restored=true; the sampled cursor position the same before, during and after the hover. Ends with V49_HOVER_LONG_END.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark V49_HOVER_LONG_BEGIN",
+      "devtool client hover 141 62 ticks=200 item=minecraft:stone wait=done waitTicks=400",
+      {
+        "command": "devtool mark V49_HOVER_LONG_END",
+        "delayTicks": 20
+      }
+    ]
+  }
+}
