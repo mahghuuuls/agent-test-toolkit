@@ -307,7 +307,7 @@ There is no `done`: `left` is the client's last record. The inbox closes, with `
 
 ## Player actions
 
-From 1.7.0, small player actions on your own client. Same rules as the client actions: always your own client, the toolkit on it, and `B:allowActions=true`.
+From 1.7.0, small player actions on your own client. Same rules as the client actions: your own client (from 1.11.0, or a named player's with `client for`), the toolkit on it, and `B:allowActions=true`.
 
 | Command | What the client does |
 | --- | --- |
