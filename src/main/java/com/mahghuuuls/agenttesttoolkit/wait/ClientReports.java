@@ -57,6 +57,10 @@ public final class ClientReports {
     /** One step sent to a client in a run: what it was, and what the client has said about it. */
     static final class Step {
         final BundleExecution execution;
+        /** The name of the player whose client the step went to, which a wait's record and failure name. */
+        final String playerName;
+        /** The step went to another player's client than the run's own, from {@code client for}. */
+        final boolean forwarded;
         final String step;
         final long requestTick;
         /** The input a hold keeps down, {@code use}, {@code attack} or a binding name; null otherwise. */
@@ -68,8 +72,11 @@ public final class ClientReports {
         /** The latest answer that named what the crosshair was on. */
         Report target;
 
-        Step(BundleExecution execution, String step, long requestTick, String input, String expectUuid) {
+        Step(BundleExecution execution, String playerName, boolean forwarded, String step, long requestTick,
+             String input, String expectUuid) {
             this.execution = execution;
+            this.playerName = playerName;
+            this.forwarded = forwarded;
             this.step = step;
             this.requestTick = requestTick;
             this.input = input;
@@ -80,6 +87,10 @@ public final class ClientReports {
     /** One picture asked in a run, and the client's report of it once it comes. */
     public static final class Picture {
         final UUID player;
+        /** The name of the player whose client takes the picture, which the wait's record names. */
+        final String playerName;
+        /** The picture was asked of another player's client than the run's own player. */
+        final boolean ofAnother;
         final String label;
         final long requestTick;
         /** Null until the client reports. */
@@ -91,8 +102,10 @@ public final class ClientReports {
         /** The player the picture was asked of left before it was reported. */
         boolean playerLeft;
 
-        Picture(UUID player, String label, long requestTick) {
+        Picture(UUID player, String playerName, boolean ofAnother, String label, long requestTick) {
             this.player = player;
+            this.playerName = playerName;
+            this.ofAnother = ofAnother;
             this.label = label;
             this.requestTick = requestTick;
         }
@@ -121,7 +134,10 @@ public final class ClientReports {
         ClientCapabilities.addReportListener(new ClientCapabilities.ReportListener() {
             @Override
             public void onReport(EntityPlayerMP player, ClientActionReport report) {
-                reported(player.getUniqueID(), report.getToken(), report.getResult(), report.getReason(),
+                // Known by the same key the step was kept under: its token, or for a lifecycle
+                // step its step and request tick, since those answers carry no token.
+                reported(player.getUniqueID(), ClientCapabilities.answerKey(report.getStep(),
+                        report.getRequestTick(), report.getToken()), report.getResult(), report.getReason(),
                         report.getFields());
             }
         });
@@ -131,18 +147,23 @@ public final class ClientReports {
      * Remembers a step as it is sent in a run, so the run can wait on its answer now or, for a
      * hold, later with {@code client await}.
      *
+     * @param playerName the name of the player whose client the step went to: the sender's own,
+     *                   or the player it was forwarded to
+     * @param forwarded  whether it went to another player's client, with {@code client for}
+     * @param token      the key the step's answers are known by ({@link ClientCapabilities#answerKey})
      * @param input      the input a hold keeps down; null for any other step
      * @param expectUuid the entity the step expects under the crosshair; null for none
      */
-    public static synchronized void sent(BundleExecution execution, UUID player, String token, String step,
-                                         long requestTick, String input, String expectUuid) {
+    public static synchronized void sent(BundleExecution execution, UUID player, String playerName, boolean forwarded,
+                                         String token, String step, long requestTick, String input,
+                                         String expectUuid) {
         watch(execution);
         LinkedHashMap<String, Step> steps = STEPS.get(player);
         if (steps == null) {
             steps = new LinkedHashMap<String, Step>();
             STEPS.put(player, steps);
         }
-        steps.put(token, new Step(execution, step, requestTick, input, expectUuid));
+        steps.put(token, new Step(execution, playerName, forwarded, step, requestTick, input, expectUuid));
         while (steps.size() > MAX_STEPS) {
             steps.remove(steps.keySet().iterator().next());
         }
@@ -197,15 +218,20 @@ public final class ClientReports {
     }
 
     /** Remembers a picture asked in a run, replacing an earlier one with the same label. */
-    public static synchronized void requestedPicture(BundleExecution execution, UUID player, String label,
-                                                     long requestTick) {
+    /**
+     * Remembers a picture asked in a run, replacing an earlier one with the same label.
+     *
+     * @param ofAnother whether it was asked of another player's client than the run's own player
+     */
+    public static synchronized void requestedPicture(BundleExecution execution, UUID player, String playerName,
+                                                     boolean ofAnother, String label, long requestTick) {
         watch(execution);
         Map<String, Picture> pictures = PICTURES.get(execution);
         if (pictures == null) {
             pictures = new HashMap<String, Picture>();
             PICTURES.put(execution, pictures);
         }
-        pictures.put(label, new Picture(player, label, requestTick));
+        pictures.put(label, new Picture(player, playerName, ofAnother, label, requestTick));
     }
 
     /** The latest picture this run asked under this label; null when it asked none. */

@@ -45,6 +45,7 @@
   },
   "v44_hold_died": {
     "description": "Survival with the bow, holds use for 200 ticks; 20 ticks later the caller is killed. Expect the hold released=died, then a respawn done. Run v44_bow first.",
+    "operatorMayDie": true,
     "result": true,
     "commands": [
       "devtool mark V44_DIED_BEGIN",

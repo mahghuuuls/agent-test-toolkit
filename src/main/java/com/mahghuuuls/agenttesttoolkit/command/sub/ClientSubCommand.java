@@ -10,7 +10,6 @@ import com.mahghuuuls.agenttesttoolkit.inbox.InboxGate;
 import com.mahghuuuls.agenttesttoolkit.inbox.InputOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.PlayerActionOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
-import com.mahghuuuls.agenttesttoolkit.inspect.EntityTarget;
 import com.mahghuuuls.agenttesttoolkit.net.InputRequest;
 import com.mahghuuuls.agenttesttoolkit.net.PlayerActionRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenRequest;
@@ -39,16 +38,17 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 
 import java.security.SecureRandom;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Asks the sender's own client for one lifecycle step (D18, ARC-022, REQ-202).
+ * Asks a client for one step: the sender's own client, or with {@code client for <player>} the
+ * named online player's.
  *
- * <p>Always the sender: the player typing it, the caller of a bundle, the inbox operator through
- * the inbox. There is no player argument, so no one can send another player's client away, and
- * the console, a command block or anything else without a player is refused.
+ * <p>Without {@code for}, always the sender: the player typing it, the caller of a bundle, the
+ * inbox operator through the inbox; the console, a command block or {@code /execute} is refused.
+ * With {@code for}, the step goes to that player's client under that client's own options, and
+ * every check, token, wait and record is that player's ({@link ClientStepTarget}).
  *
  * <p>The server refuses what it can know at once, with a key a bundle can tolerate: a client
  * without the toolkit, or one that has not allowed actions in its own configuration. What only
@@ -62,15 +62,15 @@ public final class ClientSubCommand implements SubCommand {
     public static final String KEY_NOT_ALLOWED = "devtool.client.notAllowed";
     /** Failure key for a respawn asked of a player who is alive. */
     public static final String KEY_NOT_DEAD = "devtool.client.notDead";
-    /** Failure key for any step asked while the sender's client is about to leave on a reconnect. */
+    /** Failure key for any step asked while the target's client is about to leave on a reconnect. */
     public static final String KEY_BUSY = "devtool.client.busy";
     /** Failure key for a player action that acts on the world, asked of a dead player. */
     public static final String KEY_DEAD = "devtool.client.dead";
-    /** Failure key for a {@code face} whose entity or block is not loaded in the sender's dimension. */
+    /** Failure key for a {@code face} whose entity or block is not loaded in the target's dimension. */
     public static final String KEY_NO_TARGET = "devtool.client.noTarget";
     /** The reason in the server's record of that refusal. */
     static final String REASON_NO_TARGET = "noTarget";
-    /** Failure key for an {@code expect} that matches several loaded entities in the sender's dimension. */
+    /** Failure key for an {@code expect} that matches several loaded entities in the target's dimension. */
     public static final String KEY_AMBIGUOUS_TARGET = "devtool.client.ambiguousTarget";
     /** The reason in the server's record of that refusal. */
     static final String REASON_AMBIGUOUS_TARGET = "ambiguousTarget";
@@ -84,10 +84,24 @@ public final class ClientSubCommand implements SubCommand {
      * bundle can pause for the answer, and a typed command must not block the server.
      */
     public static final String KEY_WAIT_OUTSIDE_BUNDLE = "devtool.client.waitOutsideBundle";
+    /** Failure key for {@code client for <player>} naming a player who is not online. */
+    public static final String KEY_NO_PLAYER = "devtool.client.noPlayer";
 
     private static final SecureRandom RANDOM = new SecureRandom();
     /** The reconnect's last word: leave as Save and Quit does, logging the player out. */
     private static final String LOGOUT = "logout";
+
+    /** What a step reads from the game and does to it, for the one player each call names. */
+    private final ClientStepAccess access;
+
+    public ClientSubCommand() {
+        this(ClientStepAccess.GAME);
+    }
+
+    /** For tests: the game replaced, so which player each part of a step used can be seen. */
+    ClientSubCommand(ClientStepAccess access) {
+        this.access = access;
+    }
 
     @Override
     public String getName() {
@@ -96,13 +110,13 @@ public final class ClientSubCommand implements SubCommand {
 
     @Override
     public String getDescription() {
-        return "Ask your own client to reconnect, respawn, close the open screen, quit the game, "
-                + "or take a small player action";
+        return "Ask your own client, or a named player's, to reconnect, respawn, close the open screen, "
+                + "quit the game, or take a small player action";
     }
 
     @Override
     public String getUsage() {
-        return "client <reconnect [awaySeconds] [logout] | respawn | close | quit | select <0-8>"
+        return "client [for <player>] <reconnect [awaySeconds] [logout] | respawn | close | quit | select <0-8>"
                 + " | use|attack [route=binding|event|queue] [keepHold=true]"
                 + " | hold <use|attack> <ticks> | drop [all] | inventory"
                 + " | tooltip <0-40> [advanced] [shift] [ctrl] [alt] [showTicks=<ticks>]"
@@ -118,12 +132,14 @@ public final class ClientSubCommand implements SubCommand {
                 + " [expect=<screen class>] [delay=<ticks>] [screenshot=<label>]"
                 + " [screenshotDelay=<ticks>] [screenshotHide=chat|hud|toasts[,...]]"
                 + " [wait=started|done] [waitTicks=<1-1200>] [expect=<selector|uuid>]"
-                + " | await <use|attack|binding> [waitTicks]";
+                + " | await <use|attack|binding> [waitTicks]; respawn and close take [wait=started|done] [waitTicks]";
     }
 
     @Override
     public boolean requiresPlayer() {
-        return true;
+        // The console may send a step to a named player's client; a step of the sender's own
+        // client still needs the sender to be that player, which ClientStepTarget checks.
+        return false;
     }
 
     @Override
@@ -131,8 +147,10 @@ public final class ClientSubCommand implements SubCommand {
         if (args.length < 1) {
             throw new WrongUsageException("/devtool " + getUsage());
         }
+        ClientStepTarget target = ClientStepTarget.resolve(server, sender, args, access);
+        args = target.stepWords;
         if (ClientWaitOptions.AWAIT.equals(args[0].toLowerCase(java.util.Locale.ROOT))) {
-            executeAwait(sender, args);
+            executeAwait(sender, target, args);
             return;
         }
         ClientStepRoute route = ClientStepRoute.of(args);
@@ -140,18 +158,22 @@ public final class ClientSubCommand implements SubCommand {
             throw new WrongUsageException("/devtool " + getUsage());
         }
         if (route.message == ClientStepRoute.Message.SCREEN) {
-            executeNewStep(server, sender, route, route.screen.toWords(), new ScreenRequestFactory(route.screen));
+            executeNewStep(server, sender, target, route, route.screen.toWords(),
+                    new ScreenRequestFactory(route.screen));
             return;
         }
         if (route.message == ClientStepRoute.Message.INPUT) {
-            executeNewStep(server, sender, route, route.input.toWords(), new InputRequestFactory(route.input));
+            executeNewStep(server, sender, target, route, route.input.toWords(),
+                    new InputRequestFactory(route.input));
             return;
         }
         if (route.message == ClientStepRoute.Message.PLAYER_ACTION) {
-            executePlayerAction(sender, route);
+            executePlayerAction(sender, target, route);
             return;
         }
         String step = route.step;
+        // The step's own words: a respawn's or close's wait options are the server's, not the step's.
+        args = route.words;
         int away = 0;
         boolean logout = false;
         if (ClientActionRequest.RECONNECT.equals(step)) {
@@ -171,31 +193,32 @@ public final class ClientSubCommand implements SubCommand {
             throw new WrongUsageException("/devtool client " + step);
         }
 
-        EntityPlayerMP player = requireOwnPlayer(sender);
+        EntityPlayerMP player = target.player;
+        BundleExecution run = waitingRun(player, route);
         refuseIfNeeded(player, route.gateStep(logout));
 
         long requestTick = player.world.getTotalWorldTime();
         // A remote client's leave always logs it out; only the single-player host can leave
         // without, which is the default there.
-        boolean logsOut = logout || !player.connection.getNetworkManager().isLocalChannel();
+        boolean logsOut = logout || !access.isLocal(player);
         String token = ClientActionRequest.RECONNECT.equals(step) ? newToken() : "";
         // Written before sending: in single player a reconnect stops the very server writing it.
-        LogRecord record = requested(sender, player, step);
+        LogRecord record = requested(sender, target, step);
         if (ClientActionRequest.RECONNECT.equals(step)) {
             record.add("awaySeconds", away);
             record.add("logout", logsOut);
         }
+        addWait(record, route);
         record.add("requestTick", requestTick);
         ToolkitLog.write(record);
 
         if (ClientActionRequest.RECONNECT.equals(step)) {
             ClientCapabilities.expectReconnect(player, requestTick, token,
-                    com.mahghuuuls.agenttesttoolkit.command.RunChannel.requestId(), logsOut);
+                    com.mahghuuuls.agenttesttoolkit.command.RunChannel.requestId(), logsOut, target.forwardedBy);
         } else {
-            ClientCapabilities.expect(player, step, requestTick);
+            ClientCapabilities.expect(player, step, requestTick, target.forwardedBy);
         }
-        // A lifecycle step's reports carry no token, so it is marked without one.
-        InboxClientFailures.markIfRequest(player.getUniqueID(), step, requestTick, "");
+        markIfRequest(sender, target, step, requestTick, token);
         if (ClientActionRequest.RECONNECT.equals(step) && InboxGate.isOperator(player.getUniqueID())) {
             // The inbox operator is about to leave on the toolkit's request: their next logout
             // suspends the inbox instead of closing it, until this token comes back (ARC-023).
@@ -203,16 +226,21 @@ public final class ClientSubCommand implements SubCommand {
             ToolkitState.setPendingRejoin(new PendingRejoin(player.getUniqueID(), token, requestTick,
                     System.currentTimeMillis()));
         }
-        ToolkitChannel.send(new ClientActionRequest(step, away, token, requestTick, logout), player);
-        Replies.send(sender, "[DevToolkit] Asked your client to " + step + ".");
+        access.send(player, new ClientActionRequest(step, away, token, requestTick, logout)
+                .withForwardedBy(target.forwardedBy));
+        // A lifecycle step's answers are known by its step and request tick, as they carry no token.
+        keepAndWait(run, target, route, step, ClientCapabilities.answerKey(step, requestTick, token), requestTick,
+                null);
+        Replies.send(sender, asked(step, route, target));
     }
 
     /**
-     * A small player action on the sender's own client, under the same sender rule and the same
+     * A small player action on the target's client, under the same target rule and the same
      * server checks as the lifecycle steps.
      */
-    private static void executePlayerAction(ICommandSender sender, ClientStepRoute route) throws CommandException {
-        EntityPlayerMP player = requireOwnPlayer(sender);
+    private void executePlayerAction(ICommandSender sender, ClientStepTarget target, ClientStepRoute route)
+            throws CommandException {
+        EntityPlayerMP player = target.player;
         PlayerActionOptions action = route.action;
         String step = action.getStep();
         BundleExecution run = waitingRun(player, route);
@@ -221,7 +249,7 @@ public final class ClientSubCommand implements SubCommand {
         long requestTick = player.world.getTotalWorldTime();
         // Tells this request's answer from another of the same step asked in the same tick.
         String token = newToken();
-        LogRecord record = requested(sender, player, step);
+        LogRecord record = requested(sender, target, step);
         String expectUuid = expectedTarget(player.getServer(), player, route, record);
         if (action.getSlot() != PlayerActionOptions.NO_SLOT) {
             record.add("slot", action.getSlot());
@@ -255,17 +283,15 @@ public final class ClientSubCommand implements SubCommand {
         record.add("requestTick", requestTick);
         ToolkitLog.write(record);
 
-        ClientCapabilities.expectAction(player, step, requestTick, token);
-        InboxClientFailures.markIfRequest(player.getUniqueID(), step, requestTick, token);
-        ToolkitChannel.send(new PlayerActionRequest(action, token, requestTick), player);
-        keepAndWait(run, player, route, step, token, requestTick, expectUuid);
-        Replies.send(sender, asked(step, route));
+        ClientCapabilities.expectAction(player, step, requestTick, token, target.forwardedBy);
+        markIfRequest(sender, target, step, requestTick, token);
+        access.send(player, new PlayerActionRequest(action, token, requestTick).withForwardedBy(target.forwardedBy));
+        keepAndWait(run, target, route, step, ClientCapabilities.answerKey(step, requestTick, token), requestTick,
+                expectUuid);
+        Replies.send(sender, asked(step, route, target));
     }
 
-    /**
-     * Builds and sends the message of a step that only a 1.9.0 client reads, once its token is
-     * chosen; false when the channel would not send it to this client.
-     */
+    /** Builds the message of a step that only a 1.9.0 client reads, once its token is chosen. */
     private interface NewStepMessage {
         /**
          * What the server finds before sending, written into the request's record; refuses with
@@ -273,10 +299,12 @@ public final class ClientSubCommand implements SubCommand {
          */
         void prepare(MinecraftServer server, EntityPlayerMP player, LogRecord record) throws CommandException;
 
-        boolean send(EntityPlayerMP player, String token, long requestTick);
+        /** @param forwardedBy who forwarded the step; empty for the client's own player's step */
+        net.minecraftforge.fml.common.network.simpleimpl.IMessage build(String token, long requestTick,
+                                                                        String forwardedBy);
     }
 
-    private static final class InputRequestFactory implements NewStepMessage {
+    private final class InputRequestFactory implements NewStepMessage {
         private final InputOptions options;
         /** The point a {@code face} turns to; null for every other step. */
         private double[] aim;
@@ -293,12 +321,12 @@ public final class ClientSubCommand implements SubCommand {
         }
 
         @Override
-        public boolean send(EntityPlayerMP player, String token, long requestTick) {
-            InputRequest request = new InputRequest(options, token, requestTick);
+        public InputRequest build(String token, long requestTick, String forwardedBy) {
+            InputRequest request = new InputRequest(options, token, requestTick).withForwardedBy(forwardedBy);
             if (aim != null) {
                 request.withAim(aim[0], aim[1], aim[2]);
             }
-            return ToolkitChannel.send(request, player);
+            return request;
         }
     }
 
@@ -315,29 +343,30 @@ public final class ClientSubCommand implements SubCommand {
         }
 
         @Override
-        public boolean send(EntityPlayerMP player, String token, long requestTick) {
-            return ToolkitChannel.send(new ScreenRequest(options, token, requestTick), player);
+        public ScreenRequest build(String token, long requestTick, String forwardedBy) {
+            return new ScreenRequest(options, token, requestTick).withForwardedBy(forwardedBy);
         }
     }
 
     /**
      * The point a {@code face} step turns to, found when it is asked: one loaded entity that is
-     * not dead (any entity: a mob, an item, a minecart) in the sender's dimension, at its eyes' height, or a loaded block's centre or face centre. The
+     * not dead (any entity: a mob, an item, a minecart) in the target's dimension, resolved as for
+     * the target, at its eyes' height, or a loaded block's centre or face centre. The
      * client turns to that point wherever the target moves afterward. Anything else is refused
      * here, so the client never turns toward a guess.
      */
-    private static double[] faceTarget(MinecraftServer server, EntityPlayerMP player, InputOptions options,
-                                       LogRecord record) throws CommandException {
+    private double[] faceTarget(MinecraftServer server, EntityPlayerMP player, InputOptions options,
+                                LogRecord record) throws CommandException {
         if (options.isFaceBlock()) {
             BlockPos pos = new BlockPos(options.getBlockX(), options.getBlockY(), options.getBlockZ());
-            if (!player.world.isBlockLoaded(pos)) {
+            if (!access.isBlockLoaded(player, pos)) {
                 refuseNoTarget(player, record, 0);
             }
             record.add("target", "block");
             record.addBlockPos("target", pos.getX(), pos.getY(), pos.getZ());
             return options.blockAimPoint();
         }
-        List<Entity> found = loadedTargets(server, player, options.getName());
+        List<Entity> found = access.loadedTargets(server, player, options.getName());
         if (found.size() != 1) {
             refuseNoTarget(player, record, found.size());
         }
@@ -347,26 +376,6 @@ public final class ClientSubCommand implements SubCommand {
         record.add("entityUuid", entity.getUniqueID().toString());
         record.add("entityType", type == null ? entity.getClass().getSimpleName() : type.toString());
         return new double[] {entity.posX, entity.posY + entity.getEyeHeight(), entity.posZ};
-    }
-
-    /**
-     * Every entity a selector or UUID names that is loaded in the sender's dimension and not dead
-     * (any entity: a mob, an item, a minecart). A mob in its death animation is found only by its
-     * UUID: the UUID lookup returns it until it is removed, while a vanilla selector already skips
-     * it, so a selector naming only a dying mob finds nothing.
-     */
-    private static List<Entity> loadedTargets(MinecraftServer server, EntityPlayerMP player, String name) {
-        List<Entity> found = new ArrayList<Entity>();
-        try {
-            for (Entity entity : EntityTarget.matchAll(server, player, name)) {
-                if (entity.world == player.world && !entity.isDead) {
-                    found.add(entity);
-                }
-            }
-        } catch (CommandException unmatched) {
-            // A selector the engine cannot read finds nothing, the same as one that matches nothing.
-        }
-        return found;
     }
 
     /** One record of the refusal, then the key a bundle can tolerate. */
@@ -387,18 +396,19 @@ public final class ClientSubCommand implements SubCommand {
     }
 
     /**
-     * A step of the input or screen message, under the same sender rule and server checks as the
+     * A step of the input or screen message, under the same target rule and server checks as the
      * player actions, sent only to a client that said hello with 1.9.0 or later. The server's
      * record names the step and its words, as the client will read them.
      */
-    private static void executeNewStep(MinecraftServer server, ICommandSender sender, ClientStepRoute route,
-                                       List<String> words, NewStepMessage message) throws CommandException {
-        EntityPlayerMP player = requireOwnPlayer(sender);
+    private void executeNewStep(MinecraftServer server, ICommandSender sender, ClientStepTarget target,
+                                ClientStepRoute route, List<String> words, NewStepMessage message)
+            throws CommandException {
+        EntityPlayerMP player = target.player;
         String step = route.step;
         BundleExecution run = waitingRun(player, route);
         ClientRequestGate.Step gateStep = route.gateStep(false);
         refuseIfNeeded(player, gateStep);
-        String helloVersion = ClientCapabilities.helloVersion(player);
+        String helloVersion = access.facts(player, step).helloVersion;
         String expectRefusal = expectRefusal(route, helloVersion);
         if (expectRefusal != null) {
             String detail = player.getName() + " (client toolkit " + (helloVersion == null ? "none" : helloVersion)
@@ -409,7 +419,7 @@ public final class ClientSubCommand implements SubCommand {
 
         long requestTick = player.world.getTotalWorldTime();
         String token = newToken();
-        LogRecord record = requested(sender, player, step);
+        LogRecord record = requested(sender, target, step);
         StringBuilder options = new StringBuilder();
         for (int i = 1; i < words.size(); i++) {
             options.append(options.length() == 0 ? "" : " ").append(words.get(i));
@@ -420,17 +430,18 @@ public final class ClientSubCommand implements SubCommand {
         addWait(record, route);
         record.add("requestTick", requestTick);
 
-        if (!message.send(player, token, requestTick)) {
+        if (!access.send(player, message.build(token, requestTick, target.forwardedBy))) {
             // The gate let through a client the channel will not send to; refused the same way,
             // before any request record, so the log never shows a request that was not sent.
-            refuse(player, gateStep, ClientRequestGate.Refusal.CLIENT_TOO_OLD, ClientCapabilities.helloVersion(player),
-                    ClientCapabilities.allowsActions(player));
+            ClientRequestGate.Facts facts = access.facts(player, step);
+            refuse(player, gateStep, ClientRequestGate.Refusal.CLIENT_TOO_OLD, facts.helloVersion, facts.allowed);
         }
         ToolkitLog.write(record);
-        ClientCapabilities.expectAction(player, step, requestTick, token);
-        InboxClientFailures.markIfRequest(player.getUniqueID(), step, requestTick, token);
-        keepAndWait(run, player, route, step, token, requestTick, expectUuid);
-        Replies.send(sender, asked(step, route));
+        ClientCapabilities.expectAction(player, step, requestTick, token, target.forwardedBy);
+        markIfRequest(sender, target, step, requestTick, token);
+        keepAndWait(run, target, route, step, ClientCapabilities.answerKey(step, requestTick, token), requestTick,
+                expectUuid);
+        Replies.send(sender, asked(step, route, target));
     }
 
     /**
@@ -465,16 +476,16 @@ public final class ClientSubCommand implements SubCommand {
     }
 
     /**
-     * Resolves {@code expect=} to exactly one loaded entity in the sender's dimension, as
+     * Resolves {@code expect=} to exactly one loaded entity in the target's dimension, as
      * {@code face} resolves its target, and names it in the request's record; null without
      * {@code expect}. None and several are refused at once, after the record says so.
      */
-    private static String expectedTarget(MinecraftServer server, EntityPlayerMP player, ClientStepRoute route,
-                                         LogRecord record) throws CommandException {
+    private String expectedTarget(MinecraftServer server, EntityPlayerMP player, ClientStepRoute route,
+                                  LogRecord record) throws CommandException {
         if (route.wait.getExpect().isEmpty()) {
             return null;
         }
-        List<Entity> found = loadedTargets(server, player, route.wait.getExpect());
+        List<Entity> found = access.loadedTargets(server, player, route.wait.getExpect());
         if (found.size() != 1) {
             refuseTarget(player, record, found.size(),
                     found.isEmpty() ? REASON_NO_TARGET : REASON_AMBIGUOUS_TARGET,
@@ -501,36 +512,52 @@ public final class ClientSubCommand implements SubCommand {
      * when the step waits. Outside a run nothing is kept, and the step is exactly the step it was
      * before waits existed.
      */
-    private static void keepAndWait(BundleExecution run, EntityPlayerMP player, ClientStepRoute route, String step,
-                                    String token, long requestTick, String expectUuid) {
+    private static void keepAndWait(BundleExecution run, ClientStepTarget target, ClientStepRoute route, String step,
+                                    String answerKey, long requestTick, String expectUuid) {
         if (run == null || !route.keptInRun()) {
             return;
         }
-        ClientReports.sent(run, player.getUniqueID(), token, step, requestTick, route.heldInput(), expectUuid);
+        EntityPlayerMP player = target.player;
+        ClientReports.sent(run, player.getUniqueID(), player.getName(), target.isForwarded(), answerKey, step,
+                requestTick, route.heldInput(), expectUuid);
         if (route.waits()) {
-            run.await(ClientActionWait.forToken(player.getUniqueID(), token, route.wait.getWait(), null),
+            run.await(ClientActionWait.forToken(player.getUniqueID(), answerKey, route.wait.getWait(), null),
                     route.wait.getWaitTicks());
         }
     }
 
+    /**
+     * Marks a step a single inbox request sent, so a late refusal is said to whoever asked, with
+     * the step named as they wrote it ({@code client for Bob use} for a forwarded step).
+     */
+    private static void markIfRequest(ICommandSender sender, ClientStepTarget target, String step, long requestTick,
+                                      String token) {
+        net.minecraft.entity.player.EntityPlayer requester = com.mahghuuuls.agenttesttoolkit.command.Senders.asPlayer(sender);
+        InboxClientFailures.markIfRequest(target.player.getUniqueID(), step, requestTick, token,
+                requester == null ? null : requester.getUniqueID(),
+                target.isForwarded() ? target.player.getName() : null);
+    }
+
     /** The reply to a request, which says how long a waiting step's bundle pauses for the answer. */
-    private static String asked(String step, ClientStepRoute route) {
-        return "[DevToolkit] Asked your client to " + step + "."
+    private static String asked(String step, ClientStepRoute route, ClientStepTarget target) {
+        return "[DevToolkit] Asked " + target.whose() + " client to " + step + "."
                 + (route.wait.waits() ? " Waiting up to " + route.wait.getWaitTicks() + " ticks for it to be "
                 + route.wait.getWait() + "." : "");
     }
 
     /**
-     * {@code client await <input> [waitTicks]}: parks the run until the latest hold of that input it
-     * started ends, judged as a step's own {@code wait=done}. Sends nothing to the client.
+     * {@code client [for <player>] await <input> [waitTicks]}: parks the run until the latest hold of
+     * that input it started on the target's client ends, judged as a step's own {@code wait=done}.
+     * Sends nothing to the client.
      */
-    private static void executeAwait(ICommandSender sender, String[] args) throws CommandException {
-        EntityPlayerMP player = requireOwnPlayer(sender);
+    private static void executeAwait(ICommandSender sender, ClientStepTarget target, String[] args)
+            throws CommandException {
+        EntityPlayerMP player = target.player;
         String[] words = args.clone();
         words[0] = words[0].toLowerCase(java.util.Locale.ROOT);
         ClientWaitOptions.Await await = ClientWaitOptions.parseAwait(words);
         if (await == null) {
-            throw new WrongUsageException("/devtool client await <use|attack|binding> [waitTicks]");
+            throw new WrongUsageException("/devtool client [for <player>] await <use|attack|binding> [waitTicks]");
         }
         BundleExecution run = Bundles.scheduler().getCurrentExecution();
         if (run == null) {
@@ -540,9 +567,9 @@ public final class ClientSubCommand implements SubCommand {
         ClientActionWait wait = token == null ? null : ClientActionWait.forToken(player.getUniqueID(), token,
                 ClientWaitDecision.MODE_DONE, await.getInput());
         if (wait == null) {
-            ToolkitLog.error("No hold to await", await.getInput());
-            throw new CommandException("[DevToolkit] No hold of " + await.getInput()
-                    + " was started in this bundle, so there is none to await (only the last "
+            ToolkitLog.error("No hold to await", await.getInput() + " (" + player.getName() + ")");
+            throw new CommandException("[DevToolkit] No hold of " + await.getInput() + " on " + player.getName()
+                    + "'s client was started in this bundle, so there is none to await (only the last "
                     + ClientReports.MAX_STEPS + " steps a bundle sent are remembered).");
         }
         run.await(wait, await.getWaitTicks());
@@ -550,31 +577,12 @@ public final class ClientSubCommand implements SubCommand {
                 + await.getInput() + " to end.");
     }
 
-    /**
-     * The sender itself, not the entity behind it: /execute wraps a sender with another entity,
-     * and following that would act on someone else's client. Bundles and the inbox run as the
-     * player object itself.
-     */
-    private static EntityPlayerMP requireOwnPlayer(ICommandSender sender) throws CommandException {
-        if (!(sender instanceof EntityPlayerMP)) {
-            throw new CommandException("[DevToolkit] client acts on your own client: run it as a player, not through /execute.");
-        }
-        return (EntityPlayerMP) sender;
-    }
-
     /** Refuses at once, with a key, what the server already knows would fail. */
-    private static void refuseIfNeeded(EntityPlayerMP player, ClientRequestGate.Step step) throws CommandException {
-        Boolean allowed = ClientCapabilities.allowsActions(player);
-        String helloVersion = ClientCapabilities.helloVersion(player);
-        ClientRequestGate.Refusal refusal = ClientRequestGate.refusal(step, new ClientRequestGate.Facts(
-                player.getHealth() <= 0.0F,
-                ClientCapabilities.isBusy(player, com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader.get()
-                        .getInboxRejoinWindowSeconds() * 1000L),
-                ToolkitChannel.clientSpeaksActions(player),
-                allowed,
-                helloVersion));
+    private void refuseIfNeeded(EntityPlayerMP player, ClientRequestGate.Step step) throws CommandException {
+        ClientRequestGate.Facts facts = access.facts(player, step.name);
+        ClientRequestGate.Refusal refusal = ClientRequestGate.refusal(step, facts);
         if (refusal != null) {
-            refuse(player, step, refusal, helloVersion, allowed);
+            refuse(player, step, refusal, facts.helloVersion, facts.allowed);
         }
     }
 
@@ -588,13 +596,17 @@ public final class ClientSubCommand implements SubCommand {
         throw new CommandException(refusal.key, arguments);
     }
 
-    /** The server's record of a request, before anything is sent. */
-    private static LogRecord requested(ICommandSender sender, EntityPlayerMP player, String step) {
+    /**
+     * The server's record of a request, before anything is sent: the target player, and for a
+     * forwarded step who forwarded it.
+     */
+    private static LogRecord requested(ICommandSender sender, ClientStepTarget target, String step) {
         LogRecord record = RecordContext.stamp(LogRecord.of(EventType.CLIENT_ACTION), sender);
         SessionStamp.apply(record);
         record.add("action", "requested");
-        record.add("player", player.getName());
-        ClientCapabilities.addIdentity(record, player);
+        record.add("player", target.player.getName());
+        ClientCapabilities.addIdentity(record, target.player);
+        target.addTo(record);
         record.add("step", step);
         return record;
     }
@@ -609,8 +621,15 @@ public final class ClientSubCommand implements SubCommand {
 
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args) {
+        if (args.length == 2 && ClientStepTarget.FOR.equals(args[0].toLowerCase(java.util.Locale.ROOT))) {
+            return CommandBase.getListOfStringsMatchingLastWord(args, server.getOnlinePlayerNames());
+        }
+        if (args.length >= 3 && ClientStepTarget.FOR.equals(args[0].toLowerCase(java.util.Locale.ROOT))) {
+            return getTabCompletions(server, sender, java.util.Arrays.copyOfRange(args, 2, args.length));
+        }
         if (args.length <= 1) {
             java.util.List<String> steps = new java.util.ArrayList<String>(ClientActionRequest.STEPS);
+            steps.add(ClientStepTarget.FOR);
             steps.addAll(PlayerActionOptions.STEPS);
             steps.add(ClientWaitOptions.AWAIT);
             for (String step : InputOptions.STEPS) {

@@ -35,6 +35,8 @@ public final class BundleDefinition {
     private final boolean resultRequested;
     /** The file's {@code quiet}, or null when it says nothing. */
     private final Boolean quiet;
+    /** The file's {@code operatorMayDie}: the run goes on when its operator dies. */
+    private final boolean operatorMayDie;
     private final List<BundleCommand> commands;
 
     /** Relative source identifier, or null before the registry attaches it. */
@@ -55,7 +57,7 @@ public final class BundleDefinition {
      */
     public BundleDefinition(String name, String description, boolean stopOnFailure,
                             boolean traced, List<BundleCommand> commands) {
-        this(name, description, stopOnFailure, traced, false, null, commands, null, null);
+        this(name, description, stopOnFailure, traced, false, null, false, commands, null, null);
     }
 
     /**
@@ -64,7 +66,7 @@ public final class BundleDefinition {
      */
     public BundleDefinition(String name, String description, boolean stopOnFailure,
                             boolean traced, boolean resultRequested, List<BundleCommand> commands) {
-        this(name, description, stopOnFailure, traced, resultRequested, null, commands, null, null);
+        this(name, description, stopOnFailure, traced, resultRequested, null, false, commands, null, null);
     }
 
     /**
@@ -74,11 +76,21 @@ public final class BundleDefinition {
     public BundleDefinition(String name, String description, boolean stopOnFailure,
                             boolean traced, boolean resultRequested, Boolean quiet,
                             List<BundleCommand> commands) {
-        this(name, description, stopOnFailure, traced, resultRequested, quiet, commands, null, null);
+        this(name, description, stopOnFailure, traced, resultRequested, quiet, false, commands, null, null);
+    }
+
+    /**
+     * @param operatorMayDie whether a run goes on when the player it runs as dies; false stops it
+     *                       with a failure, which is what a bundle that did not expect the death wants
+     */
+    public BundleDefinition(String name, String description, boolean stopOnFailure,
+                            boolean traced, boolean resultRequested, Boolean quiet, boolean operatorMayDie,
+                            List<BundleCommand> commands) {
+        this(name, description, stopOnFailure, traced, resultRequested, quiet, operatorMayDie, commands, null, null);
     }
 
     private BundleDefinition(String name, String description, boolean stopOnFailure,
-                             boolean traced, boolean resultRequested, Boolean quiet,
+                             boolean traced, boolean resultRequested, Boolean quiet, boolean operatorMayDie,
                              List<BundleCommand> commands, String sourceName, String sourceHash) {
         if (name == null || name.trim().isEmpty()) {
             throw new IllegalArgumentException("bundle name must not be null or blank");
@@ -92,6 +104,7 @@ public final class BundleDefinition {
         this.traced = traced;
         this.resultRequested = resultRequested;
         this.quiet = quiet;
+        this.operatorMayDie = operatorMayDie;
         this.commands = Collections.unmodifiableList(commands);
         this.sourceName = sourceName;
         this.sourceHash = sourceHash;
@@ -100,7 +113,7 @@ public final class BundleDefinition {
     /** A copy that knows its file. The registry calls this once per parsed definition. */
     public BundleDefinition withSource(String sourceName, String sourceHash) {
         return new BundleDefinition(name, description, stopOnFailure, traced, resultRequested,
-                quiet, commands, sourceName, sourceHash);
+                quiet, operatorMayDie, commands, sourceName, sourceHash);
     }
 
     public String getName() {
@@ -146,6 +159,16 @@ public final class BundleDefinition {
      */
     public Boolean getQuiet() {
         return quiet;
+    }
+
+    /**
+     * Whether a run goes on when the player it runs as dies. False by default: a death the bundle
+     * did not plan for leaves every later step acting on a death screen, so the run stops with
+     * {@code devtool.bundle.operatorDied} instead. Part of the hash, since it changes what a run
+     * does.
+     */
+    public boolean isOperatorMayDie() {
+        return operatorMayDie;
     }
 
     /** The relative file this came from, or null for a definition built in code. */

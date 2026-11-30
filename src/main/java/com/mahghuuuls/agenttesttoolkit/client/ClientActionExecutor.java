@@ -410,6 +410,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
             long away = System.currentTimeMillis() - done.leftAtMillis;
             ToolkitLog.write(LogRecord.of(EventType.CLIENT_ACTION)
                     .add("side", "CLIENT")
+                    .add("forwardedBy", done.request.getForwardedBy())
                     .add("step", ClientActionRequest.RECONNECT)
                     .add("result", "done")
                     .add("awayMs", away)
@@ -912,6 +913,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
         reconnect = null;
         ToolkitLog.write(LogRecord.of(EventType.CLIENT_ACTION)
                 .add("side", "CLIENT")
+                .add("forwardedBy", r.request.getForwardedBy())
                 .add("step", ClientActionRequest.RECONNECT)
                 .add("result", "failed")
                 .add("reason", reason)
@@ -951,6 +953,8 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                                String showing, java.util.Map<String, String> fields) {
         LogRecord record = LogRecord.of(EventType.CLIENT_ACTION)
                 .add("side", "CLIENT")
+                // Only a step sent from another player's command carries a name.
+                .add("forwardedBy", request.getForwardedBy())
                 .add("step", request.getStep())
                 .add("result", result)
                 .add("reason", reason)

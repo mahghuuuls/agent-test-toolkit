@@ -115,6 +115,15 @@ public interface WaitCondition {
     void describe(LogRecord record);
 
     /**
+     * Who or what the wait is on, as {@code name=value}, such as {@code player=Alex}: written after
+     * the key of a timeout or a cancellation, so the failure says which client never answered.
+     * Read once, as the wait ends. The default names nothing, and the key stands alone.
+     */
+    default String subject() {
+        return null;
+    }
+
+    /**
      * Adds what only a timeout record needs: what may explain why the condition never held. Called
      * after {@link #describe} on that record only. The default adds nothing.
      */

@@ -35,6 +35,15 @@ public final class BundleExecution implements QuietScope.Run {
     public static final String KEY_WAIT_TIMEOUT = "devtool.wait.timeout";
     /** Failure key for a wait that became impossible, such as the sender changing dimension. */
     public static final String KEY_WAIT_CANCELLED = "devtool.wait.cancelled";
+    /**
+     * Failure key of a run stopped because the player it runs as died. Not tolerable: no step
+     * failed, the run as a whole could not go on.
+     */
+    public static final String KEY_OPERATOR_DIED = "devtool.bundle.operatorDied";
+    /** Why a run was cut off: its caller could no longer be reached. */
+    public static final String REASON_SENDER_LOST = "senderLost";
+    /** Why a run was cut off: the player it runs as died, and the bundle did not allow it. */
+    public static final String REASON_OPERATOR_DIED = "operatorDied";
 
     /** Receives what happened, so record emission stays out of the state machine. */
     public interface Listener {
@@ -162,6 +171,17 @@ public final class BundleExecution implements QuietScope.Run {
     private boolean stoppedEarly;
     private boolean finished;
     private boolean senderLost;
+    /**
+     * The player this run acts as, the one whose death stops it; null for the console or a
+     * command block, which cannot die. Set by the submitter.
+     */
+    private java.util.UUID operator;
+    /** Whether this run goes on when its operator dies: the file's word, or a nested run's parent's. */
+    private boolean operatorMayDie;
+    /** The operator died while this run was going; acted on at the next point a step could start. */
+    private boolean operatorDied;
+    /** Why the run was cut off, {@link #REASON_SENDER_LOST} or {@link #REASON_OPERATOR_DIED}; null otherwise. */
+    private String stopReason;
     /** Whether this run keeps its chat to itself; decided by the submitter before the start record. */
     private boolean quiet;
     /** Chat lines kept out of the chat on this run's behalf, for the end record. */
@@ -183,6 +203,7 @@ public final class BundleExecution implements QuietScope.Run {
         this.commands = definition.getCommands();
         this.stopOnFailure = definition.isStopOnFailure();
         this.traced = definition.isTraced();
+        this.operatorMayDie = definition.isOperatorMayDie();
         this.dispatcher = dispatcher;
         this.contextSource = contextSource;
         // The first command's delay runs from submission. An empty bundle leaves this at zero
@@ -217,18 +238,17 @@ public final class BundleExecution implements QuietScope.Run {
         // Checked before any command runs, so a bundle whose caller disconnected stops rather
         // than executing the remainder against nobody. This falls out of the normal path
         // because the dispatcher re-resolves the sender each time instead of holding a
-        // reference to it.
-        if (!dispatcher.isSenderAvailable()) {
-            if (wait != null) {
-                // The wait is ended explicitly, so the log shows it did not simply vanish.
-                endWait(listener, WaitOutcome.CANCELLED, "senderLost");
-                wait.ended();
-                wait = null;
+        // reference to it. A run whose operator died stops the same way, before anything else.
+        String cut = !dispatcher.isSenderAvailable() ? REASON_SENDER_LOST
+                : operatorDied ? REASON_OPERATOR_DIED : null;
+        if (cut != null) {
+            if (child != null && !child.isFinished()) {
+                // The nested run acts as the same player, so it is cut off too, in its own turn.
+                // It ends first (its wait, then its end record), so this run's end record and
+                // its answer come after the nested run's, in the order the two were started.
+                return;
             }
-            senderLost = true;
-            stoppedEarly = true;
-            finished = true;
-            finishWith(listener);
+            cutOff(listener, cut);
             return;
         }
 
@@ -292,6 +312,7 @@ public final class BundleExecution implements QuietScope.Run {
             endWait(listener, outcome, reason);
             String command = waitCommandText;
             String kind = wait.kind();
+            String subject = wait.subject();
             wait.ended();
             wait = null;
 
@@ -303,13 +324,13 @@ public final class BundleExecution implements QuietScope.Run {
                         + " ticks.", false);
             } else if (outcome == WaitOutcome.TIMED_OUT) {
                 dispatcher.report("[DevToolkit] Wait for " + kind + " timed out after " + waited
-                        + " ticks: " + KEY_WAIT_TIMEOUT, true);
+                        + " ticks: " + withSubject(KEY_WAIT_TIMEOUT, subject), true);
             } else if (outcome == WaitOutcome.FAILED) {
                 dispatcher.report("[DevToolkit] Wait for " + kind + " failed after " + waited
                         + " ticks: " + failureDetail(poll), true);
             } else {
                 dispatcher.report("[DevToolkit] Wait for " + kind + " cancelled after " + waited
-                        + " ticks (" + reason + "): " + KEY_WAIT_CANCELLED, true);
+                        + " ticks (" + reason + "): " + withSubject(KEY_WAIT_CANCELLED, subject), true);
             }
 
             // The next command's delay is measured from the end of the wait, not from the
@@ -328,9 +349,10 @@ public final class BundleExecution implements QuietScope.Run {
                 } else {
                     key = poll.getKey();
                 }
-                // The key alone for a timeout or cancellation; a failed condition's detail follows
-                // its key, so a reader matching on the key still finds it.
-                String detail = outcome == WaitOutcome.FAILED ? failureDetail(poll) : key;
+                // The key for a timeout or cancellation, then what the wait was on when the
+                // condition names it (the player a client wait waited on); a failed condition's
+                // detail follows its key. A reader matching on the key still finds it.
+                String detail = outcome == WaitOutcome.FAILED ? failureDetail(poll) : withSubject(key, subject);
                 if (commands.get(waitIndex).getToleratedFailures().contains(key)) {
                     countTolerated(CommandOutcome.SOURCE_DECLARED);
                     listener.onCommandTolerated(this, waitIndex, command, key, CommandOutcome.SOURCE_DECLARED);
@@ -350,6 +372,12 @@ public final class BundleExecution implements QuietScope.Run {
         }
 
         while (position < commands.size()) {
+            // A step that killed its own operator (kill @s) has finished and been counted; no
+            // later step runs.
+            if (operatorDied) {
+                cutOff(listener, REASON_OPERATOR_DIED);
+                return;
+            }
             // Not yet due, so the execution stays active and unfinished. Returning here rather
             // than falling through is what keeps BUNDLE_END after the last delayed command
             // instead of before it.
@@ -438,8 +466,62 @@ public final class BundleExecution implements QuietScope.Run {
             }
         }
 
+        if (operatorDied) {
+            // The last step, or the one that stopped the run, killed the operator: still a
+            // death the bundle did not allow, so the run ends as one cut off by it.
+            cutOff(listener, REASON_OPERATOR_DIED);
+            return;
+        }
         finished = true;
         finishWith(listener);
+    }
+
+    /**
+     * Ends the run where it stands because it cannot go on: its caller is gone, or the player it
+     * runs as died. The one path for both, so a lost caller and a dead operator end alike: an
+     * active wait ends cancelled with the reason, no further step runs, and the end record says
+     * why. A dead operator also counts as one failure with {@link #KEY_OPERATOR_DIED}, whatever
+     * {@code stopOnFailure} says; a lost caller is told by {@code senderLost} instead, as before.
+     */
+    private void cutOff(Listener listener, String reason) {
+        if (wait != null) {
+            // The wait is ended explicitly, so the log shows it did not simply vanish.
+            endWait(listener, WaitOutcome.CANCELLED, reason);
+            wait.ended();
+            wait = null;
+        }
+        stopReason = reason;
+        if (REASON_SENDER_LOST.equals(reason)) {
+            senderLost = true;
+        } else {
+            failed++;
+            noteFailure(KEY_OPERATOR_DIED);
+            announceFailure(getLastDispatchedIndex(), KEY_OPERATOR_DIED);
+        }
+        stoppedEarly = true;
+        finished = true;
+        finishWith(listener);
+    }
+
+    /**
+     * Tells this run that the player it runs as died. Unless the run may go on
+     * ({@code operatorMayDie}), it stops at the next point a step could start: a step already
+     * dispatched finishes, an active wait ends cancelled. Called by the scheduler; also by the
+     * submitter for a run started while its operator is dead, which then runs no step.
+     *
+     * @return whether the run will stop for it
+     */
+    public boolean operatorDied() {
+        if (finished || operatorMayDie) {
+            return false;
+        }
+        operatorDied = true;
+        return true;
+    }
+
+    /** A timeout's or cancellation's key, then what the wait was on, when the condition names it. */
+    private static String withSubject(String key, String subject) {
+        return subject == null || subject.isEmpty() ? key : key + ": " + subject;
     }
 
     /** A failed poll's key, then its detail when it has one. */
@@ -469,7 +551,9 @@ public final class BundleExecution implements QuietScope.Run {
 
     /** The failure line: the bundle, the command's index as its records give it, and the key. */
     static String failureLine(String bundle, int index, String detail) {
-        return Replies.failureLine("Bundle '" + bundle + "' command " + index, detail);
+        // A run cut off before its first step has no command to name.
+        return Replies.failureLine("Bundle '" + bundle + "'" + (index < 0 ? " at its start" : " command " + index),
+                detail);
     }
 
     private void noteFailure(String detail) {
@@ -636,6 +720,63 @@ public final class BundleExecution implements QuietScope.Run {
         this.origin = origin;
     }
 
+    /**
+     * Tells a new run, before its first advance, which player it acts as: the one whose death stops
+     * it. The one owner of the rules around the start of a run: a nested run follows the
+     * {@code operatorMayDie} of the run that started it, so a parent that may lose its operator
+     * keeps its children going and a parent that stops takes them with it; and a run started
+     * while that player is dead fails at its start, before any step, unless it may lose its
+     * operator ({@link #failsAtStart}).
+     *
+     * @param operator     the player the run acts as; null for the console or a command block
+     * @param operatorDead whether that player is dead now, on the death screen
+     * @param parent       the run that started this one; null for a run started on its own
+     */
+    public void bindOperator(java.util.UUID operator, boolean operatorDead, BundleExecution parent) {
+        this.operator = operator;
+        this.operatorMayDie = mayDie(operatorMayDie, parent);
+        if (operator != null && operatorDead) {
+            operatorDied();
+        }
+    }
+
+    /**
+     * Whether a run of this definition, started by this parent (null for none) while its operator
+     * is or is not dead, fails at its start. Asked by the submitter before it does anything else
+     * for the run, such as restoring a scenario checkpoint, that a run which runs no step must not do.
+     */
+    public static boolean failsAtStart(boolean operatorDead, BundleDefinition definition, BundleExecution parent) {
+        return operatorDead && !mayDie(definition.isOperatorMayDie(), parent);
+    }
+
+    /** A run's own {@code operatorMayDie}, or for a nested run its parent's. */
+    private static boolean mayDie(boolean own, BundleExecution parent) {
+        return parent != null ? parent.isOperatorMayDie() : own;
+    }
+
+    /** The player this run acts as, whose death stops it; null for the console or a command block. */
+    public java.util.UUID getOperator() {
+        return operator;
+    }
+
+    /** Whether this run goes on when its operator dies. */
+    public boolean isOperatorMayDie() {
+        return operatorMayDie;
+    }
+
+    /**
+     * Why the run was cut off: {@link #REASON_SENDER_LOST} or {@link #REASON_OPERATOR_DIED}; null
+     * for a run that ended any other way, a stop on failure included.
+     */
+    public String getStopReason() {
+        return stopReason;
+    }
+
+    /** Whether this run is parked on a nested run it started, so its own step is not the one running. */
+    public boolean isAwaitingChild() {
+        return child != null;
+    }
+
     /** Set by the submitter, before the start record, from {@link QuietScope#decide}. */
     public void setQuiet(boolean quiet) {
         this.quiet = quiet;
@@ -741,7 +882,7 @@ public final class BundleExecution implements QuietScope.Run {
         return commands.size();
     }
 
-    /** Whether execution halted before the end, by {@code stopOnFailure} or a lost sender. */
+    /** Whether execution halted before the end, by {@code stopOnFailure}, a lost sender or a dead operator. */
     public boolean isStoppedEarly() {
         return stoppedEarly;
     }

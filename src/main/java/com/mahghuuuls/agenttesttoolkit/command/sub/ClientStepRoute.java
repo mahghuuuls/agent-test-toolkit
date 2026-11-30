@@ -37,11 +37,17 @@ final class ClientStepRoute {
     final PlayerActionOptions action;
     /** How the step waits in its bundle; a step without those options does not wait. */
     final ClientWaitOptions wait;
+    /**
+     * The step's own words, the step first in lower case, without the wait options: what a
+     * lifecycle step's own arguments are read from.
+     */
+    final String[] words;
 
     private ClientStepRoute(Message message, String step, ScreenOptions screen, InputOptions input,
                             PlayerActionOptions action, ClientWaitOptions wait) {
         this.message = message;
         this.step = step;
+        this.words = wait.getWords();
         this.screen = screen;
         this.input = input;
         this.action = action;

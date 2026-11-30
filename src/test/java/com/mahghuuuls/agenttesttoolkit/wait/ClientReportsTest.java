@@ -79,7 +79,7 @@ class ClientReportsTest {
     @DisplayName("a started wait on a hold passes on its started answer; a done wait then fails on an early release")
     void holdAnswers() {
         BundleExecution run = run("holds");
-        ClientReports.sent(run, PLAYER, TOKEN, "key", 100L, "key.sneak", null);
+        ClientReports.sent(run, PLAYER, "Steve", false, TOKEN, "key", 100L, "key.sneak", null);
         ClientActionWait started = ClientActionWait.forToken(PLAYER, TOKEN, ClientWaitDecision.MODE_STARTED, null);
         ClientActionWait done = ClientActionWait.forToken(PLAYER, TOKEN, ClientWaitDecision.MODE_DONE, "key.sneak");
         assertEquals(WaitCondition.Status.PENDING, started.poll(1).getStatus());
@@ -100,7 +100,7 @@ class ClientReportsTest {
     @DisplayName("an answer to another token, or from another player, settles nothing")
     void otherTokensAndPlayers() {
         BundleExecution run = run("tokens");
-        ClientReports.sent(run, PLAYER, TOKEN, "use", 100L, null, null);
+        ClientReports.sent(run, PLAYER, "Steve", false, TOKEN, "use", 100L, null, null);
         ClientActionWait wait = ClientActionWait.forToken(PLAYER, TOKEN, ClientWaitDecision.MODE_DONE, null);
         ClientReports.reported(PLAYER, "ffffffffffffffffffffffffffffffff", "done", null, fields());
         ClientReports.reported(OTHER, TOKEN, "done", null, fields());
@@ -114,7 +114,7 @@ class ClientReportsTest {
     void holdTargetFromStarted() {
         BundleExecution run = run("target");
         String cow = "11111111-2222-3333-4444-555555555555";
-        ClientReports.sent(run, PLAYER, TOKEN, "hold", 100L, "attack", cow);
+        ClientReports.sent(run, PLAYER, "Steve", false, TOKEN, "hold", 100L, "attack", cow);
         ClientActionWait wait = ClientActionWait.forToken(PLAYER, TOKEN, ClientWaitDecision.MODE_STARTED, null);
         ClientReports.reported(PLAYER, TOKEN, "started", null,
                 fields("target", "entity", "entityUuid", cow, "alive", "false", "health", "0.00"));
@@ -127,7 +127,7 @@ class ClientReportsTest {
     @DisplayName("a logout forgets the player's tokens: a waiting step is cancelled and await finds no hold")
     void logoutClearsTokens() {
         BundleExecution run = run("logout");
-        ClientReports.sent(run, PLAYER, TOKEN, "key", 100L, "key.sneak", null);
+        ClientReports.sent(run, PLAYER, "Steve", false, TOKEN, "key", 100L, "key.sneak", null);
         ClientActionWait wait = ClientActionWait.forToken(PLAYER, TOKEN, ClientWaitDecision.MODE_DONE, null);
         assertEquals(TOKEN, ClientReports.latestHold(run, PLAYER, "key.sneak"));
 
@@ -148,9 +148,9 @@ class ClientReportsTest {
         BundleExecution first = run("first");
         BundleExecution second = run("second");
         String later = "fedcba9876543210fedcba9876543210";
-        ClientReports.sent(first, PLAYER, TOKEN, "key", 100L, "key.sneak", null);
-        ClientReports.sent(first, PLAYER, later, "key", 101L, "key.sneak", null);
-        ClientReports.sent(first, PLAYER, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "use", 102L, null, null);
+        ClientReports.sent(first, PLAYER, "Steve", false, TOKEN, "key", 100L, "key.sneak", null);
+        ClientReports.sent(first, PLAYER, "Steve", false, later, "key", 101L, "key.sneak", null);
+        ClientReports.sent(first, PLAYER, "Steve", false, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "use", 102L, null, null);
         assertEquals(later, ClientReports.latestHold(first, PLAYER, "key.sneak"));
         assertNull(ClientReports.latestHold(second, PLAYER, "key.sneak"), "another run started none");
         assertNull(ClientReports.latestHold(first, PLAYER, "key.forward"));
@@ -161,8 +161,8 @@ class ClientReportsTest {
     @DisplayName("a run that ends forgets what it kept")
     void runEndForgets() {
         BundleExecution run = run("ends");
-        ClientReports.sent(run, PLAYER, TOKEN, "key", 100L, "key.sneak", null);
-        ClientReports.requestedPicture(run, PLAYER, "shot_a", 100L);
+        ClientReports.sent(run, PLAYER, "Steve", false, TOKEN, "key", 100L, "key.sneak", null);
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "shot_a", 100L);
         while (!run.isFinished()) {
             run.onTick();
             run.advance(new BundleRecorder());
@@ -176,8 +176,8 @@ class ClientReportsTest {
     @DisplayName("a picture's wait matches its player, label and request tick, and only the latest request of the run")
     void pictureMatching() {
         BundleExecution run = run("pictures");
-        ClientReports.requestedPicture(run, PLAYER, "shot_a", 100L);
-        ClientReports.requestedPicture(run, PLAYER, "shot_a", 140L);
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "shot_a", 100L);
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "shot_a", 140L);
         ScreenshotWait wait = ScreenshotWait.forLatest(run, "shot_a");
         assertNotNull(wait);
         assertEquals(PLAYER, wait.getPlayer());
@@ -198,18 +198,18 @@ class ClientReportsTest {
     @DisplayName("a picture reported before its wait counts; a failed one fails with screenshot.failed; a logout cancels")
     void pictureOutcomes() {
         BundleExecution run = run("outcomes");
-        ClientReports.requestedPicture(run, PLAYER, "early", 100L);
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "early", 100L);
         ClientReports.pictureReported(PLAYER, "early", 100L, true, "screenshots/early-100.png", 3L, null);
         assertEquals(WaitCondition.Status.SATISFIED, ScreenshotWait.forLatest(run, "early").poll(0).getStatus());
 
-        ClientReports.requestedPicture(run, PLAYER, "broken", 101L);
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "broken", 101L);
         ClientReports.pictureReported(PLAYER, "broken", 101L, false, "", 3L, "noFile");
         WaitCondition.Poll failed = ScreenshotWait.forLatest(run, "broken").poll(0);
         assertEquals(WaitCondition.Status.FAILED, failed.getStatus());
         assertEquals("devtool.screenshot.failed", failed.getKey());
         assertEquals("label=broken requestTick=101 reason=noFile", failed.getDetail(), "the client's reason travels on");
 
-        ClientReports.requestedPicture(run, PLAYER, "gone", 102L);
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "gone", 102L);
         ScreenshotWait gone = ScreenshotWait.forLatest(run, "gone");
         ClientReports.loggedOut(PLAYER);
         assertEquals(WaitCondition.Status.CANCELLED, gone.poll(1).getStatus());
@@ -221,7 +221,7 @@ class ClientReportsTest {
     @DisplayName("a client wait's AWAIT record names condition=client, the step, its request tick, the outcome and the key")
     void awaitRecordFields() {
         BundleExecution run = run("record");
-        ClientReports.sent(run, PLAYER, TOKEN, "key", 4321L, "key.sneak", null);
+        ClientReports.sent(run, PLAYER, "Steve", false, TOKEN, "key", 4321L, "key.sneak", null);
         ClientActionWait wait = ClientActionWait.forToken(PLAYER, TOKEN, ClientWaitDecision.MODE_STARTED, null);
         ClientReports.reported(PLAYER, TOKEN, "refused", "screenOpen", fields());
         WaitCondition.Poll poll = wait.poll(3);
@@ -236,7 +236,7 @@ class ClientReportsTest {
 
         LogRecord expecting = LogRecord.of(EventType.AWAIT);
         String cow = "11111111-2222-3333-4444-555555555555";
-        ClientReports.sent(run, PLAYER, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "attack", 50L, null, cow);
+        ClientReports.sent(run, PLAYER, "Steve", false, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "attack", 50L, null, cow);
         ClientActionWait target = ClientActionWait.forToken(PLAYER, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 ClientWaitDecision.MODE_STARTED, null);
         ClientReports.reported(PLAYER, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "done", null,

@@ -225,6 +225,22 @@ public final class BundleRecorder implements BundleExecution.Listener {
 
     @Override
     public void onFinished(BundleExecution execution) {
+        boolean operatorDied = BundleExecution.REASON_OPERATOR_DIED.equals(execution.getStopReason());
+        if (operatorDied) {
+            // The run's one failure has no command of its own, so it gets its own failure record,
+            // before the end record, which a result file lists among its failures.
+            LogRecord failure = RecordContext.stamp(LogRecord.of(EventType.ERROR), execution.getContext());
+            SessionStamp.apply(failure);
+            failure.add("message", "Bundle stopped, its operator died");
+            failure.add("bundle", execution.getBundleName());
+            failure.add("hash", execution.getHash());
+            if (execution.getLastDispatchedIndex() >= 0) {
+                // A run cut off at its start ran no step, so there is no index to name.
+                failure.add("index", execution.getLastDispatchedIndex());
+            }
+            failure.add("key", BundleExecution.KEY_OPERATOR_DIED);
+            ToolkitLog.write(failure);
+        }
         LogRecord record = RecordContext.stamp(
                 LogRecord.of(EventType.BUNDLE_END), execution.getContext());
         SessionStamp.apply(record);
@@ -251,6 +267,9 @@ public final class BundleRecorder implements BundleExecution.Listener {
             // failure record and no remaining commands would otherwise look like a clean run
             // that happened to be short.
             record.add("senderLost", true);
+        }
+        if (operatorDied) {
+            record.add("reason", BundleExecution.REASON_OPERATOR_DIED);
         }
         ToolkitLog.write(record);
         if (execution.isSenderLost()) {

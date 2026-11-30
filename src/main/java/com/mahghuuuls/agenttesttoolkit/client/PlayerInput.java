@@ -491,6 +491,9 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         fields.put("focus", String.valueOf(Display.isActive()));
         LogRecord record = LogRecord.of(EventType.CLIENT_ACTION)
                 .add("side", "CLIENT")
+                // Only a step sent from another player's command carries a name, so this
+                // client's record says whose command moved its player.
+                .add("forwardedBy", asked.forwardedBy())
                 .add("step", asked.step())
                 .add("result", result)
                 .add("reason", reason)

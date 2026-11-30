@@ -31,6 +31,7 @@ public final class BundleParser {
     private static final String KEY_TRACE = "trace";
     private static final String KEY_RESULT = "result";
     private static final String KEY_QUIET = "quiet";
+    private static final String KEY_OPERATOR_MAY_DIE = "operatorMayDie";
     private static final String KEY_COMMANDS = "commands";
     private static final String KEY_COMMAND = "command";
     private static final String KEY_DELAY_TICKS = "delayTicks";
@@ -153,6 +154,16 @@ public final class BundleParser {
             quiet = Boolean.valueOf(value.getAsBoolean());
         }
 
+        boolean operatorMayDie = false;
+        if (object.has(KEY_OPERATOR_MAY_DIE) && !object.get(KEY_OPERATOR_MAY_DIE).isJsonNull()) {
+            JsonElement value = object.get(KEY_OPERATOR_MAY_DIE);
+            if (!isBoolean(value)) {
+                throw new BundleParseException(
+                        "bundle '" + name + "': " + KEY_OPERATOR_MAY_DIE + " must be true or false");
+            }
+            operatorMayDie = value.getAsBoolean();
+        }
+
         if (!object.has(KEY_COMMANDS)) {
             throw new BundleParseException("bundle '" + name + "': missing " + KEY_COMMANDS);
         }
@@ -168,7 +179,8 @@ public final class BundleParser {
             commands.add(parseCommand(name, i, array.get(i)));
         }
 
-        return new BundleDefinition(name, description, stopOnFailure, traced, resultRequested, quiet, commands);
+        return new BundleDefinition(name, description, stopOnFailure, traced, resultRequested, quiet,
+                operatorMayDie, commands);
     }
 
     /**

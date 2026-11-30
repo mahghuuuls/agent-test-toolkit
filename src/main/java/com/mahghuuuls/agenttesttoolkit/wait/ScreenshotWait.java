@@ -43,7 +43,9 @@ public final class ScreenshotWait implements WaitCondition {
                             + (picture.reason == null ? "" : " reason=" + picture.reason));
         }
         if (picture.playerLeft) {
-            return Poll.cancelled(ClientActionWait.REASON_SENDER_LOST);
+            // The picture's player left: the run's own player, or another player named on the command.
+            return Poll.cancelled(picture.ofAnother ? ClientActionWait.REASON_TARGET_LOST
+                    : ClientActionWait.REASON_SENDER_LOST);
         }
         return Poll.pending();
     }
@@ -53,8 +55,15 @@ public final class ScreenshotWait implements WaitCondition {
         return KIND;
     }
 
+    /** The player whose client takes the picture, named beside a timeout's or a cancellation's key. */
+    @Override
+    public String subject() {
+        return picture.playerName == null ? null : "player=" + picture.playerName;
+    }
+
     @Override
     public void describe(LogRecord record) {
+        record.add("player", picture.playerName);
         record.add("label", picture.label);
         record.add("requestTick", picture.requestTick);
         if (picture.saved != null) {

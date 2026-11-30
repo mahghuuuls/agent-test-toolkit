@@ -37,20 +37,20 @@ public final class ClientCapabilities {
     private static final Map<UUID, Boolean> ALLOW = new ConcurrentHashMap<UUID, Boolean>();
     /** The toolkit version each client said hello with. */
     private static final Map<UUID, String> VERSION = new ConcurrentHashMap<UUID, String>();
-    /** The one close or respawn each player's client may answer: its step and request tick. */
-    private static final Map<UUID, String> OUTSTANDING = new ConcurrentHashMap<UUID, String>();
+    /** The one close, respawn or quit each player's client may answer. */
+    private static final Map<UUID, Outstanding> OUTSTANDING = new ConcurrentHashMap<UUID, Outstanding>();
     /**
      * The one reconnect each player's client may answer, kept apart so a later close cannot
      * replace it, and kept across the logout the reconnect causes (CYC5-006).
      */
-    private static final Map<UUID, String> RECONNECTS = new ConcurrentHashMap<UUID, String>();
+    private static final Map<UUID, Outstanding> RECONNECTS = new ConcurrentHashMap<UUID, Outstanding>();
     /**
-     * The player actions each client may still answer, oldest first. Kept apart from the one
-     * close or respawn, since several actions can be asked in quick succession and each answer
-     * belongs in the log. Bounded, so a client that never answers cannot grow it.
+     * The player actions each client may still answer, oldest first, by their answer key. Kept
+     * apart from the one close or respawn, since several actions can be asked in quick succession
+     * and each answer belongs in the log. Bounded, so a client that never answers cannot grow it.
      */
-    private static final Map<UUID, java.util.LinkedHashSet<String>> ACTIONS =
-            new ConcurrentHashMap<UUID, java.util.LinkedHashSet<String>>();
+    private static final Map<UUID, java.util.LinkedHashMap<String, Outstanding>> ACTIONS =
+            new ConcurrentHashMap<UUID, java.util.LinkedHashMap<String, Outstanding>>();
     /** At most this many unanswered player actions are remembered per player; older ones are forgotten. */
     static final int MAX_OUTSTANDING_ACTIONS = 16;
     /** Players asked to reconnect who have not logged out yet: no other step is sent meanwhile. */
@@ -66,6 +66,38 @@ public final class ClientCapabilities {
     /** Counts every hello since this process started, so each connection has a number of its own. */
     private static final java.util.concurrent.atomic.AtomicInteger CONNECTIONS =
             new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * One request a client may still answer: the key its answers carry, and who sent it from
+     * another player's command, so the record of the answer names them as the request's did.
+     */
+    static final class Outstanding {
+        final String key;
+        /** The forwarder's name; empty for a step of the client's own player. */
+        final String forwardedBy;
+        /** The step, for a lifecycle request; null for a player action. */
+        final String step;
+        /** When it was asked, wall clock. */
+        final long askedAtMillis;
+
+        Outstanding(String key, String forwardedBy) {
+            this(key, forwardedBy, null, 0L);
+        }
+
+        Outstanding(String key, String forwardedBy, String step, long askedAtMillis) {
+            this.key = key;
+            this.forwardedBy = forwardedBy == null ? "" : forwardedBy;
+            this.step = step;
+            this.askedAtMillis = askedAtMillis;
+        }
+    }
+
+    /**
+     * How long an unanswered respawn or close keeps a second one of its kind from being sent. A
+     * respawn's client answers within its own 100-tick wait, a close a tick after it acts; an
+     * answer lost on the way stops blocking after this.
+     */
+    static final long PENDING_STEP_MILLIS = 10000L;
 
     /** The token a returning client must show, and what the return record names. */
     static final class ReturnExpected {
@@ -113,44 +145,92 @@ public final class ClientCapabilities {
      * inbox request that asked for it, if any, and whether it logs the player out.
      */
     public static void expectReconnect(EntityPlayerMP player, long requestTick, String token, String requestId,
-                                       boolean logout) {
-        expect(player.getUniqueID(), ClientActionRequest.RECONNECT, requestTick);
+                                       boolean logout, String forwardedBy) {
+        expect(player.getUniqueID(), ClientActionRequest.RECONNECT, requestTick, forwardedBy);
         RETURNS.put(player.getUniqueID(), new ReturnExpected(token, requestId, logout, System.currentTimeMillis()));
     }
 
-    /** Remembers the request a player's client may answer next. Called as it is sent. */
-    public static void expect(EntityPlayerMP player, String step, long requestTick) {
-        expect(player.getUniqueID(), step, requestTick);
+    /**
+     * Remembers the request a player's client may answer next. Called as it is sent.
+     *
+     * @param forwardedBy who sent it from another player's command; empty for the client's own player
+     */
+    public static void expect(EntityPlayerMP player, String step, long requestTick, String forwardedBy) {
+        expect(player.getUniqueID(), step, requestTick, forwardedBy);
     }
 
     /**
      * Remembers a player action as it is sent. Its token tells its answer from another of the
      * same step asked in the same tick.
+     *
+     * @param forwardedBy who sent it from another player's command; empty for the client's own player
      */
-    public static void expectAction(EntityPlayerMP player, String step, long requestTick, String token) {
-        expectAction(player.getUniqueID(), step, requestTick, token);
+    public static void expectAction(EntityPlayerMP player, String step, long requestTick, String token,
+                                    String forwardedBy) {
+        expectAction(player.getUniqueID(), step, requestTick, token, forwardedBy);
     }
 
     static void expectAction(UUID player, String step, long requestTick, String token) {
-        java.util.LinkedHashSet<String> waiting = ACTIONS.get(player);
+        expectAction(player, step, requestTick, token, "");
+    }
+
+    static void expectAction(UUID player, String step, long requestTick, String token, String forwardedBy) {
+        java.util.LinkedHashMap<String, Outstanding> waiting = ACTIONS.get(player);
         if (waiting == null) {
-            waiting = new java.util.LinkedHashSet<String>();
+            waiting = new java.util.LinkedHashMap<String, Outstanding>();
             ACTIONS.put(player, waiting);
         }
-        waiting.add(key(step, requestTick) + "#" + token);
+        String key = answerKey(step, requestTick, token);
+        waiting.put(key, new Outstanding(key, forwardedBy));
         while (waiting.size() > MAX_OUTSTANDING_ACTIONS) {
-            waiting.remove(waiting.iterator().next());
+            waiting.remove(waiting.keySet().iterator().next());
         }
     }
 
     static void expect(UUID player, String step, long requestTick) {
+        expect(player, step, requestTick, "");
+    }
+
+    static void expect(UUID player, String step, long requestTick, String forwardedBy) {
+        Outstanding request = new Outstanding(answerKey(step, requestTick, ""), forwardedBy, step,
+                System.currentTimeMillis());
         if (ClientActionRequest.RECONNECT.equals(step)) {
-            RECONNECTS.put(player, key(step, requestTick));
+            RECONNECTS.put(player, request);
             RECONNECT_ASKED.put(player, Long.valueOf(System.currentTimeMillis()));
             LEAVING.add(player);
         } else {
-            OUTSTANDING.put(player, key(step, requestTick));
+            OUTSTANDING.put(player, request);
         }
+    }
+
+    /**
+     * The key every answer to a request is known by, the one derivation for the server's
+     * outstanding requests, the answers a bundle waits on and the inbox's late failure lines: a
+     * step answered by its token is told by step, request tick and token; a lifecycle step by its
+     * step and request tick alone, since only a reconnect's last answer carries its token.
+     */
+    public static String answerKey(String step, long requestTick, String token) {
+        return isTokenStep(step) ? key(step, requestTick) + "#" + (token == null ? "" : token)
+                : key(step, requestTick);
+    }
+
+    /**
+     * Whether a respawn or close of this kind still waits for its answer from this player's client.
+     * Their answers carry no token, so two asked in the same tick could not be told apart: the
+     * first answer would settle the second's wait and the second answer would be dropped. A second
+     * one is refused instead ({@code devtool.client.busy}) until the first is answered.
+     */
+    public static boolean isStepPending(EntityPlayerMP player, String step) {
+        return player != null && isStepPending(player.getUniqueID(), step, System.currentTimeMillis());
+    }
+
+    static boolean isStepPending(UUID player, String step, long nowMillis) {
+        if (!ClientActionRequest.RESPAWN.equals(step) && !ClientActionRequest.CLOSE.equals(step)) {
+            return false;
+        }
+        Outstanding request = OUTSTANDING.get(player);
+        return request != null && step.equals(request.step)
+                && nowMillis - request.askedAtMillis <= PENDING_STEP_MILLIS;
     }
 
     /**
@@ -188,24 +268,32 @@ public final class ClientCapabilities {
      * leaving, does not.
      */
     static boolean accept(UUID player, ClientActionReport report) {
+        return settle(player, report) != null;
+    }
+
+    /**
+     * The request this report answers, or null when it answers none; a final answer settles it,
+     * as {@link #accept} describes.
+     */
+    static Outstanding settle(UUID player, ClientActionReport report) {
+        String expected = answerKey(report.getStep(), report.getRequestTick(), report.getToken());
         if (isTokenStep(report.getStep())) {
-            java.util.LinkedHashSet<String> waiting = ACTIONS.get(player);
+            java.util.LinkedHashMap<String, Outstanding> waiting = ACTIONS.get(player);
             if (waiting == null || report.getToken().isEmpty()) {
-                return false;
+                return null;
             }
-            String expected = key(report.getStep(), report.getRequestTick()) + "#" + report.getToken();
             // A hold answers twice: when the input goes down, and when it is released.
             boolean started = "started".equals(report.getResult());
             if (started && !answersTwice(report.getStep())) {
-                return false;
+                return null;
             }
-            return started ? waiting.contains(expected) : waiting.remove(expected);
+            return started ? waiting.get(expected) : waiting.remove(expected);
         }
         boolean reconnect = ClientActionRequest.RECONNECT.equals(report.getStep());
-        Map<UUID, String> slot = reconnect ? RECONNECTS : OUTSTANDING;
-        String expected = slot.get(player);
-        if (expected == null || !expected.equals(key(report.getStep(), report.getRequestTick()))) {
-            return false;
+        Map<UUID, Outstanding> slot = reconnect ? RECONNECTS : OUTSTANDING;
+        Outstanding request = slot.get(player);
+        if (request == null || !request.key.equals(expected)) {
+            return null;
         }
         if (!"left".equals(report.getResult())) {
             slot.remove(player);
@@ -220,7 +308,7 @@ public final class ClientCapabilities {
                 RECONNECT_RETURNED.remove(player);
             }
         }
-        return true;
+        return request;
     }
 
     /**
@@ -275,7 +363,23 @@ public final class ClientCapabilities {
         connected(player.getUniqueID());
         VERSION.put(player.getUniqueID(), version);
         ALLOW.put(player.getUniqueID(), Boolean.valueOf(allowActions));
+        LogRecord record = RecordContext.stamp(LogRecord.of(EventType.CLIENT_HELLO), player);
+        SessionStamp.apply(record);
+        ToolkitLog.write(helloRecord(record, player.getName(), player.getUniqueID(), version, allowActions));
     }
+
+    /**
+     * The server's record of a hello: who, on which connection, with which toolkit, and whether it
+     * allows actions. A test of two clients waits for this before it sends either a step.
+     */
+    static LogRecord helloRecord(LogRecord record, String name, UUID player, String version, boolean allowActions) {
+        record.add("player", name);
+        addIdentity(record, player);
+        record.add("clientVersion", version == null || version.isEmpty() ? "none" : version);
+        record.add("allowActions", allowActions);
+        return record;
+    }
+
 
     /**
      * Adds {@code playerUuid} and {@code connection} to a {@code CLIENT_ACTION} record, so the
@@ -300,7 +404,8 @@ public final class ClientCapabilities {
     }
 
     static void report(EntityPlayerMP player, ClientActionReport report) {
-        if (!accept(player.getUniqueID(), report)) {
+        Outstanding answered = settle(player.getUniqueID(), report);
+        if (answered == null) {
             return;
         }
         LogRecord record = RecordContext.stamp(LogRecord.of(EventType.CLIENT_ACTION), player);
@@ -308,6 +413,8 @@ public final class ClientCapabilities {
         record.add("action", "reported");
         record.add("player", player.getName());
         addIdentity(record, player);
+        // Only a step sent from another player's command names who sent it.
+        record.add("forwardedBy", answered.forwardedBy);
         record.add("step", report.getStep());
         record.add("result", report.getResult());
         record.add("reason", report.getReason());

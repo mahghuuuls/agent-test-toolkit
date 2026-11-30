@@ -315,8 +315,12 @@ public final class ToolkitChannel {
         channel.sendTo(request, player);
     }
 
-    /** Sends a lifecycle step. The caller has checked {@link #canReceive} first. */
+    /**
+     * Sends a lifecycle step. The caller has checked {@link #canReceive} first. The trailing
+     * {@code forwardedBy} goes only to a client that reads it.
+     */
     public static void send(ClientActionRequest request, EntityPlayerMP player) {
+        request.keepForwardedByFor(ClientCapabilities.helloVersion(player));
         channel.sendTo(request, player);
     }
 

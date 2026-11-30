@@ -13,10 +13,10 @@ import net.minecraftforge.fml.common.network.ByteBufUtils;
  * sent exactly the bytes it read before, and a 1.11.0 client reads a message without the field
  * as a step of its own player's.
  */
-final class ForwardedBy {
+public final class ForwardedBy {
 
     /** A player's name has at most 16 characters; this leaves room and still bounds the read. */
-    static final int MAX_LENGTH = 64;
+    public static final int MAX_LENGTH = 64;
 
     private ForwardedBy() {
     }
@@ -40,6 +40,23 @@ final class ForwardedBy {
             }
         }
         return true;
+    }
+
+    /**
+     * A name the client accepts, from any sender's name: control characters become {@code _} and
+     * the name is cut to {@link #MAX_LENGTH}. A client drops a step whose name it would refuse, so
+     * the server fits the name before sending rather than leave a waiting step only to time out.
+     */
+    public static String fit(String name) {
+        if (name == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(Math.min(name.length(), MAX_LENGTH));
+        for (int i = 0; i < name.length() && out.length() < MAX_LENGTH; i++) {
+            char c = name.charAt(i);
+            out.append(Character.isISOControl(c) ? '_' : c);
+        }
+        return out.toString();
     }
 
     /** Whether the field goes on the wire at all; when not, the message keeps its older layout. */

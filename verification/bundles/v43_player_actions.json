@@ -80,6 +80,7 @@
   },
   "v43_dead": {
     "description": "Kills the caller, then asks for a right click, which the server refuses at once with devtool.client.dead (tolerated here), and a select, which the server sends and the client refuses with reason=screenOpen because the death screen is open. Then asks the client to respawn. Expect the tolerated failure, CLIENT_ACTION step=select result=refused reason=screenOpen, and a respawn done.",
+    "operatorMayDie": true,
     "result": true,
     "commands": [
       "devtool mark V43_DEAD_BEGIN",

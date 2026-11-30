@@ -22,6 +22,8 @@ final class ClientRequestGate {
         NOT_DEAD(ClientSubCommand.KEY_NOT_DEAD, "Client respawn refused: not dead"),
         DEAD(ClientSubCommand.KEY_DEAD, "Client action refused: dead"),
         BUSY(ClientSubCommand.KEY_BUSY, "Client action refused: a reconnect is under way"),
+        /** A second respawn or close while the first still waits for its answer. */
+        STEP_PENDING(ClientSubCommand.KEY_BUSY, "Client step refused: the same step still waits for its answer"),
         NO_CLIENT(ClientSubCommand.KEY_NO_CLIENT, "Client action target has no toolkit 1.4.0 or later"),
         CLIENT_TOO_OLD(ClientSubCommand.KEY_NO_CLIENT, "Client step needs a newer toolkit on the client"),
         NOT_ALLOWED(ClientSubCommand.KEY_NOT_ALLOWED, "Client has not allowed actions");
@@ -103,13 +105,21 @@ final class ClientRequestGate {
         final Boolean allowed;
         /** The version the client said hello with; null before any hello. */
         final String helloVersion;
+        /** A respawn or close of the step's own kind still waits for its answer from this client. */
+        final boolean stepPending;
 
         Facts(boolean dead, boolean busy, boolean speaksActions, Boolean allowed, String helloVersion) {
+            this(dead, busy, speaksActions, allowed, helloVersion, false);
+        }
+
+        Facts(boolean dead, boolean busy, boolean speaksActions, Boolean allowed, String helloVersion,
+              boolean stepPending) {
             this.dead = dead;
             this.busy = busy;
             this.speaksActions = speaksActions;
             this.allowed = allowed;
             this.helloVersion = helloVersion;
+            this.stepPending = stepPending;
         }
     }
 
@@ -197,6 +207,10 @@ final class ClientRequestGate {
         if (facts.busy) {
             // A second step would be lost in the leave, or answered in place of the reconnect's report.
             return Refusal.BUSY;
+        }
+        if (facts.stepPending) {
+            // Its answer could not be told from the first one's.
+            return Refusal.STEP_PENDING;
         }
         if (!facts.speaksActions) {
             return Refusal.NO_CLIENT;

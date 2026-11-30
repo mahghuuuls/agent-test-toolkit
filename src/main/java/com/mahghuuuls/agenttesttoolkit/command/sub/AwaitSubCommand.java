@@ -13,6 +13,7 @@ import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
 import com.mahghuuuls.agenttesttoolkit.wait.ChunkReadiness;
 import com.mahghuuuls.agenttesttoolkit.wait.ChunkPopulation;
 import com.mahghuuuls.agenttesttoolkit.wait.ChunkRegion;
+import com.mahghuuuls.agenttesttoolkit.wait.ClientPresentWait;
 import com.mahghuuuls.agenttesttoolkit.wait.ScreenshotWait;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -41,7 +42,7 @@ import java.util.Locale;
  */
 public final class AwaitSubCommand implements SubCommand {
 
-    private static final List<String> CONDITIONS = Arrays.asList("chunks", "screenshot");
+    private static final List<String> CONDITIONS = Arrays.asList("chunks", "screenshot", ClientPresentWait.KIND);
 
     /** Ten seconds. Long enough for chunks near a teleport target, short enough to notice. */
     public static final int DEFAULT_TIMEOUT_TICKS = 200;
@@ -55,12 +56,14 @@ public final class AwaitSubCommand implements SubCommand {
 
     @Override
     public String getDescription() {
-        return "Wait, with a timeout, until a region of chunks is loaded or a requested screenshot is saved";
+        return "Wait, with a timeout, until a region of chunks is loaded, a requested screenshot is saved, "
+                + "or a player's toolkit client is ready";
     }
 
     @Override
     public String getUsage() {
-        return "await chunks <x1> <z1> <x2> <z2> [timeoutTicks] [populated] | await screenshot <label> [timeoutTicks]";
+        return "await chunks <x1> <z1> <x2> <z2> [timeoutTicks] [populated] | await screenshot <label> [timeoutTicks]"
+                + " | await client <player> [timeoutTicks]";
     }
 
     @Override
@@ -74,6 +77,10 @@ public final class AwaitSubCommand implements SubCommand {
             throws CommandException {
         if (args.length >= 1 && ScreenshotWait.KIND.equals(args[0].toLowerCase(Locale.ROOT))) {
             awaitScreenshot(server, sender, args);
+            return;
+        }
+        if (args.length >= 1 && ClientPresentWait.KIND.equals(args[0].toLowerCase(Locale.ROOT))) {
+            awaitClient(server, sender, args);
             return;
         }
         // populated is the last word when given: loaded is not decorated, and a test that
@@ -186,6 +193,39 @@ public final class AwaitSubCommand implements SubCommand {
         execution.await(condition, timeout);
         Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for screenshot '" + label
                 + "' to be saved.");
+    }
+
+    /**
+     * {@code await client <player> [timeoutTicks]}: inside a bundle, parks it until that player is
+     * online with a toolkit client that has said hello, so a step sent to it next is not refused only
+     * because it is still joining. Typed, it is refused as every client wait is: only a bundle can
+     * pause. Already ready, it passes at once, with its record.
+     */
+    private void awaitClient(MinecraftServer server, ICommandSender sender, String[] args)
+            throws CommandException {
+        if (args.length < 2 || args.length > 3) {
+            throw new WrongUsageException("/devtool await client <player> [timeoutTicks]");
+        }
+        String name = args[1];
+        int timeout = args.length > 2
+                ? CommandBase.parseInt(args[2], 1, MAX_TIMEOUT_TICKS) : DEFAULT_TIMEOUT_TICKS;
+        BundleExecution execution = Bundles.scheduler().getCurrentExecution();
+        if (execution == null) {
+            ToolkitLog.error("A client wait needs a bundle", sender.getName());
+            throw new CommandException(ClientSubCommand.KEY_WAIT_OUTSIDE_BUNDLE, sender.getName());
+        }
+        ClientPresentWait condition = new ClientPresentWait(server, name);
+        String command = "devtool " + getName() + " " + String.join(" ", args);
+        if (condition.poll(0).getStatus() == WaitCondition.Status.SATISFIED) {
+            BundleRecorder.recordAwait(RecordContext.snapshot(sender), execution.getBundleName(),
+                    execution.getHash(), execution.getLastDispatchedIndex(), command, condition,
+                    "satisfied", null, 0, timeout);
+            Replies.send(sender, "[DevToolkit] " + name + " is online with a toolkit client.");
+            return;
+        }
+        execution.await(condition, timeout);
+        Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for " + name
+                + " to be online with a toolkit client.");
     }
 
     private static String describeShortfall(ChunkReadiness condition, ChunkRegion region) {

@@ -38,6 +38,8 @@ public final class ClientActionRequest implements IMessage {
      * server allows only for a 1.7.0 client: an older one never meets the extra byte.
      */
     private boolean logout;
+    /** The trailing field of a forwarded step; empty for the client's own player's step. */
+    private String forwardedBy = "";
 
     /** For Forge, which builds the message before reading it. */
     public ClientActionRequest() {
@@ -69,7 +71,27 @@ public final class ClientActionRequest implements IMessage {
 
     /** True when every field is acceptable; a message failing this is dropped by the client. */
     public boolean isValid() {
-        return isValidStep(step) && isValidAway(awaySeconds) && isValidToken(token);
+        return isValidStep(step) && isValidAway(awaySeconds) && isValidToken(token)
+                && ForwardedBy.isValid(forwardedBy);
+    }
+
+    /**
+     * Names the player who sent this step to another player's client; empty, the default, for a
+     * step of the client's own player. Sent only to a client that reads it (see {@link ForwardedBy}).
+     */
+    public ClientActionRequest withForwardedBy(String name) {
+        forwardedBy = name == null ? "" : name;
+        return this;
+    }
+
+    /** The player who forwarded the step; empty for the client's own player's step. */
+    public String getForwardedBy() {
+        return forwardedBy;
+    }
+
+    /** Leaves the field out for a client that said hello with an older version than reads it. */
+    void keepForwardedByFor(String helloVersion) {
+        forwardedBy = ForwardedBy.forTarget(forwardedBy, helloVersion);
     }
 
     public String getStep() {
@@ -100,6 +122,7 @@ public final class ClientActionRequest implements IMessage {
         token = ByteBufUtils.readUTF8String(buf);
         requestTick = buf.readLong();
         logout = buf.isReadable() && buf.readBoolean();
+        forwardedBy = ForwardedBy.read(buf);
     }
 
     @Override
@@ -108,8 +131,14 @@ public final class ClientActionRequest implements IMessage {
         buf.writeInt(awaySeconds);
         ByteBufUtils.writeUTF8String(buf, token);
         buf.writeLong(requestTick);
-        if (logout) {
-            buf.writeBoolean(true);
+        boolean forwarded = ForwardedBy.isWritten(forwardedBy);
+        // The logout byte comes before the forwarded name, so it is written, false if need be,
+        // whenever the name follows; only a 1.11.0 client is sent the name, and it reads both.
+        if (logout || forwarded) {
+            buf.writeBoolean(logout);
+        }
+        if (forwarded) {
+            ForwardedBy.write(buf, forwardedBy);
         }
     }
 

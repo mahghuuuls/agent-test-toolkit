@@ -119,6 +119,8 @@ public final class BundleResultWriter {
                     copy(root, fields, "stoppedEarly");
                     copy(root, fields, "durationTicks");
                     copy(root, fields, "senderLost");
+                    // Why the run was cut off, such as operatorDied, as the end record says.
+                    copy(root, fields, "reason");
                     copy(root, fields, "discardedOnServerStop");
                     break;
                 case ASSERT:

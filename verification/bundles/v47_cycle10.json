@@ -1056,6 +1056,7 @@
   },
   "v47_hold_die": {
     "description": "A hold ended by death (1.9.0). Survival, client key key.forward hold 200, kill 20 ticks in. Expect the hold done released=died with heldTicks about 20; then the card's client respawn and v47_after_hold. Ends with V47_HOLD_DIE_END.",
+    "operatorMayDie": true,
     "stopOnFailure": true,
     "commands": [
       "tp @s 0.5 100 0.5 0 0",

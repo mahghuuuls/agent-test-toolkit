@@ -109,6 +109,56 @@ public final class BundleScheduler {
         return discarded;
     }
 
+    /**
+     * The player a run acts as has died: every run of that player that does not allow it stops,
+     * through the run's own cut-off path, at its next point where a step could start. Nested
+     * runs act as the same player, so they stop with their parent. Only flags are set here, so
+     * it is safe from inside a step's dispatch, during a tick.
+     *
+     * @return how many runs will stop for it
+     */
+    public int operatorDied(java.util.UUID player) {
+        int stopping = 0;
+        if (player == null) {
+            return stopping;
+        }
+        for (BundleExecution execution : runs()) {
+            if (player.equals(execution.getOperator()) && execution.operatorDied()) {
+                stopping++;
+            }
+        }
+        return stopping;
+    }
+
+    /**
+     * The run of this player whose step is the one going on: the run being advanced when it is
+     * that player's, else the latest of that player's unfinished runs that is not parked on a
+     * nested run. Null when the player runs nothing.
+     */
+    public BundleExecution runningFor(java.util.UUID player) {
+        if (player == null) {
+            return null;
+        }
+        if (current != null && player.equals(current.getOperator())) {
+            return current;
+        }
+        BundleExecution found = null;
+        for (BundleExecution execution : runs()) {
+            if (player.equals(execution.getOperator()) && !execution.isFinished()
+                    && !execution.isAwaitingChild()) {
+                found = execution;
+            }
+        }
+        return found;
+    }
+
+    /** Every run, active and just submitted, in submission order. */
+    private List<BundleExecution> runs() {
+        List<BundleExecution> all = new ArrayList<BundleExecution>(active);
+        all.addAll(pending);
+        return all;
+    }
+
     public int activeCount() {
         return active.size() + pending.size();
     }

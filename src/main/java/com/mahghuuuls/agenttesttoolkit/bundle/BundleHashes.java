@@ -67,6 +67,10 @@ public final class BundleHashes {
         field(out, "name", definition.getName());
         out.append("stopOnFailure=").append(definition.isStopOnFailure()).append('\n');
         out.append("trace=").append(definition.isTraced()).append('\n');
+        if (definition.isOperatorMayDie()) {
+            // Only when set, so every bundle written before the option keeps its hash.
+            out.append("operatorMayDie=true").append('\n');
+        }
         out.append("commands=").append(definition.size()).append('\n');
         for (BundleCommand command : definition.getCommands()) {
             field(out, "command", command.getCommand());

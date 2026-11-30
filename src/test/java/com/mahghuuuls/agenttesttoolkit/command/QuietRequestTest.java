@@ -127,6 +127,8 @@ class QuietRequestTest {
         assertEquals("reload", InboxDispatch.requestName("reload", "devtool reload"));
         assertEquals("inspect", InboxDispatch.requestName("inspect", "devtool inspect player"));
         assertEquals("client", InboxDispatch.requestName("client", "devtool client"), "no step to name");
+        assertEquals("client for Bob close", InboxDispatch.requestName("client", "devtool client for Bob close"),
+                "a step sent to another client keeps whose it is");
     }
 
     @Test

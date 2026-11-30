@@ -24,6 +24,7 @@ A file is a JSON object mapping bundle names to definitions.
 - `description` is optional.
 - `stopOnFailure` defaults to **true**. Setup bundles build on each other, so continuing past a failure usually produces a half prepared environment.
 - `commands` is required. Each entry is either a bare string or an object with `command` and an optional `delayTicks` and `toleratedFailures`.
+- `operatorMayDie` is optional and defaults to `false` (from 1.11.0). See [When the operator dies](#when-the-operator-dies).
 - `trace` is optional and defaults to `false`. When `true`, a `BUNDLE_STEP` record is written just before each command runs, carrying the tick it became due and the tick it ran on. Turn it on when a delay is not doing what you expected.
 - `result` is optional and defaults to `false`. When `true`, a JSON file is written when the run ends, under `results` beside the toolkit configuration, named `<bundle>-<startTick>.json`. It lists the run's assertions, failures, markers, checkpoints, waits and tolerated steps, copied from the same records the log received. The log stays complete without it.
 
@@ -230,6 +231,35 @@ clear @p
 ```
 
 Neither halts a bundle on its second run when there is nothing left to kill or clear. Both are recorded with a note saying so, rather than passing silently, so a bundle that "worked" but changed nothing is still visible in the log.
+
+## When the operator dies
+
+The operator of a bundle is the player it runs as: whoever ran it, or the inbox operator for an inbox run. From 1.11.0, when that player dies the bundle stops at once, whatever `stopOnFailure` says:
+
+- a step already running finishes, and no further step runs;
+- a wait that is running ends `AWAIT outcome=cancelled reason=operatorDied`;
+- `BUNDLE_END` has `stoppedEarly=true` and `reason=operatorDied`, and the run counts one failure with the key `devtool.bundle.operatorDied`: an `ERROR` record with that `key`, listed in the result file's `failures`, and in the inbox answer's `firstFailure` and `stopKey`;
+- a bundle started while its operator is dead fails the same way at its start, runs no step and restores no scenario checkpoint; its failure line is `[DevToolkit] Bundle '<name>' at its start failed: devtool.bundle.operatorDied`;
+- a nested bundle follows the bundle that started it, so the two stop together, the nested one first (its `AWAIT` and `BUNDLE_END` come before the parent's `BUNDLE_END`).
+
+The server writes `OPERATOR_DEATH` (see [logging.md](logging.md)) whether or not the bundle stops. Another player's death never stops a bundle. Up to 1.10.0 a bundle went on after its operator died.
+
+A bundle that kills or may kill its operator on purpose says so:
+
+```json
+{
+  "feat_death_drops": {
+    "operatorMayDie": true,
+    "commands": [
+      "kill @s",
+      "devtool client respawn wait=done",
+      "say after"
+    ]
+  }
+}
+```
+
+With `"operatorMayDie": true` the bundle runs on, and a later step can bring the operator back with `client respawn`. A nested bundle's own `operatorMayDie` counts only when it runs on its own. The option is part of the bundle's `hash` only when it is true.
 
 ## Nesting
 

@@ -69,6 +69,8 @@ public final class JoinAutomation {
             execution.setOrigin(new com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin(
                     operator.getName(), com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin.JOIN,
                     DevToolCommand.PERMISSION_LEVEL));
+            // The joining player is the run's operator, as for a run they type.
+            com.mahghuuuls.agenttesttoolkit.command.sub.RunSubCommand.bindOperator(execution, operator, null);
             BundleRecorder.recordStart(execution);
             Bundles.scheduler().submit(execution);
         } catch (RuntimeException e) {

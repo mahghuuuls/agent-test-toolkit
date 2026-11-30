@@ -44,8 +44,14 @@ public final class ClientWaitOptions {
 
     /** 1 to 1200, without leading zeros. */
     private static final Pattern WAIT_TICKS = Pattern.compile("(?:[1-9][0-9]{0,2}|1[01][0-9]{2}|1200)");
-    /** The steps that take {@code wait}, besides {@code key ... press|hold}. */
+    /**
+     * The steps that take {@code wait}, besides {@code key ... press|hold}. The lifecycle steps
+     * {@code respawn} and {@code close} are named as words, since their message is not this
+     * package's: they answer {@code done} on this connection. A reconnect and a quit do not take
+     * it: the client leaves, and a bundle that asked does not outlive the leave to read the answer.
+     */
     private static final List<String> WAITING_STEPS = Collections.unmodifiableList(Arrays.asList(
+            "respawn", "close",
             PlayerActionOptions.SELECT, PlayerActionOptions.USE, PlayerActionOptions.ATTACK, PlayerActionOptions.HOLD,
             PlayerActionOptions.DROP, PlayerActionOptions.INVENTORY, PlayerActionOptions.TOOLTIP,
             InputOptions.LOOK, InputOptions.FACE, InputOptions.VIEW,

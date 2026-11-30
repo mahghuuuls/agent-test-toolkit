@@ -30,6 +30,7 @@
   },
   "v41_death_close_respawn": {
     "description": "REQ-204, REQ-205. Kills the caller, then asks for a close on the death screen (refused deathScreenUseRespawn), then a respawn (done once the death screen has been up 20 ticks). keepInventory is set first so nothing drops. The respawn is the last step: the bundle's caller is the player who died.",
+    "operatorMayDie": true,
     "result": true,
     "commands": [
       "gamerule keepInventory true",
@@ -64,6 +65,7 @@
   },
   "v41_kill": {
     "description": "B14. Kills the caller with keepInventory on, so the next inbox request can be client respawn.",
+    "operatorMayDie": true,
     "result": true,
     "commands": [
       "gamerule keepInventory true",

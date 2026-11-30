@@ -86,11 +86,16 @@ public final class RunSubCommand implements SubCommand {
         // which is the only way to tell a nested run from one the operator typed.
         BundleExecution parent = Bundles.scheduler().getCurrentExecution();
 
+        // A run whose operator is dead and may not be fails at its start and runs no step, so it
+        // must not restore a scenario checkpoint first: the checkpoint stays for a later run.
+        net.minecraft.entity.player.EntityPlayer runsAs = com.mahghuuuls.agenttesttoolkit.command.Senders.asPlayer(sender);
+        boolean failsAtStart = BundleExecution.failsAtStart(isDead(runsAs), bundle, parent);
+
         // A standing scenario checkpoint decides whether this bundle may run at all. Asked
         // before anything is submitted, so a refused run leaves no start record behind. A
         // nested run is not asked: its parent already was, and a resume bundle built from
         // sub-bundles must be able to run them.
-        if (parent == null) {
+        if (parent == null && !failsAtStart) {
             com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot context =
                     com.mahghuuuls.agenttesttoolkit.logging.RecordContext.snapshot(sender);
             com.mahghuuuls.agenttesttoolkit.scenario.Scenarios.Decision decision =
@@ -128,6 +133,7 @@ public final class RunSubCommand implements SubCommand {
                 new ServerCommandDispatcher(server, sender),
                 new SenderContextSource(sender));
         execution.setCallStack(stack);
+        bindOperator(execution, sender, parent);
         // A nested run answers to the same inbox request as its parent, so its result file can
         // be matched to that request too.
         String requestId = com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin.requestIdFor(parent != null,
@@ -183,6 +189,22 @@ public final class RunSubCommand implements SubCommand {
         } finally {
             QuietScope.exit();
         }
+    }
+
+    /**
+     * Tells a new run which player it acts as, and whether that player is dead now; the rules
+     * that follow are the run's own ({@link BundleExecution#bindOperator}).
+     *
+     * @param parent the run that started this one, or null for a top-level run
+     */
+    public static void bindOperator(BundleExecution execution, ICommandSender sender, BundleExecution parent) {
+        net.minecraft.entity.player.EntityPlayer runsAs = com.mahghuuuls.agenttesttoolkit.command.Senders.asPlayer(sender);
+        execution.bindOperator(runsAs == null ? null : runsAs.getUniqueID(), isDead(runsAs), parent);
+    }
+
+    /** A player on the death screen: health at zero, or already removed as dead. False for none. */
+    private static boolean isDead(net.minecraft.entity.player.EntityPlayer player) {
+        return player != null && (player.getHealth() <= 0.0F || player.isDead);
     }
 
     /**

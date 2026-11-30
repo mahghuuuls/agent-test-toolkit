@@ -64,13 +64,15 @@ class ClientWaitOptionsTest {
     void stepsThatTakeWait() {
         for (String step : new String[] {"select 1", "use", "attack", "hold attack 20", "drop", "inventory",
                 "tooltip 3", "key key.jump press", "key key.jump hold 5", "look 0 0", "face @e[c=1]",
-                "face block 1 2 3", "view back", "screen", "click slot 1", "scroll 2", "tooltip container 3"}) {
+                "face block 1 2 3", "view back", "screen", "click slot 1", "scroll 2", "tooltip container 3",
+                "respawn", "close"}) {
             ClientWaitOptions options = split(step + " wait=done");
             assertNotNull(options, step);
             assertTrue(options.waits(), step);
             assertEquals(step.split(" ").length, options.getWords().length, step);
         }
-        for (String step : new String[] {"key key.jump release", "focus lost", "keys", "close", "respawn"}) {
+        // A reconnect and a quit leave, and the bundle that asked does not outlive the leave.
+        for (String step : new String[] {"key key.jump release", "focus lost", "keys", "quit", "reconnect 3"}) {
             ClientWaitOptions options = split(step + " wait=done");
             assertFalse(options.waits(), step);
             assertTrue(Arrays.asList(options.getWords()).contains("wait=done"), "left for the step to refuse: " + step);

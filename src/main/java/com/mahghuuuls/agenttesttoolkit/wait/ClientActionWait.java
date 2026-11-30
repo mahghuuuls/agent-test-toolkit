@@ -18,8 +18,17 @@ public final class ClientActionWait implements WaitCondition {
     public static final String KIND = "client";
     /** The cancellation reason when the step's player left and its token was forgotten. */
     static final String REASON_SENDER_LOST = "senderLost";
+    /**
+     * The cancellation reason when the player a step was forwarded to left: not the run's own
+     * player, so the run's sender is not the one lost.
+     */
+    public static final String REASON_TARGET_LOST = "targetLost";
 
     private final UUID player;
+    /** The name of the player whose client the step went to, for the record and a failure's detail. */
+    private final String playerName;
+    /** The step went to another player's client, so its loss is the target's, not the sender's. */
+    private final boolean forwarded;
     private final String token;
     private final String mode;
     /** The input named by {@code client await}; null for a step's own wait. */
@@ -33,6 +42,8 @@ public final class ClientActionWait implements WaitCondition {
 
     private ClientActionWait(UUID player, String token, String mode, String input, ClientReports.Step kept) {
         this.player = player;
+        this.playerName = kept.playerName;
+        this.forwarded = kept.forwarded;
         this.token = token;
         // An expected target is only known once the action is over.
         this.mode = kept.expectUuid != null ? ClientWaitDecision.MODE_DONE : mode;
@@ -57,7 +68,7 @@ public final class ClientActionWait implements WaitCondition {
     public Poll poll(int elapsedTicks) {
         ClientReports.Step kept = ClientReports.step(player, token);
         if (kept == null) {
-            return Poll.cancelled(REASON_SENDER_LOST);
+            return Poll.cancelled(forwarded ? REASON_TARGET_LOST : REASON_SENDER_LOST);
         }
         seen = ClientWaitDecision.MODE_STARTED.equals(mode) ? kept.first : kept.last;
         target = kept.target;
@@ -84,9 +95,19 @@ public final class ClientActionWait implements WaitCondition {
         return KIND;
     }
 
-    /** The step, its request tick, what was waited for, and what the client last said. */
+    /**
+     * The player whose client was to answer, named beside a timeout's or a cancellation's key: with
+     * a step forwarded to another player's client, the waiting run's own player is not the one.
+     */
+    @Override
+    public String subject() {
+        return playerName == null ? null : "player=" + playerName;
+    }
+
+    /** The player, the step, its request tick, what was waited for, and what the client last said. */
     @Override
     public void describe(LogRecord record) {
+        record.add("player", playerName);
         record.add("step", step);
         record.add("requestTick", requestTick);
         record.add("mode", mode);

@@ -162,7 +162,9 @@ public final class InboxDispatch implements InboxRequestHandler {
 
     /**
      * The request as its failure lines name it: the verb, and for {@code client} also its step,
-     * such as {@code client close}, the same name the step's late failure line uses.
+     * such as {@code client close}; a step sent to another player's client keeps its
+     * {@code for <player>}, such as {@code client for Alex close}. The step's late failure line
+     * ({@link InboxClientFailures}) names it the same way and is said to the same requester.
      *
      * @param commandLine the request's command line, such as {@code devtool client close}
      */
@@ -173,6 +175,9 @@ public final class InboxDispatch implements InboxRequestHandler {
         String[] words = commandLine.trim().split("\\s+");
         for (int i = 0; i + 1 < words.length; i++) {
             if ("client".equals(words[i])) {
+                if ("for".equals(words[i + 1]) && i + 3 < words.length) {
+                    return "client for " + words[i + 2] + " " + words[i + 3];
+                }
                 return "client " + words[i + 1];
             }
         }
@@ -209,6 +214,10 @@ public final class InboxDispatch implements InboxRequestHandler {
                 // The step to run first, for a failure that names one, so the agent reads it here.
                 .with("detail", execution.getFirstFailureDetail())
                 .with("resultFile", execution.getResultFile())
+                // The key of a run cut off by its operator's death, even when an earlier step's
+                // failure is the first one.
+                .with("stopKey", BundleExecution.REASON_OPERATOR_DIED.equals(execution.getStopReason())
+                        ? BundleExecution.KEY_OPERATOR_DIED : null)
                 .writeTo(directory);
     }
 

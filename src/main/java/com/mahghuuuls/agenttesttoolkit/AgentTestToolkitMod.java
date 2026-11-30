@@ -87,6 +87,8 @@ public class AgentTestToolkitMod {
         MinecraftForge.EVENT_BUS.register(new BundleTicker());
         MinecraftForge.EVENT_BUS.register(new BlockPlaceObserver());
         MinecraftForge.EVENT_BUS.register(new DiscreteActionObserver());
+        // Always on, outside every logging category: an operator's death stops the bundles it runs.
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.observe.OperatorDeathObserver());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.observe.ItemPickupObserver());
         MinecraftForge.EVENT_BUS.register(new EntitySpawnObserver());
         MinecraftForge.EVENT_BUS.register(damageObserver);

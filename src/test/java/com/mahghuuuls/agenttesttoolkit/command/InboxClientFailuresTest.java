@@ -45,10 +45,16 @@ class InboxClientFailuresTest {
     private static void markWithin(QuietScope.Run scope, String step, long tick, String token) {
         QuietScope.enter(scope);
         try {
-            InboxClientFailures.markIfRequest(PLAYER, step, tick, token);
+            InboxClientFailures.markIfRequest(PLAYER, step, tick, token, PLAYER, null);
         } finally {
             QuietScope.exit();
         }
+    }
+
+    /** The line's text for a report from {@link #PLAYER}, or null when there is no line. */
+    private static String text(UUID player, ClientActionReport report) {
+        InboxClientFailures.Line line = InboxClientFailures.lineFor(player, report);
+        return line == null ? null : line.text;
     }
 
     private static ClientActionReport report(String step, String result, String reason, String token, long tick) {
@@ -60,8 +66,8 @@ class InboxClientFailuresTest {
     void failedCloseFromRequest() {
         markWithin(QuietScope.REQUEST, "close", 10L, "");
         assertEquals("[DevToolkit] Inbox request 'client close' failed: noScreen",
-                InboxClientFailures.lineFor(PLAYER, report("close", "failed", "noScreen", "", 10L)));
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("close", "failed", "noScreen", "", 10L)),
+                text(PLAYER, report("close", "failed", "noScreen", "", 10L)));
+        assertNull(text(PLAYER, report("close", "failed", "noScreen", "", 10L)),
                 "the final answer forgets the mark, so no second line");
     }
 
@@ -69,9 +75,9 @@ class InboxClientFailuresTest {
     @DisplayName("a refused token step gives the line after a started answer, which is not final")
     void refusedTokenStep() {
         markWithin(QuietScope.REQUEST, "hold", 20L, "t1");
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("hold", "started", "", "t1", 20L)));
+        assertNull(text(PLAYER, report("hold", "started", "", "t1", 20L)));
         assertEquals("[DevToolkit] Inbox request 'client hold' failed: refused",
-                InboxClientFailures.lineFor(PLAYER, report("hold", "refused", "", "t1", 20L)),
+                text(PLAYER, report("hold", "refused", "", "t1", 20L)),
                 "with no reason, the result stands in");
     }
 
@@ -79,29 +85,29 @@ class InboxClientFailuresTest {
     @DisplayName("a done answer gives no line, and forgets the mark")
     void doneIsSilent() {
         markWithin(QuietScope.REQUEST, "close", 30L, "");
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("close", "done", "", "", 30L)));
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("close", "failed", "noScreen", "", 30L)));
+        assertNull(text(PLAYER, report("close", "done", "", "", 30L)));
+        assertNull(text(PLAYER, report("close", "failed", "noScreen", "", 30L)));
     }
 
     @Test
     @DisplayName("a step sent inside a bundle run, or outside any scope, is not marked")
     void bundleStepsAreNotMarked() {
         markWithin(BUNDLE_RUN, "use", 40L, "t2");
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("use", "failed", "noTarget", "t2", 40L)));
-        InboxClientFailures.markIfRequest(PLAYER, "close", 41L, "");
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("close", "failed", "noScreen", "", 41L)));
+        assertNull(text(PLAYER, report("use", "failed", "noTarget", "t2", 40L)));
+        InboxClientFailures.markIfRequest(PLAYER, "close", 41L, "", PLAYER, null);
+        assertNull(text(PLAYER, report("close", "failed", "noScreen", "", 41L)));
     }
 
     @Test
     @DisplayName("a report for another request tick does not match an otherwise matching mark")
     void tickMustMatch() {
         markWithin(QuietScope.REQUEST, "use", 60L, "t3");
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("use", "failed", "noTarget", "t3", 61L)),
+        assertNull(text(PLAYER, report("use", "failed", "noTarget", "t3", 61L)),
                 "same step, token and result, one tick later");
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("use", "failed", "noTarget", "t4", 60L)),
+        assertNull(text(PLAYER, report("use", "failed", "noTarget", "t4", 60L)),
                 "same step, tick and result, another token");
         assertEquals("[DevToolkit] Inbox request 'client use' failed: noTarget",
-                InboxClientFailures.lineFor(PLAYER, report("use", "failed", "noTarget", "t3", 60L)),
+                text(PLAYER, report("use", "failed", "noTarget", "t3", 60L)),
                 "the mark itself was kept and matches its own report");
     }
 
@@ -110,6 +116,30 @@ class InboxClientFailuresTest {
     void logoutForgets() {
         markWithin(QuietScope.REQUEST, "close", 50L, "");
         InboxClientFailures.forget(PLAYER);
-        assertNull(InboxClientFailures.lineFor(PLAYER, report("close", "failed", "noScreen", "", 50L)));
+        assertNull(text(PLAYER, report("close", "failed", "noScreen", "", 50L)));
+    }
+
+    @Test
+    @DisplayName("a forwarded step's late failure is said to the requester, naming client for <player>")
+    void forwardedStepToRequester() {
+        UUID requester = UUID.fromString("00000000-0000-0000-0000-000000000043");
+        QuietScope.enter(QuietScope.REQUEST);
+        try {
+            InboxClientFailures.markIfRequest(PLAYER, "use", 70L, "t5", requester, "Bob");
+        } finally {
+            QuietScope.exit();
+        }
+        InboxClientFailures.Line line = InboxClientFailures.lineFor(PLAYER, report("use", "refused", "notAllowed", "t5", 70L));
+        assertEquals(requester, line.requester, "the inbox operator who asked, not the client that answered");
+        assertEquals("[DevToolkit] Inbox request 'client for Bob use' failed: notAllowed", line.text);
+    }
+
+    @Test
+    @DisplayName("a reconnect marked by its token still matches its tokenless answers by step and tick")
+    void lifecycleKeyedByStepAndTick() {
+        markWithin(QuietScope.REQUEST, "reconnect", 80L, "abcd");
+        assertNull(text(PLAYER, report("reconnect", "left", "", "", 80L)), "not final");
+        assertEquals("[DevToolkit] Inbox request 'client reconnect' failed: realms",
+                text(PLAYER, report("reconnect", "refused", "realms", "", 80L)));
     }
 }

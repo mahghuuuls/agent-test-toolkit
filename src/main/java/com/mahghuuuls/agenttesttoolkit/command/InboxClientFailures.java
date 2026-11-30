@@ -7,7 +7,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,54 +26,86 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
 
     static final int MAX_MARKS = 16;
 
-    /** Each player's marked steps, by step, request tick and token. */
-    private static final Map<UUID, LinkedHashSet<String>> MARKED = new ConcurrentHashMap<UUID, LinkedHashSet<String>>();
+    /** One marked step: who asked for it, and how its failure line names it. */
+    private static final class Mark {
+        /** The player whose request sent the step; null when no player asked. */
+        final UUID requester;
+        /** The step as the request wrote it: {@code client use}, or {@code client for Bob use}. */
+        final String name;
+
+        Mark(UUID requester, String name) {
+            this.requester = requester;
+            this.name = name;
+        }
+    }
+
+    /** A failure line, and who it is said to. */
+    static final class Line {
+        /** The player whose request sent the step; null to say it to the player who reported. */
+        final UUID requester;
+        final String text;
+
+        Line(UUID requester, String text) {
+            this.requester = requester;
+            this.text = text;
+        }
+    }
+
+    /** Each client's marked steps, by the key their answers carry ({@link ClientCapabilities#answerKey}). */
+    private static final Map<UUID, LinkedHashMap<String, Mark>> MARKED =
+            new ConcurrentHashMap<UUID, LinkedHashMap<String, Mark>>();
 
     /**
      * Marks a step just sent, when a single inbox request is being worked on rather than a bundle.
      *
-     * @param token the token the step's reports carry: empty for the lifecycle steps, whose reports
-     *              carry none
+     * @param player     the player whose client takes the step and answers it
+     * @param token      the token the step's reports carry: empty for the lifecycle steps
+     * @param requester  the player whose request sent it, who is told of a late failure; null for none
+     * @param forwardedTo the target's name when the step went to another player's client with
+     *                    {@code client for}; null for the requester's own client
      */
-    public static void markIfRequest(UUID player, String step, long requestTick, String token) {
+    public static void markIfRequest(UUID player, String step, long requestTick, String token, UUID requester,
+                                     String forwardedTo) {
         if (player == null || !QuietScope.isRequest()) {
             return;
         }
-        LinkedHashSet<String> marks = MARKED.get(player);
+        LinkedHashMap<String, Mark> marks = MARKED.get(player);
         if (marks == null) {
-            marks = new LinkedHashSet<String>();
+            marks = new LinkedHashMap<String, Mark>();
             MARKED.put(player, marks);
         }
+        String name = "client " + (forwardedTo == null ? "" : "for " + forwardedTo + " ") + step;
         synchronized (marks) {
-            marks.add(key(step, requestTick, token));
+            marks.put(ClientCapabilities.answerKey(step, requestTick, token), new Mark(requester, name));
             while (marks.size() > MAX_MARKS) {
-                marks.remove(marks.iterator().next());
+                marks.remove(marks.keySet().iterator().next());
             }
         }
     }
 
     /**
-     * For an accepted report: the failure line to say, or null. Any final report forgets its
-     * step's mark; {@code started} and {@code left} are not final and keep it.
+     * For an accepted report: the failure line to say and who to say it to, or null. Any final
+     * report forgets its step's mark; {@code started} and {@code left} are not final and keep it.
      */
-    static String lineFor(UUID player, ClientActionReport report) {
+    static Line lineFor(UUID player, ClientActionReport report) {
         String result = report.getResult();
         if ("started".equals(result) || "left".equals(result)) {
             return null;
         }
-        LinkedHashSet<String> marks = MARKED.get(player);
+        LinkedHashMap<String, Mark> marks = MARKED.get(player);
         if (marks == null) {
             return null;
         }
-        boolean marked;
+        Mark mark;
         synchronized (marks) {
-            marked = marks.remove(key(report.getStep(), report.getRequestTick(), report.getToken()));
+            mark = marks.remove(ClientCapabilities.answerKey(report.getStep(), report.getRequestTick(),
+                    report.getToken()));
         }
-        if (!marked || !("refused".equals(result) || "failed".equals(result))) {
+        if (mark == null || !("refused".equals(result) || "failed".equals(result))) {
             return null;
         }
-        return InboxDispatch.failureLine("client " + report.getStep(),
-                report.getReason().isEmpty() ? result : report.getReason());
+        return new Line(mark.requester, InboxDispatch.failureLine(mark.name,
+                report.getReason().isEmpty() ? result : report.getReason()));
     }
 
     /** Forgets a player's marks. */
@@ -88,15 +120,21 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
         MARKED.clear();
     }
 
-    private static String key(String step, long requestTick, String token) {
-        return step + "@" + requestTick + "#" + (token == null ? "" : token);
-    }
-
     @Override
     public void onReport(EntityPlayerMP player, ClientActionReport report) {
-        String line = lineFor(player.getUniqueID(), report);
-        if (line != null) {
-            FailureLine.announce(player, line);
+        Line line = lineFor(player.getUniqueID(), report);
+        if (line == null) {
+            return;
+        }
+        // Said to whoever asked: for a step sent to another player's client, that is not the
+        // player who answered. A requester who has left is told nothing.
+        EntityPlayerMP to = player;
+        if (line.requester != null && !line.requester.equals(player.getUniqueID())) {
+            to = player.getServer() == null || player.getServer().getPlayerList() == null ? null
+                    : player.getServer().getPlayerList().getPlayerByUUID(line.requester);
+        }
+        if (to != null) {
+            FailureLine.announce(to, line.text);
         }
     }
 

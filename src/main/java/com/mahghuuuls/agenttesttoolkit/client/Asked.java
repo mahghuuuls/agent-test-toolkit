@@ -26,6 +26,8 @@ final class Asked {
     private final String token;
     private final long requestTick;
     private final boolean parsed;
+    /** Who sent the step to this client from another player's command; empty for this player's own step. */
+    private final String forwardedBy;
     /** The shared options; as for no options when the step's words were not read. */
     private int delay;
     private String screenshot = "";
@@ -33,7 +35,7 @@ final class Asked {
     private String screenshotHide = "";
 
     private Asked(PlayerActionRequest action, InputRequest input, ScreenRequest screen, String step, String token,
-                  long requestTick, boolean parsed) {
+                  long requestTick, boolean parsed, String forwardedBy) {
         this.action = action;
         this.input = input;
         this.screen = screen;
@@ -41,15 +43,18 @@ final class Asked {
         this.token = token;
         this.requestTick = requestTick;
         this.parsed = parsed;
+        this.forwardedBy = forwardedBy == null ? "" : forwardedBy;
     }
 
     Asked(PlayerActionRequest action) {
-        this(action, null, null, action.getStep(), action.getToken(), action.getRequestTick(), true);
+        this(action, null, null, action.getStep(), action.getToken(), action.getRequestTick(), true,
+                action.getForwardedBy());
         options(action.getDelay(), action.getScreenshot(), action.getScreenshotDelay(), action.getScreenshotHide());
     }
 
     Asked(InputRequest input) {
-        this(null, input, null, input.getStep(), input.getToken(), input.getRequestTick(), input.isValid());
+        this(null, input, null, input.getStep(), input.getToken(), input.getRequestTick(), input.isValid(),
+                input.getForwardedBy());
         if (parsed) {
             InputOptions o = input.getOptions();
             options(o.getDelay(), o.getScreenshot(), o.getScreenshotDelay(), o.getScreenshotHide());
@@ -57,7 +62,8 @@ final class Asked {
     }
 
     Asked(ScreenRequest screen) {
-        this(null, null, screen, screen.getStep(), screen.getToken(), screen.getRequestTick(), screen.isValid());
+        this(null, null, screen, screen.getStep(), screen.getToken(), screen.getRequestTick(), screen.isValid(),
+                screen.getForwardedBy());
         if (parsed) {
             ScreenOptions o = screen.getOptions();
             options(o.getDelay(), o.getScreenshot(), o.getScreenshotDelay(), o.getScreenshotHide());
@@ -91,6 +97,11 @@ final class Asked {
 
     long requestTick() {
         return requestTick;
+    }
+
+    /** Who sent the step to this client from another player's command; empty for this player's own step. */
+    String forwardedBy() {
+        return forwardedBy;
     }
 
     /**

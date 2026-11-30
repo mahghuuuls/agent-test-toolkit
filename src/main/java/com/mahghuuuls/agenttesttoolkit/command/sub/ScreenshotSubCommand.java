@@ -149,7 +149,9 @@ public final class ScreenshotSubCommand implements SubCommand {
         BundleExecution run = Bundles.scheduler().getCurrentExecution();
         if (run != null) {
             // Kept for an await screenshot later in this run; a typed request keeps nothing.
-            ClientReports.requestedPicture(run, target.getUniqueID(), label, requestTick);
+            EntityPlayer self = Senders.asPlayer(sender);
+            ClientReports.requestedPicture(run, target.getUniqueID(), target.getName(),
+                    self == null || !self.getUniqueID().equals(target.getUniqueID()), label, requestTick);
         }
         Replies.send(sender, "[DevToolkit] Screenshot '" + label + "' requested from "
                 + target.getName() + (delay > 0 ? " in " + delay + " ticks." : "."));

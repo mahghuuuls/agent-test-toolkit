@@ -46,6 +46,8 @@ public final class InboxRequest {
     /** A reconnect's away time, 0 to 60 seconds. */
     private static final Pattern AWAY = Pattern.compile("(?:[0-9]|[1-5][0-9]|60)");
     private static final Pattern DELAY = Pattern.compile("[0-9]|[1-9][0-9]|[1-5][0-9][0-9]|600");
+    /** A player's name after {@code client for}: a plain name, never a selector, from the file. */
+    private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     /** A screenshot's {@code hide}: what the captured frame leaves out. */
     private static final String SCREENSHOT_HIDE = "hide=";
     private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9_.\\-]{1,64}");
@@ -124,12 +126,19 @@ public final class InboxRequest {
         }
         if ("client".equals(verb)) {
             // client reconnect [awaySeconds] | respawn | close | quit, a player action, or an
-            // input or screen step, to the operator only.
-            boolean ok = args.length >= 1
-                    && (("reconnect".equals(args[0]) && isReconnectArguments(args))
-                    || (("respawn".equals(args[0]) || "close".equals(args[0]) || "quit".equals(args[0]))
-                            && args.length == 1)
-                    || isClientStep(args));
+            // input or screen step, to the operator's own client, or after for <player> to that
+            // online player's client.
+            String[] step = args;
+            boolean named = args.length >= 1 && "for".equals(args[0]);
+            if (named) {
+                step = args.length >= 3 && PLAYER_NAME.matcher(args[1]).matches()
+                        ? Arrays.copyOfRange(args, 2, args.length) : new String[0];
+            }
+            boolean ok = step.length >= 1
+                    && (("reconnect".equals(step[0]) && isReconnectArguments(step))
+                    || (("respawn".equals(step[0]) || "close".equals(step[0]) || "quit".equals(step[0]))
+                            && step.length == 1)
+                    || isClientStep(step));
             if (!ok) {
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
@@ -165,7 +174,11 @@ public final class InboxRequest {
             return false;
         }
         String[] words = wait.getWords();
-        return PlayerActionOptions.parse(words) != null
+        // A respawn or close with a wait is well formed too; only its wait needs a bundle.
+        boolean lifecycleWait = wait.waits() && words.length == 1
+                && ("respawn".equals(words[0]) || "close".equals(words[0]));
+        return lifecycleWait
+                || PlayerActionOptions.parse(words) != null
                 || InputOptions.parse(words) != null
                 || ScreenOptions.parse(words) != null
                 || ClientWaitOptions.parseAwait(args) != null;
