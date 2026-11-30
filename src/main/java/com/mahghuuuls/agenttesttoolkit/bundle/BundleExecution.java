@@ -677,6 +677,7 @@ public final class BundleExecution implements QuietScope.Run {
         this.waitStartedTick = ticksElapsed;
         this.waitTimeoutTicks = timeoutTicks;
         this.waitDeadlineTick = ticksElapsed + timeoutTicks;
+        condition.parked(timeoutTicks);
     }
 
     /** Index of the command most recently dispatched, or -1 before the first. */

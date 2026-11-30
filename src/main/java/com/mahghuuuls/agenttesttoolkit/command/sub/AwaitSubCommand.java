@@ -10,10 +10,14 @@ import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
+import com.mahghuuuls.agenttesttoolkit.net.LogWatchRequest;
+import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import com.mahghuuuls.agenttesttoolkit.wait.ChunkReadiness;
 import com.mahghuuuls.agenttesttoolkit.wait.ChunkPopulation;
 import com.mahghuuuls.agenttesttoolkit.wait.ChunkRegion;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientPresentWait;
+import com.mahghuuuls.agenttesttoolkit.wait.LogLineWait;
+import com.mahghuuuls.agenttesttoolkit.wait.RecordWait;
 import com.mahghuuuls.agenttesttoolkit.wait.ScreenshotWait;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -21,11 +25,14 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.World;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.LongSupplier;
 
 /**
  * Makes a bundle wait for something, with a deadline.
@@ -42,12 +49,28 @@ import java.util.Locale;
  */
 public final class AwaitSubCommand implements SubCommand {
 
-    private static final List<String> CONDITIONS = Arrays.asList("chunks", "screenshot", ClientPresentWait.KIND);
+    private static final List<String> CONDITIONS = Arrays.asList("chunks", "screenshot", ClientPresentWait.KIND,
+            RecordWait.KIND, LogLineWait.KIND);
 
     /** Ten seconds. Long enough for chunks near a teleport target, short enough to notice. */
     public static final int DEFAULT_TIMEOUT_TICKS = 200;
     /** Ten minutes. A wait longer than this is a hung bundle, not a slow one. */
     public static final int MAX_TIMEOUT_TICKS = 12000;
+    /**
+     * Five minutes, for a record or a log line: the longest a client watches its log, and a line
+     * that has not come by then is not coming.
+     */
+    public static final int MAX_TEXT_TIMEOUT_TICKS = LogWatchRequest.MAX_DEADLINE_TICKS;
+    /**
+     * A client watches a little longer than the server waits, so a line seen at the last tick still
+     * reaches the server, and never longer than a watch may last.
+     */
+    static final int CLIENT_WATCH_MARGIN_TICKS = 20;
+    /**
+     * Failure key for {@code await log client} asked of a client that cannot watch its log: no
+     * toolkit, or one older than 1.11.0, which has no handler for the watch.
+     */
+    public static final String KEY_NO_CLIENT_REPORT = "devtool.await.noClientReport";
 
     @Override
     public String getName() {
@@ -57,13 +80,14 @@ public final class AwaitSubCommand implements SubCommand {
     @Override
     public String getDescription() {
         return "Wait, with a timeout, until a region of chunks is loaded, a requested screenshot is saved, "
-                + "or a player's toolkit client is ready";
+                + "a player's toolkit client is ready, a toolkit record is written, or a log line appears";
     }
 
     @Override
     public String getUsage() {
         return "await chunks <x1> <z1> <x2> <z2> [timeoutTicks] [populated] | await screenshot <label> [timeoutTicks]"
-                + " | await client <player> [timeoutTicks]";
+                + " | await client <player> [timeoutTicks] | await record <TYPE> [<field>=<value> ...] [timeoutTicks]"
+                + " | await log server|client <text> [timeoutTicks]";
     }
 
     @Override
@@ -81,6 +105,14 @@ public final class AwaitSubCommand implements SubCommand {
         }
         if (args.length >= 1 && ClientPresentWait.KIND.equals(args[0].toLowerCase(Locale.ROOT))) {
             awaitClient(server, sender, args);
+            return;
+        }
+        if (args.length >= 1 && RecordWait.KIND.equals(args[0].toLowerCase(Locale.ROOT))) {
+            awaitRecord(server, sender, args);
+            return;
+        }
+        if (args.length >= 1 && LogLineWait.KIND.equals(args[0].toLowerCase(Locale.ROOT))) {
+            awaitLog(server, sender, args);
             return;
         }
         // populated is the last word when given: loaded is not decorated, and a test that
@@ -226,6 +258,168 @@ public final class AwaitSubCommand implements SubCommand {
         execution.await(condition, timeout);
         Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for " + name
                 + " to be online with a toolkit client.");
+    }
+
+    /**
+     * {@code await record <TYPE> [<field>=<value> ...] [timeoutTicks]}: inside a bundle, parks it until
+     * the server writes a record of that type whose named fields have exactly those values. Only
+     * records written from now on count. Typed, it is refused as every waiting step is.
+     */
+    private void awaitRecord(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+        String usage = "/devtool await record <TYPE> [<field>=<value> ...] [timeoutTicks]";
+        if (args.length < 2) {
+            throw new WrongUsageException(usage);
+        }
+        List<String> words = new ArrayList<String>(Arrays.asList(args).subList(2, args.length));
+        int timeout = takeTimeout(words);
+        BundleExecution execution = waitingRun(sender);
+        RecordWait condition;
+        try {
+            condition = RecordWait.start(args[1], words, serverTick(server));
+        } catch (IllegalArgumentException wrong) {
+            throw new CommandException("[DevToolkit] " + wrong.getMessage() + " Usage: " + usage);
+        }
+        park(execution, condition, timeout);
+        Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for a " + args[1] + " record.");
+    }
+
+    /**
+     * {@code await log server|client <text> [timeoutTicks]}: inside a bundle, parks it until a log line
+     * that is not the toolkit's own contains the text: in the server's log, or in the log of the
+     * operator's client, which needs toolkit 1.11.0 to watch it. The text is the rest of the words,
+     * joined by single spaces; quotes around it are taken off, so a text that ends in a number is
+     * not read as the time limit.
+     */
+    private void awaitLog(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+        String usage = "/devtool await log server|client <text> [timeoutTicks]";
+        if (args.length < 3) {
+            throw new WrongUsageException(usage);
+        }
+        String where = args[1].toLowerCase(Locale.ROOT);
+        if (!LogLineWait.SOURCE_SERVER.equals(where) && !LogLineWait.SOURCE_CLIENT.equals(where)) {
+            throw new WrongUsageException(usage);
+        }
+        List<String> words = new ArrayList<String>(Arrays.asList(args).subList(2, args.length));
+        int timeout = takeTimeout(words);
+        String text = logText(words);
+        if (text == null) {
+            throw new WrongUsageException(usage + " (the text is 1 to " + LogWatchRequest.MAX_TEXT
+                    + " characters without control characters)");
+        }
+        BundleExecution execution = waitingRun(sender);
+        if (LogLineWait.SOURCE_SERVER.equals(where)) {
+            LogLineWait condition = LogLineWait.onServer(text, serverTick(server));
+            if (condition == null) {
+                ToolkitLog.error("The server's log cannot be watched", text);
+                throw new CommandException("[DevToolkit] The server's log cannot be watched here: its logging"
+                        + " system is not log4j2's.");
+            }
+            park(execution, condition, timeout);
+            // The text is left out of the reply: a dedicated server logs what it says to the console,
+            // and the reply must not be a line the wait could match.
+            Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for a server log line.");
+            return;
+        }
+        EntityPlayerMP operator = Senders.asServerPlayer(sender);
+        String helloVersion = operator == null ? null : ClientCapabilities.helloVersion(operator);
+        if (operator == null || clientWatchRefusal(helloVersion) != null) {
+            String who = (operator == null ? sender.getName() : operator.getName()) + " (client toolkit "
+                    + (helloVersion == null ? "none" : helloVersion) + ", watching the client's log needs "
+                    + ToolkitChannel.versionText(ToolkitChannel.VERSION_1_11_0) + ")";
+            ToolkitLog.error("A client log line cannot be awaited, the client cannot watch its log", who);
+            throw new CommandException(KEY_NO_CLIENT_REPORT, who);
+        }
+        String token = ClientSubCommand.newToken();
+        LogLineWait condition = LogLineWait.onClient(operator.getUniqueID(), operator.getName(), token, text,
+                serverTick(server));
+        int deadline = Math.min(LogWatchRequest.MAX_DEADLINE_TICKS, timeout + CLIENT_WATCH_MARGIN_TICKS);
+        if (!ToolkitChannel.send(new LogWatchRequest(token, text, deadline), operator)) {
+            // The version was checked above; a client the channel still will not send to is refused
+            // the same way, rather than left to time out.
+            condition.ended();
+            throw new CommandException(KEY_NO_CLIENT_REPORT, operator.getName());
+        }
+        park(execution, condition, timeout);
+        // Without the text: the client logs its chat, and the reply must not be a line the watch matches.
+        Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for a line in your client's log.");
+    }
+
+    /**
+     * Parks the run on a record or log wait; when the run cannot take it, the wait is ended before
+     * the failure goes on, so no listener or appender is left armed by a wait nobody polls.
+     */
+    private static void park(BundleExecution execution, WaitCondition condition, int timeout) {
+        try {
+            execution.await(condition, timeout);
+        } catch (RuntimeException refused) {
+            condition.ended();
+            throw refused;
+        }
+    }
+
+    /**
+     * The refusal's key for {@code await log client} on a client whose hello said this version: one
+     * without a hello, or older than 1.11.0, cannot watch its log. Null when it can.
+     */
+    static String clientWatchRefusal(String helloVersion) {
+        return ToolkitChannel.saidAtLeast(helloVersion, ToolkitChannel.VERSION_1_11_0) ? null : KEY_NO_CLIENT_REPORT;
+    }
+
+    /**
+     * Takes a trailing time limit off the words of a record or log wait, 1 to
+     * {@link #MAX_TEXT_TIMEOUT_TICKS}, or gives the default when the last word is not a number.
+     */
+    static int takeTimeout(List<String> words) throws CommandException {
+        if (words.isEmpty()) {
+            return DEFAULT_TIMEOUT_TICKS;
+        }
+        String last = words.get(words.size() - 1);
+        if (!last.matches("[0-9]+")) {
+            return DEFAULT_TIMEOUT_TICKS;
+        }
+        words.remove(words.size() - 1);
+        return CommandBase.parseInt(last, 1, MAX_TEXT_TIMEOUT_TICKS);
+    }
+
+    /**
+     * The text a log wait looks for: the words joined by single spaces, a pair of surrounding quotes
+     * taken off; null when it is empty, too long for a watch, or holds a control character.
+     */
+    static String logText(List<String> words) {
+        String text = String.join(" ", words);
+        if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
+            text = text.substring(1, text.length() - 1);
+        }
+        if (text.isEmpty() || text.length() > LogWatchRequest.MAX_TEXT) {
+            return null;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isISOControl(text.charAt(i))) {
+                return null;
+            }
+        }
+        return text;
+    }
+
+    /** The run that is dispatching this wait; a typed wait is refused, since only a bundle can pause. */
+    private static BundleExecution waitingRun(ICommandSender sender) throws CommandException {
+        BundleExecution execution = Bundles.scheduler().getCurrentExecution();
+        if (execution == null) {
+            ToolkitLog.error("A record or log wait needs a bundle", sender.getName());
+            throw new CommandException(ClientSubCommand.KEY_WAIT_OUTSIDE_BUNDLE, sender.getName());
+        }
+        return execution;
+    }
+
+    /** The overworld's tick, the clock a matched line is stamped with; -1 without a server. */
+    private static LongSupplier serverTick(final MinecraftServer server) {
+        return new LongSupplier() {
+            @Override
+            public long getAsLong() {
+                World overworld = server == null ? null : server.getEntityWorld();
+                return overworld == null ? -1L : overworld.getTotalWorldTime();
+            }
+        };
     }
 
     private static String describeShortfall(ChunkReadiness condition, ChunkRegion region) {

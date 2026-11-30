@@ -13,6 +13,7 @@ import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.net.ClientActionRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
 import com.mahghuuuls.agenttesttoolkit.net.PlayerActionRequest;
+import com.mahghuuuls.agenttesttoolkit.net.TeleportPending;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientActionWait;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientReports;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientWaitDecision;
@@ -66,6 +67,7 @@ class ClientStepTargetUseTest {
         final List<IMessage> sent = new ArrayList<IMessage>();
         Boolean allowed = Boolean.TRUE;
         boolean dead;
+        TeleportPending.State teleport = TeleportPending.State.NONE;
 
         @Override
         public EntityPlayerMP findPlayer(MinecraftServer server, ICommandSender sender, String name)
@@ -92,6 +94,22 @@ class ClientStepTargetUseTest {
         public boolean isBlockLoaded(EntityPlayerMP player, BlockPos pos) {
             calls.add("block " + player.getName());
             return false;
+        }
+
+        @Override
+        public TeleportPending.State teleport(EntityPlayerMP player) {
+            calls.add("teleport " + player.getName());
+            return teleport;
+        }
+
+        @Override
+        public EntityPlayerMP online(MinecraftServer server, UUID player) {
+            return BOB_ID.equals(player) ? bob : ALEX_ID.equals(player) ? alex : null;
+        }
+
+        @Override
+        public void sayLate(MinecraftServer server, UUID requester, boolean request, String name, String reason) {
+            calls.add("late " + name);
         }
 
         @Override

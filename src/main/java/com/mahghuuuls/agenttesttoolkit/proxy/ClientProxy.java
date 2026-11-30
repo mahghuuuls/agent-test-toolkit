@@ -84,6 +84,12 @@ public class ClientProxy extends CommonProxy {
         historyListener.start(ToolkitConfigLoader.get().isClientHideChatHistory());
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setNoticeReceiver(historyListener);
         MinecraftForge.EVENT_BUS.register(historyListener);
+        // And the watches of this client's own log that a server's bundle waits on; they end with
+        // the connection, and the answer goes only to a server that reads it.
+        com.mahghuuuls.agenttesttoolkit.client.LogWatches logWatches =
+                new com.mahghuuuls.agenttesttoolkit.client.LogWatches(executor);
+        com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setLogWatchReceiver(logWatches);
+        MinecraftForge.EVENT_BUS.register(logWatches);
     }
 
     @SubscribeEvent

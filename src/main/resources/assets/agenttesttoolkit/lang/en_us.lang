@@ -28,6 +28,7 @@ devtool.client.expectNeedsNewClient=[DevToolkit] No face with expect: the client
 devtool.client.waitOutsideBundle=[DevToolkit] No wait: %s asked a client step to wait outside a bundle, where nothing can pause
 devtool.client.noPlayer=[DevToolkit] No client step: %s is not online
 devtool.screenshot.noReport=[DevToolkit] No wait: the picture's client cannot report it: %s
+devtool.await.noClientReport=[DevToolkit] No wait: the client cannot watch its log: %s
 devtool.baubles.absent=[DevToolkit] Baubles is not installed: %s
 devtool.baubles.rejected=[DevToolkit] Baubles refused %s
 devtool.baubles.unsupported=[DevToolkit] This Baubles provider cannot be driven; its method failed: %s

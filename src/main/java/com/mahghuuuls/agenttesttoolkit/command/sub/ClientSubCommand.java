@@ -2,7 +2,9 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
+import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
 import com.mahghuuuls.agenttesttoolkit.command.InboxClientFailures;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.inbox.ClientWaitOptions;
@@ -19,6 +21,7 @@ import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.net.ClientActionRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
+import com.mahghuuuls.agenttesttoolkit.net.TeleportPending;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import com.mahghuuuls.agenttesttoolkit.state.PendingRejoin;
 import com.mahghuuuls.agenttesttoolkit.state.SessionStamp;
@@ -26,6 +29,9 @@ import com.mahghuuuls.agenttesttoolkit.state.ToolkitState;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientActionWait;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientReports;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientWaitDecision;
+import com.mahghuuuls.agenttesttoolkit.wait.DeferredSends;
+import com.mahghuuuls.agenttesttoolkit.wait.ServerSeenWait;
+import com.mahghuuuls.agenttesttoolkit.wait.TeleportHoldWait;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -40,6 +46,7 @@ import net.minecraft.util.math.BlockPos;
 import java.security.SecureRandom;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Asks a client for one step: the sender's own client, or with {@code client for <player>} the
@@ -168,12 +175,60 @@ public final class ClientSubCommand implements SubCommand {
             return;
         }
         if (route.message == ClientStepRoute.Message.PLAYER_ACTION) {
-            executePlayerAction(sender, target, route);
+            executePlayerAction(server, sender, target, route);
             return;
         }
+        executeLifecycle(server, sender, target, route);
+    }
+
+    /**
+     * One step on its way to a client: whose, what, the request tick and token its answers are
+     * known by, the entity it expects, and what only its kind needs. Built when the step is asked,
+     * so a step held for a teleport is sent later exactly as it was asked.
+     */
+    private static final class Outgoing {
+        final ClientStepTarget target;
+        final ClientStepRoute route;
+        final String step;
+        final long requestTick;
+        final String token;
+        /** The expected entity's UUID and type; null without {@code expect=}. */
+        final String[] expected;
+        /** A new step's words as the client reads them, and its message; null for the other kinds. */
+        List<String> words;
+        NewStepMessage message;
+        /** A reconnect's time away, its logout word, whether it logs out, and the inbox request asking it. */
+        int away;
+        boolean logout;
+        boolean logsOut;
+        String requestId;
+
+        Outgoing(ClientStepTarget target, ClientStepRoute route, long requestTick, String token, String[] expected) {
+            this.target = target;
+            this.route = route;
+            this.step = route.step;
+            this.requestTick = requestTick;
+            this.token = token;
+            this.expected = expected;
+        }
+
+        /** The key every answer to this step is known by. */
+        String answerKey() {
+            return ClientCapabilities.answerKey(step, requestTick, token);
+        }
+
+        /** The step as the gate judges it, when asked and again when a held step is sent. */
+        ClientRequestGate.Step gateStep() {
+            return route.gateStep(logout);
+        }
+    }
+
+    /** A reconnect, respawn, close or quit, under the target rule and the server's checks. */
+    private void executeLifecycle(MinecraftServer server, ICommandSender sender, ClientStepTarget target,
+                                  ClientStepRoute route) throws CommandException {
         String step = route.step;
         // The step's own words: a respawn's or close's wait options are the server's, not the step's.
-        args = route.words;
+        String[] args = route.words;
         int away = 0;
         boolean logout = false;
         if (ClientActionRequest.RECONNECT.equals(step)) {
@@ -196,61 +251,70 @@ public final class ClientSubCommand implements SubCommand {
         EntityPlayerMP player = target.player;
         BundleExecution run = waitingRun(player, route);
         refuseIfNeeded(player, route.gateStep(logout));
-
-        long requestTick = player.world.getTotalWorldTime();
+        Outgoing out = new Outgoing(target, route, player.world.getTotalWorldTime(),
+                ClientActionRequest.RECONNECT.equals(step) ? newToken() : "", null);
+        out.away = away;
+        out.logout = logout;
         // A remote client's leave always logs it out; only the single-player host can leave
         // without, which is the default there.
-        boolean logsOut = logout || !access.isLocal(player);
-        String token = ClientActionRequest.RECONNECT.equals(step) ? newToken() : "";
+        out.logsOut = logout || !access.isLocal(player);
+        out.requestId = com.mahghuuuls.agenttesttoolkit.command.RunChannel.requestId();
+        dispatch(server, sender, out, run);
+    }
+
+    /** Sends a lifecycle step now, after its record. */
+    private void sendLifecycle(ICommandSender stamp, EntityPlayerMP player, Outgoing out, String heldForTeleport) {
+        String step = out.step;
+        boolean reconnect = ClientActionRequest.RECONNECT.equals(step);
         // Written before sending: in single player a reconnect stops the very server writing it.
-        LogRecord record = requested(sender, target, step);
-        if (ClientActionRequest.RECONNECT.equals(step)) {
-            record.add("awaySeconds", away);
-            record.add("logout", logsOut);
+        LogRecord record = requested(stamp, player, out.target, step);
+        if (reconnect) {
+            record.add("awaySeconds", out.away);
+            record.add("logout", out.logsOut);
         }
-        addWait(record, route);
-        record.add("requestTick", requestTick);
+        record.add("heldForTeleport", heldForTeleport);
+        addWait(record, out.route);
+        record.add("requestTick", out.requestTick);
         ToolkitLog.write(record);
 
-        if (ClientActionRequest.RECONNECT.equals(step)) {
-            ClientCapabilities.expectReconnect(player, requestTick, token,
-                    com.mahghuuuls.agenttesttoolkit.command.RunChannel.requestId(), logsOut, target.forwardedBy);
+        if (reconnect) {
+            ClientCapabilities.expectReconnect(player, out.requestTick, out.token, out.requestId, out.logsOut,
+                    out.target.forwardedBy);
         } else {
-            ClientCapabilities.expect(player, step, requestTick, target.forwardedBy);
+            ClientCapabilities.expect(player, step, out.requestTick, out.target.forwardedBy);
         }
-        markIfRequest(sender, target, step, requestTick, token);
-        if (ClientActionRequest.RECONNECT.equals(step) && InboxGate.isOperator(player.getUniqueID())) {
+        if (reconnect && InboxGate.isOperator(player.getUniqueID())) {
             // The inbox operator is about to leave on the toolkit's request: their next logout
-            // suspends the inbox instead of closing it, until this token comes back (ARC-023).
-            // It counts only once the client has said it is leaving (ARC-023).
-            ToolkitState.setPendingRejoin(new PendingRejoin(player.getUniqueID(), token, requestTick,
+            // suspends the inbox instead of closing it, until this token comes back, and only once
+            // the client has said it is leaving.
+            ToolkitState.setPendingRejoin(new PendingRejoin(player.getUniqueID(), out.token, out.requestTick,
                     System.currentTimeMillis()));
         }
-        access.send(player, new ClientActionRequest(step, away, token, requestTick, logout)
-                .withForwardedBy(target.forwardedBy));
-        // A lifecycle step's answers are known by its step and request tick, as they carry no token.
-        keepAndWait(run, target, route, step, ClientCapabilities.answerKey(step, requestTick, token), requestTick,
-                null);
-        Replies.send(sender, asked(step, route, target));
+        access.send(player, new ClientActionRequest(step, out.away, out.token, out.requestTick, out.logout)
+                .withForwardedBy(out.target.forwardedBy));
     }
 
     /**
      * A small player action on the target's client, under the same target rule and the same
      * server checks as the lifecycle steps.
      */
-    private void executePlayerAction(ICommandSender sender, ClientStepTarget target, ClientStepRoute route)
-            throws CommandException {
+    private void executePlayerAction(MinecraftServer server, ICommandSender sender, ClientStepTarget target,
+                                     ClientStepRoute route) throws CommandException {
         EntityPlayerMP player = target.player;
-        PlayerActionOptions action = route.action;
-        String step = action.getStep();
         BundleExecution run = waitingRun(player, route);
         refuseIfNeeded(player, route.gateStep(false));
+        // The token tells this request's answer from another of the same step asked in the same tick.
+        String[] expected = expectedTarget(server, player, route, requested(sender, target, route.step));
+        dispatch(server, sender, new Outgoing(target, route, player.world.getTotalWorldTime(), newToken(), expected),
+                run);
+    }
 
-        long requestTick = player.world.getTotalWorldTime();
-        // Tells this request's answer from another of the same step asked in the same tick.
-        String token = newToken();
-        LogRecord record = requested(sender, target, step);
-        String expectUuid = expectedTarget(player.getServer(), player, route, record);
+    /** Sends a player action now, after its record. */
+    private void sendPlayerAction(ICommandSender stamp, EntityPlayerMP player, Outgoing out, String heldForTeleport) {
+        PlayerActionOptions action = out.route.action;
+        String step = out.step;
+        LogRecord record = requested(stamp, player, out.target, step);
+        addExpected(record, out.expected);
         if (action.getSlot() != PlayerActionOptions.NO_SLOT) {
             record.add("slot", action.getSlot());
         }
@@ -279,16 +343,14 @@ public final class ClientSubCommand implements SubCommand {
                 record.add("screenshotHide", action.getScreenshotHide());
             }
         }
-        addWait(record, route);
-        record.add("requestTick", requestTick);
+        record.add("heldForTeleport", heldForTeleport);
+        addWait(record, out.route);
+        record.add("requestTick", out.requestTick);
         ToolkitLog.write(record);
 
-        ClientCapabilities.expectAction(player, step, requestTick, token, target.forwardedBy);
-        markIfRequest(sender, target, step, requestTick, token);
-        access.send(player, new PlayerActionRequest(action, token, requestTick).withForwardedBy(target.forwardedBy));
-        keepAndWait(run, target, route, step, ClientCapabilities.answerKey(step, requestTick, token), requestTick,
-                expectUuid);
-        Replies.send(sender, asked(step, route, target));
+        ClientCapabilities.expectAction(player, step, out.requestTick, out.token, out.target.forwardedBy);
+        access.send(player, new PlayerActionRequest(action, out.token, out.requestTick)
+                .withForwardedBy(out.target.forwardedBy));
     }
 
     /** Builds the message of a step that only a 1.9.0 client reads, once its token is chosen. */
@@ -406,8 +468,7 @@ public final class ClientSubCommand implements SubCommand {
         EntityPlayerMP player = target.player;
         String step = route.step;
         BundleExecution run = waitingRun(player, route);
-        ClientRequestGate.Step gateStep = route.gateStep(false);
-        refuseIfNeeded(player, gateStep);
+        refuseIfNeeded(player, route.gateStep(false));
         String helloVersion = access.facts(player, step).helloVersion;
         String expectRefusal = expectRefusal(route, helloVersion);
         if (expectRefusal != null) {
@@ -416,32 +477,177 @@ public final class ClientSubCommand implements SubCommand {
             ToolkitLog.error("Face with expect needs a newer toolkit on the client", detail);
             throw new CommandException(expectRefusal, detail);
         }
+        String[] expected = expectedTarget(server, player, route, requestRecord(sender, player, target, step, words));
+        Outgoing out = new Outgoing(target, route, player.world.getTotalWorldTime(), newToken(), expected);
+        out.words = words;
+        out.message = message;
+        dispatch(server, sender, out, run);
+    }
 
-        long requestTick = player.world.getTotalWorldTime();
-        String token = newToken();
-        LogRecord record = requested(sender, target, step);
+    /** {@code heldForTeleport} when the server could not tell whether a teleport was pending. */
+    static final String HELD_UNKNOWN = "unknown";
+
+    /** Whether a step is a turn, which waits for a pending teleport before it is sent. */
+    static boolean isTurn(String step) {
+        return InputOptions.LOOK.equals(step) || InputOptions.FACE.equals(step);
+    }
+
+    /**
+     * Sends a step now, or holds it. A turn ({@code look}, {@code face}) is held while a teleport of
+     * its player waits for the client's confirmation, and any step of a player is held while
+     * another step of that player is held, so a player's steps reach the client in the order asked
+     * ({@link DeferredSends}). A turn's record says how long it was held in {@code heldForTeleport}.
+     */
+    private void dispatch(MinecraftServer server, ICommandSender sender, Outgoing out, BundleExecution run)
+            throws CommandException {
+        EntityPlayerMP player = out.target.player;
+        boolean turn = out.route.message == ClientStepRoute.Message.INPUT && isTurn(out.step);
+        TeleportPending.State teleport = turn ? access.teleport(player) : null;
+        markIfRequest(sender, out.target, out.step, out.requestTick, out.token);
+        if (teleport == TeleportPending.State.PENDING || DeferredSends.isHolding(player.getUniqueID())) {
+            hold(server, sender, out, run, turn);
+            return;
+        }
+        String held = !turn ? null : teleport == TeleportPending.State.UNKNOWN ? HELD_UNKNOWN : "0";
+        send(server, sender, player, out, held);
+        keepAndWait(server, run, out);
+        Replies.send(sender, asked(out.step, out.route, out.target));
+    }
+
+    /**
+     * Sends a step to this player now, after its record; refused with its key, after its record,
+     * when the client cannot act on it.
+     *
+     * @param stamp           whose world and side the record is stamped with
+     * @param heldForTeleport the ticks a held step waited, {@code 0} or {@code unknown} for a turn
+     *                        sent at once, null for any other step sent at once
+     */
+    private void send(MinecraftServer server, ICommandSender stamp, EntityPlayerMP player, Outgoing out,
+                      String heldForTeleport) throws CommandException {
+        switch (out.route.message) {
+            case LIFECYCLE:
+                sendLifecycle(stamp, player, out, heldForTeleport);
+                return;
+            case PLAYER_ACTION:
+                sendPlayerAction(stamp, player, out, heldForTeleport);
+                return;
+            default:
+                sendNewStep(server, stamp, player, out, heldForTeleport);
+        }
+    }
+
+    /**
+     * Sends a step of the input or screen message now, after its record: the record names the
+     * expected entity, the target {@code face} finds now, and how long the step was held. Refused
+     * with its key, after its record, when the target cannot be found or the client cannot read it.
+     */
+    private void sendNewStep(MinecraftServer server, ICommandSender stamp, EntityPlayerMP player, Outgoing out,
+                             String heldForTeleport) throws CommandException {
+        LogRecord record = requestRecord(stamp, player, out.target, out.step, out.words);
+        addExpected(record, out.expected);
+        out.message.prepare(server, player, record);
+        record.add("heldForTeleport", heldForTeleport);
+        addWait(record, out.route);
+        record.add("requestTick", out.requestTick);
+
+        if (!access.send(player, out.message.build(out.token, out.requestTick, out.target.forwardedBy))) {
+            // The gate let through a client the channel will not send to; refused the same way,
+            // before any request record, so the log never shows a request that was not sent.
+            ClientRequestGate.Facts facts = access.facts(player, out.step);
+            refuse(player, out.gateStep(), ClientRequestGate.Refusal.CLIENT_TOO_OLD, facts.helloVersion,
+                    facts.allowed);
+        }
+        ToolkitLog.write(record);
+        ClientCapabilities.expectAction(player, out.step, out.requestTick, out.token, out.target.forwardedBy);
+    }
+
+    /** The start of a new step's record: the request, and the step's words as the client reads them. */
+    private static LogRecord requestRecord(ICommandSender stamp, EntityPlayerMP player, ClientStepTarget target,
+                                           String step, List<String> words) {
+        LogRecord record = requested(stamp, player, target, step);
         StringBuilder options = new StringBuilder();
         for (int i = 1; i < words.size(); i++) {
             options.append(options.length() == 0 ? "" : " ").append(words.get(i));
         }
         record.add("options", options.toString());
-        String expectUuid = expectedTarget(server, player, route, record);
-        message.prepare(server, player, record);
-        addWait(record, route);
-        record.add("requestTick", requestTick);
+        return record;
+    }
 
-        if (!access.send(player, message.build(token, requestTick, target.forwardedBy))) {
-            // The gate let through a client the channel will not send to; refused the same way,
-            // before any request record, so the log never shows a request that was not sent.
-            ClientRequestGate.Facts facts = access.facts(player, step);
-            refuse(player, gateStep, ClientRequestGate.Refusal.CLIENT_TOO_OLD, facts.helloVersion, facts.allowed);
+    /**
+     * Holds a step in {@link DeferredSends}. What is refused at once was checked already; the step is
+     * sent to the player as they are when it goes, after the server's checks again, and {@code face}
+     * finds its entity then. Inside a run the run waits for the send, and then for the answer when
+     * the step waits, so the next step never reaches the client first. Outside a run, a step that
+     * is never sent is said as a late failure line to whoever asked.
+     */
+    private void hold(final MinecraftServer server, ICommandSender sender, final Outgoing out, BundleExecution run,
+                      boolean turn) {
+        final EntityPlayerMP player = out.target.player;
+        final UUID id = player.getUniqueID();
+        final boolean inRun = run != null;
+        net.minecraft.entity.player.EntityPlayer asking = com.mahghuuuls.agenttesttoolkit.command.Senders.asPlayer(sender);
+        final UUID requester = asking == null ? null : asking.getUniqueID();
+        final boolean request = QuietScope.isRequest();
+        final String name = "client " + (out.target.isForwarded() ? "for " + player.getName() + " " : "") + out.step;
+        DeferredSends.Held held = DeferredSends.hold(id, turn, new DeferredSends.Send() {
+            @Override
+            public void send(int heldTicks) throws CommandException {
+                EntityPlayerMP now = access.online(server, id);
+                if (now == null) {
+                    throw new CommandException(KEY_NO_PLAYER, player.getName());
+                }
+                refuseIfNeeded(now, out.gateStep());
+                ClientSubCommand.this.send(server, now, now, out, String.valueOf(heldTicks));
+            }
+
+            @Override
+            public void notSent(DeferredSends.Held why) {
+                if (DeferredSends.KEY_TELEPORT_PENDING.equals(why.getKey())) {
+                    recordTeleportRefusal(server, id, player, out, why.getHeldTicks());
+                }
+                if (!inRun) {
+                    access.sayLate(server, requester, request, name, why.getKey());
+                }
+            }
+
+            @Override
+            public void dropped() {
+                if (!inRun) {
+                    access.sayLate(server, requester, request, name, ClientActionWait.REASON_TARGET_LOST);
+                }
+            }
+        });
+        if (run != null) {
+            try {
+                run.await(new TeleportHoldWait(held, keep(server, run, out), player.getName(),
+                        out.target.isForwarded(), out.step, out.requestTick), TeleportHoldWait.timeoutFor(
+                        out.route.waits() ? out.route.wait.getWaitTicks() : 0));
+            } catch (RuntimeException refused) {
+                // The run cannot wait for it, so the step must not go out later on its own.
+                DeferredSends.cancel(held);
+                throw refused;
+            }
         }
+        Replies.send(sender, "[DevToolkit] Holding the " + out.step + " for " + out.target.whose()
+                + " client until no teleport of the player is pending, at most " + DeferredSends.MAX_HOLD_TICKS
+                + " ticks.");
+    }
+
+    /**
+     * The server's record of a step never sent because a teleport of its player stayed pending: the
+     * request's fields, {@code action=refused}, the reason and the ticks it was held.
+     */
+    private void recordTeleportRefusal(MinecraftServer server, UUID id, EntityPlayerMP asked, Outgoing out,
+                                       int heldTicks) {
+        EntityPlayerMP now = access.online(server, id);
+        EntityPlayerMP player = now == null ? asked : now;
+        LogRecord record = requested(player, player, out.target, out.step);
+        record.add("action", "refused");
+        record.add("result", "refused");
+        record.add("reason", DeferredSends.REASON_TELEPORT_PENDING);
+        record.add("heldForTeleport", heldTicks);
+        record.add("requestTick", out.requestTick);
         ToolkitLog.write(record);
-        ClientCapabilities.expectAction(player, step, requestTick, token, target.forwardedBy);
-        markIfRequest(sender, target, step, requestTick, token);
-        keepAndWait(run, target, route, step, ClientCapabilities.answerKey(step, requestTick, token), requestTick,
-                expectUuid);
-        Replies.send(sender, asked(step, route, target));
     }
 
     /**
@@ -477,11 +683,12 @@ public final class ClientSubCommand implements SubCommand {
 
     /**
      * Resolves {@code expect=} to exactly one loaded entity in the target's dimension, as
-     * {@code face} resolves its target, and names it in the request's record; null without
-     * {@code expect}. None and several are refused at once, after the record says so.
+     * {@code face} resolves its target: its UUID and its type, which {@link #addExpected} names in
+     * the request's record; null without {@code expect}. None and several are refused at once,
+     * after the record says so.
      */
-    private String expectedTarget(MinecraftServer server, EntityPlayerMP player, ClientStepRoute route,
-                                  LogRecord record) throws CommandException {
+    private String[] expectedTarget(MinecraftServer server, EntityPlayerMP player, ClientStepRoute route,
+                                    LogRecord record) throws CommandException {
         if (route.wait.getExpect().isEmpty()) {
             return null;
         }
@@ -493,9 +700,16 @@ public final class ClientSubCommand implements SubCommand {
         }
         Entity entity = found.get(0);
         ResourceLocation type = EntityList.getKey(entity);
-        record.add("expectUuid", entity.getUniqueID().toString());
-        record.add("expectType", type == null ? entity.getClass().getSimpleName() : type.toString());
-        return entity.getUniqueID().toString();
+        return new String[] {entity.getUniqueID().toString(),
+                type == null ? entity.getClass().getSimpleName() : type.toString()};
+    }
+
+    /** Names the expected entity in a request's record; nothing without one. */
+    private static void addExpected(LogRecord record, String[] expected) {
+        if (expected != null) {
+            record.add("expectUuid", expected[0]);
+            record.add("expectType", expected[1]);
+        }
     }
 
     /** The wait a request asked for, in its record, so the request says what the bundle will do. */
@@ -512,18 +726,42 @@ public final class ClientSubCommand implements SubCommand {
      * when the step waits. Outside a run nothing is kept, and the step is exactly the step it was
      * before waits existed.
      */
-    private static void keepAndWait(BundleExecution run, ClientStepTarget target, ClientStepRoute route, String step,
-                                    String answerKey, long requestTick, String expectUuid) {
+    private void keepAndWait(MinecraftServer server, BundleExecution run, Outgoing out) {
+        WaitCondition wait = keep(server, run, out);
+        if (wait != null) {
+            run.await(wait, out.route.wait.getWaitTicks());
+        }
+    }
+
+    /**
+     * Inside a run, keeps the step as {@link #keepAndWait} does, and gives the wait on its answer
+     * when it waits; null when it does not wait or there is no run. A {@code wait=server} wait takes
+     * its time limit from the run that parks on it.
+     */
+    private WaitCondition keep(final MinecraftServer server, BundleExecution run, Outgoing out) {
+        ClientStepRoute route = out.route;
         if (run == null || !route.keptInRun()) {
-            return;
+            return null;
         }
-        EntityPlayerMP player = target.player;
-        ClientReports.sent(run, player.getUniqueID(), player.getName(), target.isForwarded(), answerKey, step,
-                requestTick, route.heldInput(), expectUuid);
-        if (route.waits()) {
-            run.await(ClientActionWait.forToken(player.getUniqueID(), answerKey, route.wait.getWait(), null),
-                    route.wait.getWaitTicks());
+        EntityPlayerMP player = out.target.player;
+        ClientReports.sent(run, player.getUniqueID(), player.getName(), out.target.isForwarded(), out.answerKey(),
+                out.step, out.requestTick, route.heldInput(), out.expected == null ? null : out.expected[0]);
+        if (!route.waits()) {
+            return null;
         }
+        if (!route.wait.waitsForServer()) {
+            return ClientActionWait.forToken(player.getUniqueID(), out.answerKey(), route.wait.getWait(), null);
+        }
+        java.util.function.Function<UUID, EntityPlayerMP> players = new java.util.function.Function<UUID, EntityPlayerMP>() {
+            @Override
+            public EntityPlayerMP apply(UUID id) {
+                return access.online(server, id);
+            }
+        };
+        if (route.message == ClientStepRoute.Message.PLAYER_ACTION) {
+            return ServerSeenWait.forSlot(player.getUniqueID(), out.answerKey(), route.action.getSlot(), players);
+        }
+        return ServerSeenWait.forRotation(player.getUniqueID(), out.answerKey(), players);
     }
 
     /**
@@ -540,9 +778,10 @@ public final class ClientSubCommand implements SubCommand {
 
     /** The reply to a request, which says how long a waiting step's bundle pauses for the answer. */
     private static String asked(String step, ClientStepRoute route, ClientStepTarget target) {
+        String until = route.wait.waitsForServer() ? "done and seen by the server" : route.wait.getWait();
         return "[DevToolkit] Asked " + target.whose() + " client to " + step + "."
                 + (route.wait.waits() ? " Waiting up to " + route.wait.getWaitTicks() + " ticks for it to be "
-                + route.wait.getWait() + "." : "");
+                + until + "." : "");
     }
 
     /**
@@ -601,17 +840,24 @@ public final class ClientSubCommand implements SubCommand {
      * forwarded step who forwarded it.
      */
     private static LogRecord requested(ICommandSender sender, ClientStepTarget target, String step) {
+        return requested(sender, target.player, target, step);
+    }
+
+    /** The same, for the player as they are now: a held step is sent to the player online then. */
+    private static LogRecord requested(ICommandSender sender, EntityPlayerMP player, ClientStepTarget target,
+                                       String step) {
         LogRecord record = RecordContext.stamp(LogRecord.of(EventType.CLIENT_ACTION), sender);
         SessionStamp.apply(record);
         record.add("action", "requested");
-        record.add("player", target.player.getName());
-        ClientCapabilities.addIdentity(record, target.player);
+        record.add("player", player.getName());
+        ClientCapabilities.addIdentity(record, player);
         target.addTo(record);
         record.add("step", step);
         return record;
     }
 
-    private static String newToken() {
+    /** A fresh 32-hex token, which tells one request's answer from every other. */
+    static String newToken() {
         StringBuilder out = new StringBuilder(32);
         for (int i = 0; i < 32; i++) {
             out.append(Character.forDigit(RANDOM.nextInt(16), 16));

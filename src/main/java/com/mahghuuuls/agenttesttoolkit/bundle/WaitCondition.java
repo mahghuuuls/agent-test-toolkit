@@ -99,6 +99,15 @@ public interface WaitCondition {
     String kind();
 
     /**
+     * Told once when a run parks on the condition, with the run's time limit, so a condition that
+     * must judge something by the end of that limit (a server that has still not seen a client's
+     * result) reads the one limit the run itself keeps. Polls count from this moment. The default
+     * does nothing.
+     */
+    default void parked(int timeoutTicks) {
+    }
+
+    /**
      * Told once when the wait is over, whatever ended it: satisfied, failed, cancelled, timed out,
      * the caller gone, or the server stopping. A condition that holds state elsewhere, such
      * as an armed checkpoint, releases it here. The default does nothing.

@@ -6,6 +6,7 @@ import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
 import com.mahghuuuls.agenttesttoolkit.net.InputRequest;
 import com.mahghuuuls.agenttesttoolkit.net.PlayerActionRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenRequest;
+import com.mahghuuuls.agenttesttoolkit.net.TeleportPending;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -18,6 +19,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * What a client step reads from the game and does to it for one player: finding the named player,
@@ -48,6 +50,21 @@ interface ClientStepAccess {
 
     /** Whether this block is loaded in this player's dimension. */
     boolean isBlockLoaded(EntityPlayerMP player, BlockPos pos);
+
+    /** Whether a teleport of this player waits for the client's confirmation, so a turn must be held. */
+    TeleportPending.State teleport(EntityPlayerMP player);
+
+    /** The player online with this UUID now, the one a held step is sent to; null when gone. */
+    EntityPlayerMP online(MinecraftServer server, UUID player);
+
+    /**
+     * Says the failure of a held step that was never sent to whoever asked for it, as a late
+     * failure line ({@link com.mahghuuuls.agenttesttoolkit.command.InboxClientFailures#sayNotSent}).
+     *
+     * @param requester the player who asked; null when no player did
+     * @param request   whether a single inbox request asked it, rather than a typed command
+     */
+    void sayLate(MinecraftServer server, UUID requester, boolean request, String name, String reason);
 
     /** Whether this player's connection is the single-player host's own, which a leave need not log out. */
     boolean isLocal(EntityPlayerMP player);
@@ -98,6 +115,23 @@ interface ClientStepAccess {
         @Override
         public boolean isBlockLoaded(EntityPlayerMP player, BlockPos pos) {
             return player.world.isBlockLoaded(pos);
+        }
+
+        @Override
+        public TeleportPending.State teleport(EntityPlayerMP player) {
+            return TeleportPending.of(player);
+        }
+
+        @Override
+        public EntityPlayerMP online(MinecraftServer server, UUID player) {
+            return server == null || server.getPlayerList() == null ? null
+                    : server.getPlayerList().getPlayerByUUID(player);
+        }
+
+        @Override
+        public void sayLate(MinecraftServer server, UUID requester, boolean request, String name, String reason) {
+            com.mahghuuuls.agenttesttoolkit.command.InboxClientFailures.sayNotSent(server, requester, request, name,
+                    reason);
         }
 
         @Override

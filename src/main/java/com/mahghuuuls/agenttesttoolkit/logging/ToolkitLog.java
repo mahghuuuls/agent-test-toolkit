@@ -6,6 +6,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The single writer for every toolkit record.
@@ -21,7 +22,10 @@ import java.util.List;
  */
 public final class ToolkitLog {
 
-    private static final Logger LOGGER = LogManager.getLogger("DevToolkit");
+    /** The logger every record goes to; the log line tap leaves its lines out. */
+    public static final String LOGGER_NAME = "DevToolkit";
+
+    private static final Logger LOGGER = LogManager.getLogger(LOGGER_NAME);
 
     /**
      * When non-null, rendered records are captured here instead of being logged.
@@ -64,6 +68,32 @@ public final class ToolkitLog {
         return tap;
     }
 
+    /**
+     * Told about every record after it is written, on the thread that wrote it, whatever that is.
+     *
+     * <p>Unlike the tap, which belongs to one bundle's advance, a listener sees every record, so a
+     * bundle can wait for a record that another subsystem or another player's step writes. A
+     * listener must be cheap and must not write a record itself.
+     */
+    public interface RecordListener {
+        void onRecord(LogRecord record);
+    }
+
+    /** Copy on write: listeners come and go with waits, while every record reads the list. */
+    private static final List<RecordListener> LISTENERS = new CopyOnWriteArrayList<RecordListener>();
+
+    /** Adds a listener told about every record written from now on. */
+    public static void addRecordListener(RecordListener listener) {
+        if (listener != null) {
+            LISTENERS.add(listener);
+        }
+    }
+
+    /** Removes a listener; one never added, or already removed, is ignored. */
+    public static void removeRecordListener(RecordListener listener) {
+        LISTENERS.remove(listener);
+    }
+
     private ToolkitLog() {
     }
 
@@ -81,9 +111,17 @@ public final class ToolkitLog {
         }
         if (captureSink != null) {
             captureSink.add(rendered);
-            return;
+        } else {
+            LOGGER.info(rendered);
         }
-        LOGGER.info(rendered);
+        for (RecordListener listener : LISTENERS) {
+            try {
+                listener.onRecord(record);
+            } catch (RuntimeException ignored) {
+                // Contained and not logged: a record about a failing listener would be told to the
+                // same listener, and one broken wait must not keep a record from the others.
+            }
+        }
     }
 
     /**

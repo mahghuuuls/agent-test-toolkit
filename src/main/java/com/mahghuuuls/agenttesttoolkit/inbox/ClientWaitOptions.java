@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The options that make a client step wait in its bundle: {@code wait=started|done},
+ * The options that make a client step wait in its bundle: {@code wait=started|done|server},
  * {@code waitTicks=<1-1200>} and {@code expect=<selector|uuid>}, and the words of
  * {@code client await <input> [waitTicks]}.
  *
@@ -29,6 +29,11 @@ public final class ClientWaitOptions {
     public static final String STARTED = "started";
     /** Pass once the client says the action finished. */
     public static final String DONE = "done";
+    /**
+     * Pass once the client says the action finished and the server then sees its result: the
+     * player's rotation after a turn, or the held slot after a selection. Only those steps take it.
+     */
+    public static final String SERVER = "server";
     /** The step that waits for a hold started earlier in the bundle. */
     public static final String AWAIT = "await";
 
@@ -105,7 +110,8 @@ public final class ClientWaitOptions {
                 return null;
             }
             if (OPTION_WAIT.equals(key)) {
-                if (!STARTED.equals(value) && !DONE.equals(value)) {
+                boolean server = SERVER.equals(value) && takesServerWait(words[0]);
+                if (!STARTED.equals(value) && !DONE.equals(value) && !server) {
                     return null;
                 }
                 wait = value;
@@ -122,11 +128,14 @@ public final class ClientWaitOptions {
             }
         }
         if (!expect.isEmpty()) {
-            // An expected target is checked on the finished action, so it waits as done does.
+            // An expected target is checked on the finished action, so it waits as done does, or
+            // as server does when that was asked, which waits for the finished action first.
             if (STARTED.equals(wait)) {
                 return null;
             }
-            wait = DONE;
+            if (!SERVER.equals(wait)) {
+                wait = DONE;
+            }
         }
         if (ticks != null && wait.isEmpty()) {
             return null;
@@ -160,6 +169,19 @@ public final class ClientWaitOptions {
         return WAITING_STEPS.contains(step);
     }
 
+    /**
+     * Whether a step waits for the server to see its result with {@code wait=server}: a turn
+     * ({@code look}, {@code face}) or a selection, whose result the server holds as the player's own.
+     */
+    static boolean takesServerWait(String step) {
+        return InputOptions.LOOK.equals(step) || InputOptions.FACE.equals(step) || PlayerActionOptions.SELECT.equals(step);
+    }
+
+    /** Whether the step waits for the server to see its result, as well as for the client's answer. */
+    public boolean waitsForServer() {
+        return SERVER.equals(wait);
+    }
+
     /** Whether the step these words start takes {@code expect}: a click, a hold, or a turn to an entity. */
     static boolean takesExpect(String[] words) {
         String step = words[0];
@@ -180,7 +202,10 @@ public final class ClientWaitOptions {
         return !wait.isEmpty();
     }
 
-    /** {@link #STARTED} or {@link #DONE}, {@link #DONE} with an expected target; empty when the step does not wait. */
+    /**
+     * {@link #STARTED}, {@link #DONE} or {@link #SERVER}; {@link #DONE} with an expected target unless
+     * {@link #SERVER} was asked; empty when the step does not wait.
+     */
     public String getWait() {
         return wait;
     }

@@ -1,9 +1,11 @@
 package com.mahghuuuls.agenttesttoolkit.command;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
+import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.net.ClientActionReport;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 
@@ -106,6 +108,26 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
         }
         return new Line(mark.requester, InboxDispatch.failureLine(mark.name,
                 report.getReason().isEmpty() ? result : report.getReason()));
+    }
+
+    /**
+     * Says the failure of a step the server never sent, as a held turn whose teleport stayed
+     * pending, to whoever asked for it: a single inbox request's failure line, or for a typed
+     * command a line naming the command. Nothing when no player asked, or when they have left.
+     *
+     * @param request whether a single inbox request sent the step, rather than a typed command
+     * @param name    the step as it was written, such as {@code client look}
+     */
+    public static void sayNotSent(MinecraftServer server, UUID requester, boolean request, String name,
+                                  String reason) {
+        if (server == null || requester == null || server.getPlayerList() == null) {
+            return;
+        }
+        EntityPlayerMP to = server.getPlayerList().getPlayerByUUID(requester);
+        if (to != null) {
+            FailureLine.announce(to, request ? InboxDispatch.failureLine(name, reason)
+                    : Replies.failureLine("Command '" + name + "'", reason));
+        }
     }
 
     /** Forgets a player's marks. */

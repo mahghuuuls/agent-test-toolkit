@@ -84,7 +84,16 @@ public class AgentTestToolkitMod {
         damageObserver = new DamageObserver();
 
         MinecraftForge.EVENT_BUS.register(new SessionTicker());
-        MinecraftForge.EVENT_BUS.register(new BundleTicker());
+        // The client steps held for a teleport are checked by the bundle ticker just before the
+        // bundles advance, so a step sent in a tick is seen sent by the bundle waiting on it in that
+        // same tick; a leaving player's held steps are dropped.
+        MinecraftForge.EVENT_BUS.register(new BundleTicker(new Runnable() {
+            @Override
+            public void run() {
+                com.mahghuuuls.agenttesttoolkit.wait.DeferredSends.tickGame();
+            }
+        }));
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.wait.DeferredSends.LogoutListener());
         MinecraftForge.EVENT_BUS.register(new BlockPlaceObserver());
         MinecraftForge.EVENT_BUS.register(new DiscreteActionObserver());
         // Always on, outside every logging category: an operator's death stops the bundles it runs.
@@ -132,6 +141,10 @@ public class AgentTestToolkitMod {
         // A 1.10.0 client's report of a requested picture: the server's record, and the waits.
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setReportReceiver(
                 new com.mahghuuuls.agenttesttoolkit.command.sub.ScreenshotSubCommand.ReportRecorder());
+        // A 1.11.0 client's matched line for a log wait, and the watches its player leaves behind.
+        com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setLogWatchReportReceiver(
+                com.mahghuuuls.agenttesttoolkit.wait.LogLineWait.receiver());
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.wait.LogLineWait.LogoutListener());
         MinecraftForge.EVENT_BUS.register(new JoinAutomation());
         MinecraftForge.EVENT_BUS.register(new OperatorLogoutListener());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.inbox.InboxPoller());

@@ -64,6 +64,11 @@ public final class ClientActionWait implements WaitCondition {
         return kept == null ? null : new ClientActionWait(player, token, mode, input, kept);
     }
 
+    /** Whether the step went to another player's client than the run's own, so its loss is the target's. */
+    boolean isForwarded() {
+        return forwarded;
+    }
+
     @Override
     public Poll poll(int elapsedTicks) {
         ClientReports.Step kept = ClientReports.step(player, token);

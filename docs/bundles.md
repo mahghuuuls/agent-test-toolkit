@@ -77,6 +77,9 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.client.wrongTarget` | From 1.10.0, a step with `expect=`: the client reported another entity under the crosshair, or none |
 | `devtool.client.targetDead` | From 1.10.0, a step with `expect=`: the client reported the expected entity dying or dead |
 | `devtool.screenshot.failed` | From 1.10.0, a picture waited on with `await screenshot` could not be saved |
+| `devtool.await.noClientReport` | From 1.11.0, `await log client` asked of a client older than 1.11.0, which cannot watch its log |
+| `devtool.client.serverMismatch` | From 1.11.0, a `wait=server` step was reported done, but the server did not see its result in time |
+| `devtool.client.teleportPending` | From 1.11.0, a `look` or `face` was held 40 ticks for a teleport that stayed unconfirmed |
 | `devtool.placeholder.unbound` | A placeholder has no value yet |
 | `devtool.placeholder.unsafe` | A placeholder's value could break the command |
 | `devtool.assert.failed` | An assertion did not match |
@@ -156,6 +159,32 @@ A client step returns once it is sent. Add `wait=done` (or `wait=started`) and t
 ```
 
 `waitTicks=<1-1200>` (default 200) counts from the request, so give a hold's ticks plus its `delay` and some margin. Outside a bundle these are refused with `devtool.client.waitOutsideBundle`. Every option, key and field is in `AGENTS.md`, Waiting for the client.
+
+From 1.11.0, `wait=server` on `look`, `face` and `select` also waits until the server sees the result (the rotation or the held slot), and fails with `devtool.client.serverMismatch` when it does not in time. A `look` or `face` asked while a teleport of its player is unconfirmed is held until it is settled, and pauses the bundle meanwhile even without `wait=`; any other client step of that player asked meanwhile is held behind it. Put the turn right after the `tp`:
+
+```json
+"tp @s 0.5 4 0.5 0 0",
+"devtool client look 0 -90 wait=server",
+"devtool client use route=queue wait=done"
+```
+
+### Waiting for a record or a log line (from 1.11.0)
+
+`devtool await record <TYPE> [<field>=<value> ...] [timeoutTicks]` pauses until the server writes a toolkit record of that type whose named fields have exactly those values (a value is one word, without spaces); `devtool await log server|client <text> [timeoutTicks]` until a log line that is not the toolkit's own contains the text, in the server's log or your client's (a 1.11.0 client). Only what is written after the step starts counts; the text is plain and case-sensitive; quote it when it has spaces or ends in a number. Default 200 ticks, at most 6000; a timeout fails with `devtool.wait.timeout` and `waitedFor`. Single player writes one log, so `await log server` there also sees the client's lines.
+
+```json
+"devtool screenshot shot1",
+"devtool await record SCREENSHOT action=saved label=shot1"
+```
+
+Or wait for the client's own chat line instead, armed before the picture is taken (here 5 ticks after the request):
+
+```json
+"devtool screenshot shot2 5",
+"devtool await log client \"Saved screenshot\""
+```
+
+Use one or the other: the client prints "Saved screenshot" before the server writes `SCREENSHOT action=saved`, so a log wait after the record wait starts too late and times out. A picture taken with `hide=`, or at a menu, prints no chat line at all. A line carrying `[DevToolkit]` (the toolkit's records and replies) never answers a log wait.
 
 A `delayTicks` on the command after a wait counts from the end of the wait. Outside a bundle, typed by hand, the command checks once, reports, and does not wait.
 
