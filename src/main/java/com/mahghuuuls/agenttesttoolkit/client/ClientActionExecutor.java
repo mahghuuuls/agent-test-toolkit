@@ -49,28 +49,6 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
     static final int DEATH_SCREEN_READY_TICKS = 20;
     /** A respawn waits at most this long for a death screen that is still opening. */
     static final int RESPAWN_WAIT_TICKS = 100;
-    /**
-     * A reconnect leaves this many ticks after its request, so the run that asked for it can end
-     * and be answered first; in single player the stop would otherwise discard it.
-     */
-    static final int LEAVE_DELAY_TICKS = 5;
-    /**
-     * And at least this long: after a hitch the client runs several ticks in one frame, and the
-     * server must have handled the report saying the client leaves before it sees the logout.
-     */
-    static final long LEAVE_DELAY_MS = 1000L;
-    /**
-     * Before it leaves, the client stops reading the connection and lets every packet already
-     * received be handled while the world still exists. Handled after the leave, each would fail
-     * against the unloaded world and fill the log with errors. Counting ticks is not enough: a
-     * slow frame runs several ticks after one pass over the handler queue. So the client waits
-     * this long for a read the channel had already asked for, then queues a marker from the
-     * channel's own thread, which lands behind every handler queued before it, and leaves once
-     * the marker has run.
-     */
-    static final long READ_SETTLE_MS = 100L;
-    /** The marker is waited for at most this long; a closed channel never runs it. */
-    static final long DRAIN_TIMEOUT_MS = 2000L;
     /** At least this many ticks at the menu before rejoining, so the server has let the old connection go. */
     static final int REJOIN_SETTLE_TICKS = 20;
     /** How long past the away time a rejoin may take before it is given up, in milliseconds. */
@@ -104,6 +82,19 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
     /** Client thread only. The one reconnect in progress, which outlives the leave. */
     private Reconnect reconnect;
 
+    /** Client thread only. The client request channel's quit from a world, until the world is unloaded. */
+    private ChannelQuit channelQuit;
+
+    private static final class ChannelQuit {
+        final WorldLeave leave;
+        final WorldLeave.Left left;
+
+        ChannelQuit(WorldLeave leave, WorldLeave.Left left) {
+            this.leave = leave;
+            this.left = left;
+        }
+    }
+
     /**
      * Where a reconnect is. A single-player logout leave passes PAUSING (the pause screen is open,
      * the game does not read as paused yet) and PROVING (paused, the server's marker tasks not
@@ -120,7 +111,6 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
         final ServerData server;
         Stage stage = Stage.LEAVING;
         int ticks;
-        final long askedAtMillis = System.currentTimeMillis();
         long leftAtMillis;
         /** JOINING: the world joined is the one this left. The server's hello finishes it. */
         boolean joined;
@@ -133,13 +123,6 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
          * when asked, since there it leaves without the pause menu's quitting packet by default.
          */
         boolean logsOut;
-        /** LEAVING: the connection is no longer read, since then. */
-        boolean readStopped;
-        long readStoppedAtMillis;
-        /** LEAVING: the drain marker is queued behind the packet handlers, since then; it has run. */
-        boolean drainMarkerQueued;
-        long drainMarkerQueuedAtMillis;
-        boolean drained;
         /**
          * PAUSING and PROVING: the pause screen opened for the leave, when, and the marker tasks
          * queued on the integrated server and run there (counted on the server thread).
@@ -152,11 +135,15 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
         boolean pausedLeave;
         long leaveWaitMs;
 
-        Reconnect(ClientActionRequest request, String folder, String worldName, ServerData server) {
+        /** LEAVING: the wait, the connection no longer read, and the packets already received handled. */
+        final WorldLeave leave;
+
+        Reconnect(Minecraft mc, ClientActionRequest request, String folder, String worldName, ServerData server) {
             this.request = request;
             this.folder = folder;
             this.worldName = worldName;
             this.server = server;
+            this.leave = new WorldLeave(liveLeave(mc));
         }
     }
 
@@ -200,9 +187,158 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 && ((java.net.InetSocketAddress) address).getAddress().isLoopbackAddress();
     }
 
-    /** True while a reconnect or quit is under way: the client request channel waits for it. */
+    /**
+     * True while a reconnect or quit is under way, the client request channel's quit included: the
+     * channel and the server's steps wait for it.
+     */
     public boolean isOnReconnect() {
-        return reconnect != null;
+        return reconnect != null || channelQuit != null;
+    }
+
+    /**
+     * Leaves the world for the client request channel's {@code quit} with the same leave as
+     * {@code client quit} ({@link WorldLeave}), then unloads it: from a remote server with the
+     * quitting message, from single player without it, the world saved while its server stops.
+     * {@code left} is told then, and the game is not closed here: the channel writes its answer
+     * first. While it runs, this client is busy for every other toolkit step.
+     *
+     * @return false when the leave cannot start: another step of this class is under way, or no world is open
+     */
+    public boolean startChannelLeave(Minecraft mc, WorldLeave.Left left) {
+        if (reconnect != null || channelQuit != null || afterClose != null || respawn != null || mc.world == null) {
+            return false;
+        }
+        channelQuit = new ChannelQuit(new WorldLeave(liveLeave(mc)), left);
+        return true;
+    }
+
+    /**
+     * Gives up a channel quit's leave still under way: the connection is read again and the player
+     * stays in the world. Nothing happens once the world was unloaded, or for any other leave.
+     */
+    public void cancelChannelLeave() {
+        if (channelQuit != null) {
+            ChannelQuit q = channelQuit;
+            channelQuit = null;
+            q.leave.cancel();
+        }
+    }
+
+    /** One tick of the channel quit's leave; the world is unloaded and the channel told in the tick it is ready. */
+    private void advanceChannelQuit(final Minecraft mc) {
+        ChannelQuit q = channelQuit;
+        if (WorldLeave.channelTick(q.leave, q.left, new WorldLeave.Unload() {
+            @Override
+            public WorldLeave.Unloaded unload() {
+                return unloadForChannel(mc);
+            }
+
+            @Override
+            public void showMenu() {
+                showMenuAfterUnload(mc, new GuiMainMenu());
+            }
+
+            @Override
+            public void menuFailed(Throwable failure) {
+                ToolkitLog.error("The menu after the client request channel's quit could not be shown",
+                        failure.toString());
+            }
+        })) {
+            if (channelQuit == q) {
+                channelQuit = null;
+            }
+        }
+    }
+
+    /**
+     * The world unloaded for a channel quit, in this tick: from a remote server as the pause menu's
+     * Disconnect does, from single player without the quitting message first, which could let the
+     * integrated server stop its own loop before the shutdown the client waits for has run.
+     * {@code loadWorld(null)} returns once that server has stopped, its world saved; it blocks the
+     * client thread until then, so no deadline of the toolkit can end it.
+     */
+    private static WorldLeave.Unloaded unloadForChannel(Minecraft mc) {
+        net.minecraft.server.integrated.IntegratedServer server = mc.getIntegratedServer();
+        try {
+            if (server == null) {
+                mc.world.sendQuittingDisconnectingPacket();
+                mc.loadWorld(null);
+                return new WorldLeave.Unloaded(mc.world == null, WorldLeave.SAVED_NOT_APPLICABLE, null);
+            }
+            mc.loadWorld(null);
+            return new WorldLeave.Unloaded(mc.world == null, String.valueOf(server.isServerStopped()), null);
+        } catch (RuntimeException failure) {
+            ToolkitLog.error("Leaving the world for the client request channel's quit failed", failure.toString());
+            return new WorldLeave.Unloaded(mc.world == null, server == null ? WorldLeave.SAVED_NOT_APPLICABLE : "false",
+                    failure.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * A menu after an unload, as the pause menu's Disconnect shows one; every unload of this class
+     * goes through here (the channel quit's shows the title screen, since the game closes right
+     * after). Showing a screen takes the game's focus off play; the focus is let go here as well,
+     * also when the screen throws or another mod cancels it, since a frame with the focus on play
+     * and no player fails. What the screen threw goes on to the caller; a screen another mod puts in
+     * its place is left.
+     */
+    private static void showMenuAfterUnload(Minecraft mc, GuiScreen menu) {
+        try {
+            mc.displayGuiScreen(menu);
+        } finally {
+            mc.setIngameNotInFocus();
+        }
+    }
+
+    /** The running game for a leave: the world, the connection's reading, its handler queue. */
+    private static WorldLeave.Game liveLeave(final Minecraft mc) {
+        return new WorldLeave.Game() {
+            @Override
+            public long nowMillis() {
+                return System.currentTimeMillis();
+            }
+
+            @Override
+            public boolean worldOpen() {
+                return mc.world != null;
+            }
+
+            @Override
+            public void stopReading() {
+                if (mc.getConnection() != null) {
+                    mc.getConnection().getNetworkManager().disableAutoRead();
+                }
+            }
+
+            /**
+             * From the connection's own thread, the thread that queues packet handlers, so the
+             * marker runs after all of them; queued from the client thread it would run at once.
+             * The marker only sets a flag: leaving inside it would hold the client's task queue
+             * while the integrated server stops.
+             */
+            @Override
+            public boolean queueDrainMarker(final Runnable drained) {
+                final io.netty.channel.Channel channel = mc.getConnection() == null ? null
+                        : mc.getConnection().getNetworkManager().channel();
+                if (channel == null || !channel.isOpen()) {
+                    return false;
+                }
+                channel.eventLoop().execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        mc.addScheduledTask(drained);
+                    }
+                });
+                return true;
+            }
+
+            @Override
+            public void readAgain() {
+                if (mc.getConnection() != null && mc.getConnection().getNetworkManager().channel() != null) {
+                    mc.getConnection().getNetworkManager().channel().config().setAutoRead(true);
+                }
+            }
+        };
     }
 
     /** The version the server said hello with; read on the client thread when answering. */
@@ -330,12 +466,18 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
         if (reconnect != null) {
             advanceReconnect(mc);
         }
+        if (channelQuit != null) {
+            advanceChannelQuit(mc);
+        }
 
         ClientActionRequest request;
         while ((request = incoming.poll()) != null) {
             if (!ToolkitConfigLoader.get().isClientAllowActions()) {
                 // The server checks the hello too; this holds if the setting changed since.
                 finish(request, "refused", "notAllowed", screenName(mc.currentScreen), null);
+            } else if (channelQuit != null) {
+                // The client request channel's quit is leaving the world: nothing else starts.
+                finish(request, "refused", "busy", screenName(mc.currentScreen), null);
             } else if (reconnect != null && !ClientActionRequest.RECONNECT.equals(request.getStep())) {
                 // The server holds other steps back during a leave; this holds if one slipped by.
                 finish(request, "refused", "busy", screenName(mc.currentScreen), null);
@@ -480,7 +622,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
     }
 
     private void startReconnect(Minecraft mc, ClientActionRequest request) {
-        if (reconnect != null || afterClose != null || respawn != null) {
+        if (reconnect != null || channelQuit != null || afterClose != null || respawn != null) {
             // A close or respawn still pending would be answered, or lost, during the leave.
             finish(request, "refused", "busy", screenName(mc.currentScreen), null);
             return;
@@ -494,11 +636,11 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
             return;
         }
         if (mc.isIntegratedServerRunning()) {
-            reconnect = new Reconnect(request, mc.getIntegratedServer().getFolderName(),
+            reconnect = new Reconnect(mc, request, mc.getIntegratedServer().getFolderName(),
                     mc.getIntegratedServer().getWorldName(), null);
             reconnect.logsOut = request.isLogout();
         } else {
-            reconnect = new Reconnect(request, null, null, mc.getCurrentServerData());
+            reconnect = new Reconnect(mc, request, null, null, mc.getCurrentServerData());
             reconnect.logsOut = true;
         }
         // Said before leaving, while the server can still hear it.
@@ -513,7 +655,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
      * exit path unloads the world, which in single player saves it.
      */
     private void startQuit(Minecraft mc, ClientActionRequest request) {
-        if (reconnect != null || afterClose != null || respawn != null) {
+        if (reconnect != null || channelQuit != null || afterClose != null || respawn != null) {
             finish(request, "refused", "busy", screenName(mc.currentScreen), null);
             return;
         }
@@ -521,7 +663,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
             finish(request, "refused", "noWorld", screenName(mc.currentScreen), null);
             return;
         }
-        Reconnect q = new Reconnect(request, null, null, null);
+        Reconnect q = new Reconnect(mc, request, null, null, null);
         q.quit = true;
         reconnect = q;
         finish(request, "left", null, screenName(mc.currentScreen), null);
@@ -553,41 +695,21 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
             return;
         }
         if (r.stage == Stage.LEAVING) {
-            if (r.ticks < LEAVE_DELAY_TICKS || System.currentTimeMillis() - r.askedAtMillis < LEAVE_DELAY_MS) {
+            WorldLeave.Next next = r.leave.tick();
+            if (next == WorldLeave.Next.WAIT) {
                 return;
             }
-            if (mc.world == null && r.quit) {
-                // Left already, by some other route; the game still closes.
-                reconnect = null;
-                mc.shutdown();
-                return;
-            }
-            if (mc.world == null) {
+            if (next == WorldLeave.Next.LEFT_ALREADY) {
+                if (r.quit) {
+                    // Left already, by some other route; the game still closes.
+                    reconnect = null;
+                    mc.shutdown();
+                    return;
+                }
                 // Left already, by some other route.
                 r.stage = Stage.AWAY;
                 r.ticks = 0;
                 r.leftAtMillis = System.currentTimeMillis();
-                return;
-            }
-            long now = System.currentTimeMillis();
-            if (!r.readStopped) {
-                if (mc.getConnection() != null) {
-                    mc.getConnection().getNetworkManager().disableAutoRead();
-                }
-                r.readStopped = true;
-                r.readStoppedAtMillis = now;
-                return;
-            }
-            if (!r.drainMarkerQueued) {
-                if (now - r.readStoppedAtMillis < READ_SETTLE_MS) {
-                    return;
-                }
-                queueDrainMarker(mc, r);
-                r.drainMarkerQueued = true;
-                r.drainMarkerQueuedAtMillis = now;
-                return;
-            }
-            if (!r.drained && now - r.drainMarkerQueuedAtMillis < DRAIN_TIMEOUT_MS) {
                 return;
             }
             if (r.quit) {
@@ -603,7 +725,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 // The pause menu's Disconnect, for a remote server.
                 mc.world.sendQuittingDisconnectingPacket();
                 mc.loadWorld(null);
-                mc.displayGuiScreen(new GuiMultiplayer(new GuiMainMenu()));
+                showMenuAfterUnload(mc, new GuiMultiplayer(new GuiMainMenu()));
             } else if (r.logsOut) {
                 // Single player, asked to log out: pause first, as a person's Save and Quit
                 // happens from the pause menu, and leave only once the pause is proven.
@@ -614,7 +736,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 // notice its host left and stop its loop before the shutdown the client waits
                 // for has run, which can hang (FQ35). loadWorld(null) saves and stops it.
                 mc.loadWorld(null);
-                mc.displayGuiScreen(new GuiMainMenu());
+                showMenuAfterUnload(mc, new GuiMainMenu());
             }
             r.stage = Stage.AWAY;
             r.ticks = 0;
@@ -688,7 +810,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 // would let the client find the closed connection and leave by itself first.
                 mc.world.sendQuittingDisconnectingPacket();
                 mc.loadWorld(null);
-                mc.displayGuiScreen(new GuiMainMenu());
+                showMenuAfterUnload(mc, new GuiMainMenu());
                 r.stage = Stage.AWAY;
                 r.ticks = 0;
                 r.leftAtMillis = System.currentTimeMillis();
@@ -734,9 +856,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
     private void endLeave(Minecraft mc, Reconnect r, String reason, long waited) {
         reconnect = null;
         boolean connected = mc.getConnection() != null;
-        if (connected && mc.getConnection().getNetworkManager().channel() != null) {
-            mc.getConnection().getNetworkManager().channel().config().setAutoRead(true);
-        }
+        r.leave.cancel();
         java.util.Map<String, String> fields = new java.util.LinkedHashMap<String, String>();
         fields.put("logout", "true");
         // What the game really was when the leave ended: paused, or never read as paused.
@@ -749,31 +869,6 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
         }
     }
 
-    /**
-     * Queues the drain marker from the connection's own thread, the thread that queues packet
-     * handlers, so it runs after all of them. Queued from the client thread it would run at
-     * once. The marker only sets a flag: leaving inside it would hold the client's task queue
-     * while the integrated server stops.
-     */
-    private static void queueDrainMarker(final Minecraft mc, final Reconnect r) {
-        io.netty.channel.Channel channel = mc.getConnection() == null ? null
-                : mc.getConnection().getNetworkManager().channel();
-        if (channel == null || !channel.isOpen()) {
-            r.drained = true;
-            return;
-        }
-        channel.eventLoop().execute(new Runnable() {
-            @Override
-            public void run() {
-                mc.addScheduledTask(new Runnable() {
-                    @Override
-                    public void run() {
-                        r.drained = true;
-                    }
-                });
-            }
-        });
-    }
 
     /**
      * Whether a screen shown with no world is a menu to rejoin from: anything but the screens of

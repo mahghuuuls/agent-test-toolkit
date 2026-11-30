@@ -72,7 +72,9 @@ class PackageRulesTest {
             "client/TooltipCapture.java", "integration/baubles/BaubleEquipCalls.java",
             "command/BuiltInTolerance.java", "wait/ClientWaitDecision.java", "inbox/ClientWaitOptions.java",
             "client/ChatHistory.java", "inspect/NbtPath.java", "client/PointerPixels.java",
-            "client/screen/HoverDecision.java", "client/screen/ClickRoute.java"};
+            "client/screen/HoverDecision.java", "client/screen/ClickRoute.java",
+            "client/screen/TypeKeys.java", "client/screen/TypeStep.java", "client/menu/WorldQuit.java",
+            "client/menu/ChannelAnswer.java", "client/WorldLeave.java", "client/WaitingSteps.java"};
 
     /**
      * The roots a source file may import from. Another loader's or mod's classes are reached by

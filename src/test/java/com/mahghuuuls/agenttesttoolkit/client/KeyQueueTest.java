@@ -89,6 +89,60 @@ class KeyQueueTest {
                 () -> KeyQueue.Lwjgl2.append(buffer, Keyboard.KEY_SPACE, false, 0, 2L));
     }
 
+    /** A stand-in for the library's static read buffer, so the backend's own write is exercised. */
+    static ByteBuffer heldBuffer;
+
+    @Test
+    @DisplayName("LWJGL 2: a typed key goes down with its character and up without one; a character no key gives goes down on key 0")
+    void lwjgl2Typed() throws Exception {
+        int size = KeyQueue.Lwjgl2.EVENT_SIZE;
+        heldBuffer = ByteBuffer.allocate(size * 4);
+        heldBuffer.limit(0);
+        KeyQueue queue = new KeyQueue.Lwjgl2(KeyQueueTest.class.getDeclaredField("heldBuffer"));
+        queue.addTyped(Keyboard.KEY_S, 'S', true);
+        queue.addTyped(Keyboard.KEY_S, (char) 0, false);
+        queue.addTyped(0, 'x', true);
+        assertEquals(3 * size, heldBuffer.limit());
+        Object[] down = readAsTheLibraryDoes(heldBuffer);
+        assertEquals(Arrays.asList((Object) Keyboard.KEY_S, true, (int) 'S', false),
+                Arrays.asList(down[0], down[1], down[2], down[4]));
+        Object[] up = readAsTheLibraryDoes(heldBuffer);
+        assertEquals(Arrays.asList((Object) Keyboard.KEY_S, false, 0), Arrays.asList(up[0], up[1], up[2]));
+        Object[] alone = readAsTheLibraryDoes(heldBuffer);
+        assertEquals(Arrays.asList((Object) 0, true, (int) 'x'), Arrays.asList(alone[0], alone[1], alone[2]));
+    }
+
+    /** A stand-in for Cleanroom's input queues: each key event as its arguments. */
+    public static final class FakeQueues {
+        final List<String> events = new ArrayList<String>();
+
+        void key(int scancode, int symbol, boolean down, boolean repeat, char character, long nanos) {
+            events.add(scancode + "," + symbol + "," + down + "," + repeat + "," + (int) character);
+        }
+    }
+
+    /** A stand-in for Cleanroom's scan code table: the game's key code plus 1000. */
+    public static int toSdl(int keyCode) {
+        return keyCode == Keyboard.KEY_F15 ? 0 : 1000 + keyCode;
+    }
+
+    @Test
+    @DisplayName("Cleanroom: a typed key-down carries its scan code and character, as typing with text input on becomes; the key-up none; key 0 is scan code 0")
+    void cleanroomTyped() throws Exception {
+        FakeQueues queues = new FakeQueues();
+        java.lang.reflect.Method key = FakeQueues.class.getDeclaredMethod("key", int.class, int.class, boolean.class,
+                boolean.class, char.class, long.class);
+        KeyQueue queue = new KeyQueue.Cleanroom(queues, key, KeyQueueTest.class.getMethod("toSdl", int.class));
+        queue.addTyped(Keyboard.KEY_E, 'e', true);
+        queue.addTyped(Keyboard.KEY_E, (char) 0, false);
+        queue.addTyped(0, '\u00e9', true);
+        queue.add(Keyboard.KEY_BACK, true);
+        assertEquals(Arrays.asList("1018,0,true,false,101", "1018,0,false,false,0", "0,0,true,false,233",
+                "1014,0,true,false,0"), queues.events);
+        assertTrue(queue.reaches(Keyboard.KEY_E));
+        assertFalse(queue.reaches(Keyboard.KEY_F15), "a key without a scan code");
+    }
+
     @Test
     @DisplayName("LWJGL 2 carries the key codes 1 to 255; a character-only key or a mouse button has none")
     void lwjgl2Reaches() {

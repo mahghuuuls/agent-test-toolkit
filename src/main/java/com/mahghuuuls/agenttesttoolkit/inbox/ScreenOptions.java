@@ -11,7 +11,8 @@ import java.util.regex.Pattern;
 /**
  * The words of one step on the open screen, parsed and bounded: what the screen shows, a click
  * on a slot, a button or a position, a scroll, the tooltip of a slot in an open container, a
- * hover of the game's pointer over a point, and the pointer parked or let go.
+ * hover of the game's pointer over a point, the pointer parked or let go, text or an editing key
+ * typed into the open screen, and a mod's config screen opened.
  *
  * <p>Pure, beside {@link PlayerActionOptions} and {@link InputOptions} for the same reason: the
  * command, the inbox's {@code client} verb and the network message's own check read the same
@@ -31,10 +32,21 @@ public final class ScreenOptions {
     public static final String HOVER = "hover";
     /** Park the game's pointer at a free corner of the open screen, or let it go. */
     public static final String POINTER = "pointer";
+    /** Type text, or press an editing key, on the open screen. */
+    public static final String TYPE = "type";
+    /** Open the config screen a mod offers in the Mods list. */
+    public static final String CONFIG = "config";
 
     /** The steps, in the order the usage text lists them. */
     public static final List<String> STEPS = Collections.unmodifiableList(
-            Arrays.asList(SCREEN, CLICK, SCROLL, TOOLTIP, HOVER, POINTER));
+            Arrays.asList(SCREEN, CLICK, SCROLL, TOOLTIP, HOVER, POINTER, TYPE, CONFIG));
+
+    /**
+     * The editing keys {@code type key=} names, in the order the usage text lists them. The one
+     * list of their names: the client's table of their key codes covers exactly these.
+     */
+    public static final List<String> TYPE_KEYS = Collections.unmodifiableList(Arrays.asList(
+            "backspace", "delete", "enter", "escape", "tab", "left", "right", "up", "down", "home", "end"));
 
     /** The word after {@code tooltip} that makes it this step rather than the inventory view. */
     public static final String CONTAINER = "container";
@@ -68,6 +80,10 @@ public final class ScreenOptions {
     public static final String OPTION_PARK = "park";
     /** {@code item=none}: the tooltip expected is one without an item, such as a button's hint. */
     public static final String ITEM_NONE = "none";
+    /** {@code type key=<name>}: an editing key rather than text. */
+    public static final String OPTION_KEY = "key";
+    /** How many times {@code type key=} presses its key. */
+    public static final String OPTION_TIMES = "times";
     /** A button named by its label rather than its id. */
     public static final String OPTION_LABEL = "label";
 
@@ -87,6 +103,10 @@ public final class ScreenOptions {
     public static final int MAX_HOVER_TICKS = 200;
     /** The longest item id for {@code item=}. */
     public static final int MAX_ITEM_ID = 128;
+    /** The longest text one {@code type} sends. */
+    public static final int MAX_TYPE_TEXT = 256;
+    /** The most presses one {@code type key=} makes. */
+    public static final int MAX_TIMES = 100;
 
     private static final Pattern NUMBER = Pattern.compile("(?:0|[1-9][0-9]{0,3})");
     private static final Pattern SIGNED_NUMBER = Pattern.compile("-?(?:0|[1-9][0-9]{0,9})");
@@ -97,6 +117,10 @@ public final class ScreenOptions {
     private static final Pattern HOVER_TICKS = Pattern.compile("[1-9][0-9]{0,2}");
     /** A registry id as the game writes it: a namespace, a colon, a path. */
     private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+    /** 1 to 999 without leading zeros; the bound is checked after. */
+    private static final Pattern TIMES = Pattern.compile("[1-9][0-9]{0,2}");
+    /** A mod id as a mod declares it. */
+    private static final Pattern MOD_ID = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 
     private final String step;
     /** For a click: {@code slot}, {@code button} or {@code at}; empty otherwise. */
@@ -128,6 +152,14 @@ public final class ScreenOptions {
     private boolean park;
     /** For {@code pointer}: {@code park} or {@code release}. */
     private String pointerAction = "";
+    /** For {@code type}: the text; empty for an editing key. */
+    private String text = "";
+    /** For {@code type key=}: the key's name; empty for text. */
+    private String typeKey = "";
+    /** For {@code type key=}: how many times it is pressed. */
+    private int times = 1;
+    /** For {@code config}: the mod's id. */
+    private String modId = "";
     private final StepExtras extras = new StepExtras();
 
     private ScreenOptions(String step) {
@@ -169,6 +201,16 @@ public final class ScreenOptions {
     private int readPositional(String[] words) {
         if (SCREEN.equals(step)) {
             return 1;
+        }
+        if (TYPE.equals(step)) {
+            return readType(words);
+        }
+        if (CONFIG.equals(step)) {
+            if (words.length < 2 || !MOD_ID.matcher(words[1]).matches()) {
+                return -1;
+            }
+            modId = words[1];
+            return 2;
         }
         if (POINTER.equals(step)) {
             if (words.length < 2 || !(PARK.equals(words[1]) || RELEASE.equals(words[1]))) {
@@ -245,6 +287,62 @@ public final class ScreenOptions {
             return 4;
         }
         return -1;
+    }
+
+    /**
+     * {@code type key=<name>}, or {@code type <text>}: the text is every word up to the option
+     * words at the end, joined by single spaces, so a text of several words is the rest of the
+     * command. Only a word with no space can be an option word: the words of a message carry the
+     * text as one word, spaces and all, and it reads back as the same text.
+     */
+    private int readType(String[] words) {
+        if (words.length < 2) {
+            return -1;
+        }
+        if (words[1].startsWith(OPTION_KEY + "=")) {
+            String name = words[1].substring(OPTION_KEY.length() + 1);
+            if (!TYPE_KEYS.contains(name)) {
+                return -1;
+            }
+            typeKey = name;
+            return 2;
+        }
+        int end = words.length;
+        while (end > 1 && isTypeOptionWord(words[end - 1])) {
+            end--;
+        }
+        if (end == 1) {
+            return -1;
+        }
+        StringBuilder joined = new StringBuilder();
+        for (int i = 1; i < end; i++) {
+            joined.append(i == 1 ? "" : " ").append(words[i]);
+        }
+        text = joined.toString();
+        return isTypeText(text) ? end : -1;
+    }
+
+    /** An option word at the end of a text: {@code route=} or one of the shared options, without a space. */
+    private static boolean isTypeOptionWord(String word) {
+        int eq = word.indexOf('=');
+        if (eq <= 0 || word.indexOf(' ') >= 0) {
+            return false;
+        }
+        String key = word.substring(0, eq);
+        return OPTION_ROUTE.equals(key) || StepExtras.isKey(key);
+    }
+
+    /** One to {@link #MAX_TYPE_TEXT} characters, none a control character. */
+    static boolean isTypeText(String value) {
+        if (value == null || value.isEmpty() || value.length() > MAX_TYPE_TEXT) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isISOControl(value.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int readSlotClick(String[] words) {
@@ -336,10 +434,17 @@ public final class ScreenOptions {
             return true;
         }
         if (OPTION_ROUTE.equals(key)) {
-            if (!CLICK.equals(step) || !(ROUTE_QUEUE.equals(value) || ROUTE_DIRECT.equals(value))) {
+            if (!(CLICK.equals(step) || TYPE.equals(step)) || !(ROUTE_QUEUE.equals(value) || ROUTE_DIRECT.equals(value))) {
                 return false;
             }
             route = value;
+            return true;
+        }
+        if (OPTION_TIMES.equals(key)) {
+            if (typeKey.isEmpty() || !TIMES.matcher(value).matches() || Integer.parseInt(value) > MAX_TIMES) {
+                return false;
+            }
+            times = Integer.parseInt(value);
             return true;
         }
         if (HOVER.equals(step)) {
@@ -399,6 +504,18 @@ public final class ScreenOptions {
             if (park) {
                 words.add(OPTION_PARK + "=true");
             }
+        } else if (TYPE.equals(step)) {
+            if (typeKey.isEmpty()) {
+                // One word, spaces and all, so a long text stays within a message's word count.
+                words.add(text);
+            } else {
+                words.add(OPTION_KEY + "=" + typeKey);
+                if (times != 1) {
+                    words.add(OPTION_TIMES + "=" + times);
+                }
+            }
+        } else if (CONFIG.equals(step)) {
+            words.add(modId);
         } else if (SCROLL.equals(step)) {
             words.add(String.valueOf(amount));
         } else if (TOOLTIP.equals(step)) {
@@ -528,6 +645,34 @@ public final class ScreenOptions {
     /** For {@code pointer}: {@code park} or {@code release}; empty for the other steps. */
     public String getPointerAction() {
         return pointerAction;
+    }
+
+    /** For {@code type}: the text to type; empty for an editing key. */
+    public String getText() {
+        return text;
+    }
+
+    /** For {@code type key=}: the editing key's name, one of {@link #TYPE_KEYS}; empty for text. */
+    public String getTypeKey() {
+        return typeKey;
+    }
+
+    /** For {@code type key=}: how many times the key is pressed; 1 otherwise. */
+    public int getTimes() {
+        return times;
+    }
+
+    /** For {@code type}: how many characters or presses it sends, one a client tick; 0 for the other steps. */
+    public int getTypeUnits() {
+        if (!TYPE.equals(step)) {
+            return 0;
+        }
+        return typeKey.isEmpty() ? text.length() : times;
+    }
+
+    /** For {@code config}: the mod's id; empty for the other steps. */
+    public String getModId() {
+        return modId;
     }
 
     public int getDelay() {

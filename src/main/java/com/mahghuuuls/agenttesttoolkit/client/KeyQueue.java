@@ -16,8 +16,9 @@ import java.nio.ByteBuffer;
  * the keyboard's current event, which would still be the last real one. Two libraries keep the
  * queue in different places: LWJGL 2 in {@code Keyboard}'s private read buffer, and Cleanroom in
  * the input queues of its main window. Neither is compiled against; both are found by name once
- * (see {@link QueueChoice}). An event carries no typed character (0): only a screen reads one,
- * and nothing is queued while a screen is open. Its time is {@code System.nanoTime()}, not the
+ * (see {@link QueueChoice}). A key's event carries no typed character (0): the world's keys are
+ * queued only while no screen is open, and only a screen reads a character. Typed text goes in as
+ * key events carrying their character ({@link #addTyped}). Its time is {@code System.nanoTime()}, not the
  * clock of the library's own events (LWJGL 2 stamps them with the time the operating system
  * gave, Cleanroom with SDL's): the game reads no key event's time, and a mod that compares it
  * with a real event's time sees an unrelated number.
@@ -34,6 +35,17 @@ interface KeyQueue {
 
     /** Puts one event of a key, by the game's key code, at the end of the queue; only a key it {@link #reaches}. */
     void add(int keyCode, boolean down);
+
+    /**
+     * Puts one event of typing at the end of the queue: a key going down or up with a character,
+     * as a person's typing reaches the game, the key-down carrying the character it typed and the
+     * key-up none. The open screen hands a key-down to {@code keyTyped} with its key and character.
+     * Key 0 is no key: an event of a character no key gives, which the screen also types
+     * ({@code GuiScreen} hands a key-0 event with a printable character to {@code keyTyped}).
+     *
+     * @param keyCode 0, or a key it {@link #reaches}
+     */
+    void addTyped(int keyCode, char character, boolean down);
 
     /** The backend of this launch, found once the keyboard exists. */
     // Lambdas, not method references: the keyboard classes are loaded only when asked.
@@ -83,6 +95,11 @@ interface KeyQueue {
             append(QueueChoice.readBuffer(readBuffer), keyCode, down, 0, System.nanoTime());
         }
 
+        @Override
+        public void addTyped(int keyCode, char character, boolean down) {
+            append(QueueChoice.readBuffer(readBuffer), keyCode, down, character, System.nanoTime());
+        }
+
         /** Writes one event, never a repeat, after the unread ones; kept apart so its layout is tested. */
         static void append(ByteBuffer buffer, int keyCode, boolean down, int character, long nanos) {
             int at = QueueChoice.reserve(buffer, EVENT_SIZE);
@@ -101,13 +118,22 @@ interface KeyQueue {
      * window's own key handler gives them. The keyboard bridge turns the scan code back into the
      * game's key code ({@code Scancodes.toLwjgl}) and reads nothing of the key symbol, so it is 0,
      * as in the window's own release of every key when it loses focus.
+     *
+     * <p>A person's typing reaches these queues in two parts: while text input is on, the window's
+     * key handler puts the key-down with no character, and SDL's text event then writes the typed
+     * character into that waiting key-down ({@code text(String, long)}), or, with no key-down
+     * waiting, puts an event of scan code 0 with the character. So a typed key-down is put here at
+     * once with its character, which is the event that typing becomes, and a character no key
+     * gives with scan code 0. {@code text} itself is not called: it would write the character into
+     * a person's own key-down still waiting for one.
      */
     final class Cleanroom implements KeyQueue {
         private final Object queues;
         private final Method key;
         private final Method toSdl;
 
-        private Cleanroom(Object queues, Method key, Method toSdl) {
+        /** For {@link #find}, and for tests with stand-ins of the queues and the scan code table. */
+        Cleanroom(Object queues, Method key, Method toSdl) {
             this.queues = queues;
             this.key = key;
             this.toSdl = toSdl;
@@ -134,8 +160,17 @@ interface KeyQueue {
 
         @Override
         public void add(int keyCode, boolean down) {
+            invoke(scancode(keyCode), down, (char) 0);
+        }
+
+        @Override
+        public void addTyped(int keyCode, char character, boolean down) {
+            invoke(keyCode == 0 ? 0 : scancode(keyCode), down, character);
+        }
+
+        private void invoke(int scancode, boolean down, char character) {
             try {
-                key.invoke(queues, scancode(keyCode), 0, down, false, (char) 0, System.nanoTime());
+                key.invoke(queues, scancode, 0, down, false, character, System.nanoTime());
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException(failure.getClass().getSimpleName(), failure);
             }

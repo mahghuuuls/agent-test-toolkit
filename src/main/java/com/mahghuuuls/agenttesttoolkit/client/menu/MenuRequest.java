@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
  * may make the client do is unit-tested without a game. Only the channel's own steps exist;
  * anything else is refused before the client acts. The arguments of {@code create} are checked
  * by {@link WorldOptions}, what a picture leaves out by {@link HideSet}, and the words of
- * {@code hover} and {@code pointer} by {@link ScreenOptions}, as the same steps in a world are.
+ * {@code hover}, {@code pointer}, {@code click}, {@code type} and {@code config} by
+ * {@link ScreenOptions}, as the same steps in a world are.
  */
 public final class MenuRequest {
 
@@ -38,6 +39,12 @@ public final class MenuRequest {
     public static final String HOVER = ScreenOptions.HOVER;
     /** Park the game's pointer or let it go, as {@code client pointer} does in a world. */
     public static final String POINTER = ScreenOptions.POINTER;
+    /** Click a button, a slot or a point of the menu on screen, as {@code client click} does in a world. */
+    public static final String CLICK = ScreenOptions.CLICK;
+    /** Type text or an editing key into the menu on screen, as {@code client type} does in a world. */
+    public static final String TYPE = ScreenOptions.TYPE;
+    /** Open a mod's config screen over the menu, as {@code client config} does in a world. */
+    public static final String CONFIG = ScreenOptions.CONFIG;
 
     /** {@code open}'s option: what to do when the world asks a question as it opens. */
     public static final String OPTION_ON_QUESTION = "onQuestion";
@@ -87,7 +94,7 @@ public final class MenuRequest {
     private String hide = "";
     /** {@code mods}: the picture's label; empty for none. */
     private String screenshot = "";
-    /** {@code hover}, {@code pointer}: the step's words as a world's step reads them; null for the others. */
+    /** {@code hover}, {@code pointer}, {@code click}, {@code type}, {@code config}: the step's words as a world's step reads them; null for the others. */
     private ScreenOptions screenOptions;
 
     private MenuRequest(String id, String line, String step, List<String> args, String refusal, String detail) {
@@ -159,12 +166,22 @@ public final class MenuRequest {
             }
             return withOptions(id, line, verb, args, true);
         }
-        if (HOVER.equals(verb) || POINTER.equals(verb)) {
-            String[] stepWords = Arrays.copyOf(words, words.length);
+        if (HOVER.equals(verb) || POINTER.equals(verb) || CLICK.equals(verb) || TYPE.equals(verb)
+                || CONFIG.equals(verb)) {
+            // Typed text keeps the spaces between its words as written.
+            String[] stepWords = TYPE.equals(verb) ? line.split(" ") : Arrays.copyOf(words, words.length);
             stepWords[0] = verb;
+            if (TYPE.equals(verb) && hasWait(stepWords)) {
+                // A bundle's wait has no meaning here, and typed as text it would surprise.
+                return refused(id, line, verb, REASON_BAD_ARGUMENTS);
+            }
             ScreenOptions options = ScreenOptions.parse(stepWords);
             if (options == null || options.getDelay() > 0) {
                 // A wait before the step belongs to a server's tick; the channel takes a step when it reads it.
+                return refused(id, line, verb, REASON_BAD_ARGUMENTS);
+            }
+            if (!HOVER.equals(verb) && !options.getScreenshot().isEmpty()) {
+                // A picture after a step is a world step's, taken by the server's tick and numbered by it.
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
             MenuRequest request = accepted(id, line, verb, args);
@@ -222,6 +239,16 @@ public final class MenuRequest {
         request.hide = hide;
         request.screenshot = label;
         return request;
+    }
+
+    /** A {@code wait=} or {@code waitTicks=} word, a world step's wait on its bundle. */
+    private static boolean hasWait(String[] words) {
+        for (int i = 1; i < words.length; i++) {
+            if (words[i].startsWith("wait=") || words[i].startsWith("waitTicks=")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static MenuRequest accepted(String id, String line, String step, List<String> args) {
@@ -288,7 +315,7 @@ public final class MenuRequest {
         return screenshot;
     }
 
-    /** {@code hover}, {@code pointer}: the parsed step; null for the channel's other steps. */
+    /** {@code hover}, {@code pointer}, {@code click}, {@code type}, {@code config}: the parsed step; null for the channel's other steps. */
     public ScreenOptions getScreenOptions() {
         return screenOptions;
     }

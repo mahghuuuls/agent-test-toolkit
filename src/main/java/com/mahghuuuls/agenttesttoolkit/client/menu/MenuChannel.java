@@ -6,6 +6,7 @@ import com.mahghuuuls.agenttesttoolkit.client.ClientActionExecutor;
 import com.mahghuuuls.agenttesttoolkit.client.PauseNote;
 import com.mahghuuuls.agenttesttoolkit.client.ScreenSteps;
 import com.mahghuuuls.agenttesttoolkit.client.ScreenshotTaker;
+import com.mahghuuuls.agenttesttoolkit.client.WorldLeave;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenClicker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenReader;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
@@ -58,7 +59,9 @@ import java.util.Random;
  * <p>Reads {@code config/devtool/client-inbox/} every 10 client ticks while
  * {@code client.requestChannel} is true, and takes one step at a time on the client thread: at a
  * menu, the menu steps, a description or a picture of the screen, a mod's entry in the Mods
- * list, and a hover of the game's pointer or its park, through the world's own screen steps; in a world, only closing a screen that pauses single player. Any other request while a
+ * list, and a hover of the game's pointer or its park, a click, typing and a mod's config screen, through
+ * the world's own screen steps; in a world, only closing a screen that pauses single player, and
+ * quitting, which leaves the world first (see {@link WorldQuit}). Any other request while a
  * world is open is answered {@code inWorld}, one while a step or a toolkit reconnect is under way
  * {@code busy}. The requests waiting at the first read of a launch were placed before this launch
  * and are refused. Client-only: registered from {@code ClientProxy}, the one place the client
@@ -101,6 +104,8 @@ public final class MenuChannel {
     private Step step;
     /** A quit was answered: the game is closing. */
     private boolean quitting;
+    /** The quit from a world under way, until it has answered. */
+    private WorldQuit worldQuit;
     /** Reused ids already said once this launch. */
     private final java.util.Set<String> reportedDuplicates = new java.util.HashSet<String>();
 
@@ -144,6 +149,12 @@ public final class MenuChannel {
         questions.tick(mc);
         if (step != null) {
             advance(mc);
+        }
+        if (worldQuit != null) {
+            worldQuit.tick();
+            if (worldQuit.isOver()) {
+                worldQuit = null;
+            }
         }
         if (++ticks < INTERVAL_TICKS) {
             return;
@@ -218,20 +229,22 @@ public final class MenuChannel {
             MenuRequest request = MenuRequest.parse(claim.getId(), claim.getContent());
             record("claimed", request, null, null, null);
             String kind = request.getStep();
+            ChannelAnswer.Answer answer = ChannelAnswer.of(kind, step != null,
+                    actions.isOnReconnect() || worldQuit != null, mc.world != null, isJoining(mc.currentScreen));
             if (!request.isAccepted()) {
                 refuse(files, request, request.getRefusal(), request.getDetail());
-            } else if (step != null || actions.isOnReconnect()) {
+            } else if (answer == ChannelAnswer.Answer.BUSY) {
                 refuse(files, request, "busy");
-            } else if (mc.world != null) {
-                if (MenuRequest.CLOSE.equals(kind)) {
-                    // The one request taken in a world: a person's Esc on a screen that pauses
-                    // the game, which stops the command inbox's own reading.
-                    close(mc, files, request);
-                } else {
-                    // In a world the command inbox is the channel. The detail says whether a
-                    // screen pauses the game, which is why a command-inbox request may get no answer.
-                    refuse(files, request, "inWorld", pauseDetail(mc));
-                }
+            } else if (answer == ChannelAnswer.Answer.CLOSE) {
+                // A person's Esc on a screen that pauses the game, which stops the command
+                // inbox's own reading.
+                close(mc, files, request);
+            } else if (answer == ChannelAnswer.Answer.QUIT_WORLD) {
+                quitWorld(mc, files, request);
+            } else if (answer == ChannelAnswer.Answer.IN_WORLD) {
+                // In a world the command inbox is the channel. The detail says whether a screen
+                // pauses the game, which is why a command-inbox request may get no answer.
+                refuse(files, request, "inWorld", pauseDetail(mc));
             } else if (MenuRequest.CLOSE.equals(kind)) {
                 refuse(files, request, ConfirmScreens.REASON_NOT_PAUSED, pauseDetail(mc));
             } else if (MenuRequest.MODS.equals(kind) && !ModListDriver.isLoaded(request.getArgs().get(0))) {
@@ -253,6 +266,64 @@ public final class MenuChannel {
     private static boolean isShown(String kind) {
         return MenuRequest.SCREEN.equals(kind) || MenuRequest.SCREENSHOT.equals(kind)
                 || MenuRequest.HOVER.equals(kind) || MenuRequest.POINTER.equals(kind);
+    }
+
+    /** A connecting, loading or terrain screen: a world is being joined, as right after a join. */
+    static boolean isJoining(GuiScreen screen) {
+        return screen instanceof GuiConnecting || screen instanceof net.minecraft.client.gui.GuiScreenWorking
+                || screen instanceof net.minecraft.client.gui.GuiDownloadTerrain;
+    }
+
+    /**
+     * The quit while a world is open: the toolkit's own leave, the answer once the world is left,
+     * then the game closes. The game stays open when the leave cannot start or runs out of time.
+     */
+    private void quitWorld(final Minecraft mc, final InboxFiles files, final MenuRequest request) {
+        final boolean paused = mc.isGamePaused();
+        worldQuit = WorldQuit.start(new WorldQuit.Game() {
+            @Override
+            public long nowMillis() {
+                return System.currentTimeMillis();
+            }
+
+            @Override
+            public boolean startLeave(WorldLeave.Left left) {
+                return actions.startChannelLeave(mc, left);
+            }
+
+            @Override
+            public void cancelLeave() {
+                actions.cancelChannelLeave();
+            }
+
+            @Override
+            public void answer(String outcome, String reason, Map<String, String> fields) {
+                Map<String, String> all = new LinkedHashMap<String, String>(fields);
+                all.put("paused", String.valueOf(paused));
+                record(outcome, request, reason, null, all);
+                MenuResult result = "done".equals(outcome) ? MenuResult.done(request)
+                        : MenuResult.failed(request, reason);
+                for (Map.Entry<String, String> field : all.entrySet()) {
+                    result.with(field.getKey(), field.getValue());
+                }
+                result.writeTo(files.getDirectory());
+            }
+
+            @Override
+            public void shutdown() {
+                quitting = true;
+                new File(files.getDirectory(), "status.json").delete();
+                mc.shutdown();
+            }
+        });
+        if (worldQuit == null) {
+            // Another of the toolkit's steps on this client holds the world: said, and the agent asks again.
+            refuse(files, request, "busy");
+            return;
+        }
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        fields.put("paused", String.valueOf(paused));
+        record("started", request, null, null, fields);
     }
 
     /** Whether the game is paused, and the screen open, for a refusal's detail. */
@@ -310,16 +381,19 @@ public final class MenuChannel {
         String kind = request.getStep();
         if (MenuRequest.QUIT.equals(kind)) {
             quitting = true;
-            record("done", request, null, null, null);
-            MenuResult.done(request).writeTo(files.getDirectory());
+            Map<String, String> fields = new LinkedHashMap<String, String>();
+            fields.put("leftWorld", "false");
+            record("done", request, null, null, fields);
+            MenuResult.done(request).with("leftWorld", "false").writeTo(files.getDirectory());
             new File(files.getDirectory(), "status.json").delete();
             mc.shutdown();
             return;
         }
         if (MenuRequest.SCREEN.equals(kind)) {
             describe(mc, files, request);
-        } else if (MenuRequest.HOVER.equals(kind) || MenuRequest.POINTER.equals(kind)) {
-            pointerStep(mc, files, request);
+        } else if (MenuRequest.HOVER.equals(kind) || MenuRequest.POINTER.equals(kind) || MenuRequest.CLICK.equals(kind)
+                || MenuRequest.TYPE.equals(kind) || MenuRequest.CONFIG.equals(kind)) {
+            screenStep(mc, files, request);
         } else if (MenuRequest.SCREENSHOT.equals(kind)) {
             picture(mc, request);
         } else if (MenuRequest.MODS.equals(kind)) {
@@ -377,10 +451,11 @@ public final class MenuChannel {
     }
 
     /**
-     * A hover or the pointer's park or release, through the world's own screen steps; the answer
-     * comes when the step ends, a hover's after its ticks.
+     * A hover, the pointer's park or release, a click, typing, or a mod's config screen, through
+     * the world's own screen steps; the answer comes when the step ends, a hover's after its ticks,
+     * a queued click's after its release and typing's after its last character.
      */
-    private void pointerStep(Minecraft mc, final InboxFiles files, final MenuRequest request) {
+    private void screenStep(Minecraft mc, final InboxFiles files, final MenuRequest request) {
         final Step s = new Step(request, false);
         step = s;
         screens.takeAtMenu(mc, request.getScreenOptions(), request.getId(), new ScreenSteps.Outcome() {
@@ -405,7 +480,9 @@ public final class MenuChannel {
             }
         });
         if (step == s) {
-            // Still under way, as a hover is for its ticks; a park, a release or a refusal has answered already.
+            // Still under way, as a hover is for its ticks, a queued click until its release and
+            // typing for its characters; a park, a release, a config screen, a direct click or a
+            // refusal has answered already.
             record("started", request, null, null, null);
         }
     }

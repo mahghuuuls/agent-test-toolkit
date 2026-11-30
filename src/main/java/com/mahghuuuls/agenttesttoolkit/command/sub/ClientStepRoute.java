@@ -63,6 +63,9 @@ final class ClientStepRoute {
         words = wait.getWords();
         ScreenOptions screen = ScreenOptions.parse(words);
         if (screen != null) {
+            if (ScreenOptions.TYPE.equals(screen.getStep())) {
+                wait = wait.forTyping(screen.getTypeUnits(), screen.getDelay());
+            }
             return new ClientStepRoute(Message.SCREEN, step, screen, null, null, wait);
         }
         InputOptions input = InputOptions.parse(words);

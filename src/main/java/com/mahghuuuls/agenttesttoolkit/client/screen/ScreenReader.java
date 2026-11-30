@@ -4,8 +4,12 @@ import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.GuiListExtended;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiSlot;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
@@ -14,11 +18,15 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads the open screen into plain values: its class, its size in its own GUI units, the scale
@@ -233,6 +241,102 @@ public final class ScreenReader {
         } catch (IllegalAccessException | RuntimeException unreadable) {
             return null;
         }
+    }
+
+    /** How deep {@link #focusedFieldText} looks into a screen's own widgets and list entries. */
+    static final int MAX_FIELD_DEPTH = 4;
+    /** And at most this many objects, so an odd screen cannot make the walk long. */
+    private static final int MAX_FIELD_OBJECTS = 500;
+
+    /**
+     * The text of the open screen's focused vanilla text field ({@code GuiTextField} or a
+     * subclass), the first one found with {@code isFocused()}; null when there is none. The screen
+     * keeps its fields in fields of its own, often private, and a config screen keeps them in its
+     * entry list's entries, so the walk reads the screen's fields and, a few levels down, those of
+     * its widgets, lists and list entries. Another screen is never entered: a screen remembers the
+     * one it returns to, whose own field may still say it is focused. A mod's field drawn by other
+     * means (a search field of an overlay) is not found.
+     */
+    public static String focusedFieldText(GuiScreen screen) {
+        if (screen == null) {
+            return null;
+        }
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+        List<Object> level = new ArrayList<Object>();
+        level.add(screen);
+        seen.add(screen);
+        for (int depth = 0; depth <= MAX_FIELD_DEPTH && !level.isEmpty(); depth++) {
+            List<Object> next = new ArrayList<Object>();
+            for (Object holder : level) {
+                for (Object value : fieldValues(holder)) {
+                    String found = textIfFocused(value, next, seen);
+                    if (found != null) {
+                        return found;
+                    }
+                    if (value instanceof Iterable || value instanceof Object[]) {
+                        Iterable<?> items = value instanceof Object[] ? Arrays.asList((Object[]) value) : (Iterable<?>) value;
+                        try {
+                            for (Object item : items) {
+                                found = textIfFocused(item, next, seen);
+                                if (found != null) {
+                                    return found;
+                                }
+                            }
+                        } catch (RuntimeException changed) {
+                            // A list changed while read: what was read so far stands.
+                        }
+                    }
+                }
+                if (seen.size() > MAX_FIELD_OBJECTS) {
+                    return null;
+                }
+            }
+            level = next;
+        }
+        return null;
+    }
+
+    /** A focused field's text; otherwise a widget or list entry is kept to be looked into, once. */
+    private static String textIfFocused(Object value, List<Object> next, Set<Object> seen) {
+        if (value instanceof GuiTextField) {
+            GuiTextField field = (GuiTextField) value;
+            return field.isFocused() ? field.getText() : null;
+        }
+        // A scrolling list (a config screen's entry list) is no Gui of its own.
+        boolean widget = (value instanceof Gui && !(value instanceof GuiScreen)) || value instanceof GuiSlot;
+        if ((widget || value instanceof GuiListExtended.IGuiListEntry) && seen.add(value)) {
+            next.add(value);
+        }
+        return null;
+    }
+
+    /** The values of an object's own fields and its superclasses', the game's library classes left out. */
+    private static List<Object> fieldValues(Object holder) {
+        List<Object> values = new ArrayList<Object>();
+        for (Class<?> type = holder.getClass(); type != null && type != Object.class
+                && !type.getName().startsWith("java."); type = type.getSuperclass()) {
+            Field[] fields;
+            try {
+                fields = type.getDeclaredFields();
+            } catch (RuntimeException | LinkageError unreadable) {
+                continue;
+            }
+            for (Field field : fields) {
+                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(holder);
+                    if (value != null) {
+                        values.add(value);
+                    }
+                } catch (IllegalAccessException | RuntimeException unreadable) {
+                    // A field that cannot be read holds nothing this walk can use.
+                }
+            }
+        }
+        return values;
     }
 
     private static synchronized Field buttonListField() {

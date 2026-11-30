@@ -121,14 +121,16 @@ final class ClientRequestGate {
      * answer them {@code badArguments}, so they are refused at once with the versions instead.
      */
     static final java.util.List<String> STEPS_FROM_1_11_0 = java.util.Collections.unmodifiableList(
-            java.util.Arrays.asList(ScreenOptions.HOVER, ScreenOptions.POINTER));
+            java.util.Arrays.asList(ScreenOptions.HOVER, ScreenOptions.POINTER, ScreenOptions.TYPE,
+                    ScreenOptions.CONFIG));
 
     private ClientRequestGate() {
     }
 
     /**
      * The toolkit version a client needs for this step: the input and screen steps need the
-     * message only 1.9.0 reads, and a hover, the pointer and a click that names its route the words
+     * message only 1.9.0 reads, and a hover, the pointer, typing, a config screen and a click that
+     * names its route the words
      * only 1.11.0 parses; a player action needs 1.7.0, or what its screenshot's {@code hide}
      * needs when that is more; a reconnect's logout 1.7.0; a quit 1.5.0; any other step the first
      * version.

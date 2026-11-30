@@ -90,4 +90,48 @@ class VersionElevenGateTest {
         assertNull(ClientStepRoute.of("hover 3 4 expect=@e[type=cow]".split(" ")),
                 "a hover's expect names a screen class, not an entity");
     }
+
+    @Test
+    @DisplayName("type and config need a 1.11.0 client, take the server's wait, and send their own words")
+    void typeAndConfig() {
+        for (String line : new String[] {"type hello", "type hello world route=direct", "type key=enter times=2",
+                "config intrinsicbackpack", "config jei wait=done"}) {
+            assertEquals(Refusal.CLIENT_TOO_OLD, refusal(line, "1.10.0"), line);
+            assertNull(refusal(line, "1.11.0"), line);
+            assertArrayEquals(ToolkitChannel.VERSION_1_11_0, ClientRequestGate.neededVersion(gateStep(line)), line);
+        }
+        ClientStepRoute type = ClientStepRoute.of("type hello world wait=done waitTicks=80".split(" "));
+        assertNotNull(type);
+        assertEquals("done", type.wait.getWait());
+        assertEquals(80, type.wait.getWaitTicks());
+        assertEquals(java.util.Arrays.asList("type", "hello world"), type.screen.toWords());
+        assertEquals("type", type.step);
+        assertNull(ClientStepRoute.of("type key=space".split(" ")), "an unknown key is the usage");
+    }
+
+    @Test
+    @DisplayName("a type's wait without waitTicks lasts its characters plus 40 ticks, at least the usual 200; a given waitTicks stands")
+    void typeWaitDefault() {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 256; i++) {
+            text.append('a');
+        }
+        assertEquals(256 + 40, ClientStepRoute.of(("type " + text + " wait=done").split(" ")).wait.getWaitTicks());
+        assertEquals(256 + 10 + 40,
+                ClientStepRoute.of(("type " + text + " delay=10 wait=done").split(" ")).wait.getWaitTicks());
+        assertEquals(200, ClientStepRoute.of("type hello wait=done".split(" ")).wait.getWaitTicks());
+        assertEquals(200, ClientStepRoute.of("type key=backspace times=100 wait=done".split(" ")).wait.getWaitTicks(),
+                "100 presses and 40 are under the usual 200");
+        assertEquals(30, ClientStepRoute.of(("type " + text + " wait=done waitTicks=30").split(" ")).wait.getWaitTicks());
+        assertEquals(200, ClientStepRoute.of("click slot 0 wait=done".split(" ")).wait.getWaitTicks(),
+                "only typing has its own default");
+    }
+
+    @Test
+    @DisplayName("typing and a config screen are refused to a dead player, as a click is")
+    void typeAndConfigDead() {
+        Facts dead = new Facts(true, false, true, Boolean.TRUE, "1.11.0");
+        assertEquals(Refusal.DEAD, ClientRequestGate.refusal(gateStep("type a"), dead));
+        assertEquals(Refusal.DEAD, ClientRequestGate.refusal(gateStep("config jei"), dead));
+    }
 }

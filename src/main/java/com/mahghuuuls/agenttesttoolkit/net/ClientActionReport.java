@@ -53,11 +53,13 @@ public final class ClientActionReport implements IMessage {
     static final java.util.List<String> FIELDS_FROM_1_10_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList("alive", "health"));
     /**
-     * The fields a server reads only from 1.11.0: a click's fallback from the queue, and what a
-     * hover or the pointer did. Left out of a report to an older server for the same reason.
+     * The fields a server reads only from 1.11.0: a click's fallback from the queue, what a hover
+     * or the pointer did, what was typed and into what, and the mod whose config screen opened.
+     * Left out of a report to an older server for the same reason.
      */
     static final java.util.List<String> FIELDS_FROM_1_11_0 = java.util.Collections.unmodifiableList(
-            java.util.Arrays.asList("fallback", "placed", "tooltip", "picture", "restored", "parked"));
+            java.util.Arrays.asList("fallback", "placed", "tooltip", "picture", "restored", "parked",
+                    "chars", "key", "times", "typed", "fieldText", "modid", "closedContainer"));
 
     /**
      * The extra fields a client may report. Fixed, so a client can neither overwrite a field the

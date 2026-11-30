@@ -36,6 +36,11 @@ public final class ClientWaitOptions {
     public static final int DEFAULT_WAIT_TICKS = 200;
     /** The longest wait for an answer, in ticks: one minute. */
     public static final int MAX_WAIT_TICKS = 1200;
+    /**
+     * A {@code type} step's wait when not told: one tick for each character or press it sends, one
+     * a client tick, plus its delay and this margin, and never less than {@link #DEFAULT_WAIT_TICKS}.
+     */
+    public static final int TYPE_WAIT_MARGIN = 40;
 
     /** 1 to 1200, without leading zeros. */
     private static final Pattern WAIT_TICKS = Pattern.compile("(?:[1-9][0-9]{0,2}|1[01][0-9]{2}|1200)");
@@ -44,12 +49,15 @@ public final class ClientWaitOptions {
             PlayerActionOptions.SELECT, PlayerActionOptions.USE, PlayerActionOptions.ATTACK, PlayerActionOptions.HOLD,
             PlayerActionOptions.DROP, PlayerActionOptions.INVENTORY, PlayerActionOptions.TOOLTIP,
             InputOptions.LOOK, InputOptions.FACE, InputOptions.VIEW,
-            ScreenOptions.SCREEN, ScreenOptions.CLICK, ScreenOptions.SCROLL, ScreenOptions.HOVER, ScreenOptions.POINTER));
+            ScreenOptions.SCREEN, ScreenOptions.CLICK, ScreenOptions.SCROLL, ScreenOptions.HOVER, ScreenOptions.POINTER,
+            ScreenOptions.TYPE, ScreenOptions.CONFIG));
 
     private final String[] words;
     private final String wait;
     private final int waitTicks;
     private final String expect;
+    /** {@code waitTicks=} was given, so no step's own default replaces it. */
+    private boolean ticksGiven;
 
     private ClientWaitOptions(String[] words, String wait, int waitTicks, String expect) {
         this.words = words;
@@ -117,8 +125,24 @@ public final class ClientWaitOptions {
         if (ticks != null && wait.isEmpty()) {
             return null;
         }
-        return new ClientWaitOptions(kept.toArray(new String[0]), wait,
+        ClientWaitOptions options = new ClientWaitOptions(kept.toArray(new String[0]), wait,
                 ticks == null ? DEFAULT_WAIT_TICKS : Integer.parseInt(ticks), expect);
+        options.ticksGiven = ticks != null;
+        return options;
+    }
+
+    /**
+     * These options with a {@code type} step's own default wait when {@code waitTicks=} was not
+     * given, so a long text does not run out of time: its characters or presses, one a client tick,
+     * plus its delay and {@link #TYPE_WAIT_MARGIN}, at least {@link #DEFAULT_WAIT_TICKS} and at most
+     * {@link #MAX_WAIT_TICKS}.
+     */
+    public ClientWaitOptions forTyping(int units, int delay) {
+        if (ticksGiven || wait.isEmpty()) {
+            return this;
+        }
+        int ticks = Math.min(MAX_WAIT_TICKS, Math.max(DEFAULT_WAIT_TICKS, units + delay + TYPE_WAIT_MARGIN));
+        return new ClientWaitOptions(words, wait, ticks, expect);
     }
 
     /** Whether the step these words start takes {@code wait}: every acting step but a key's release and focus. */

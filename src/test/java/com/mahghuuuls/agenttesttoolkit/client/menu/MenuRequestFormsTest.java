@@ -107,7 +107,7 @@ class MenuRequestFormsTest {
     @Test
     @DisplayName("the menu steps keep their forms, and anything else is still not a step")
     void others() {
-        assertEquals(MenuRequest.REASON_VERB_NOT_ALLOWED, parse("click button 0").getRefusal());
+        assertTrue(parse("click button 0").isAccepted(), "from 1.11.0 the channel clicks too");
         assertEquals(MenuRequest.REASON_VERB_NOT_ALLOWED, parse("tooltip container 0").getRefusal());
         assertTrue(parse("quit").isAccepted());
         assertTrue(parse("open New World").isAccepted());
