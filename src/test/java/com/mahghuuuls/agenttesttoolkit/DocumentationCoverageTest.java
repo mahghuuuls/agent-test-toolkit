@@ -289,6 +289,97 @@ class DocumentationCoverageTest {
                 && section.substring(changed).contains("`testfor`"), "the tolerance change is listed under Changed");
     }
 
+    @Test
+    @DisplayName("the 1.11.0 manual: each of worked examples O to S keeps its own steps, the turn comes after the tp, and the changelog's Changed items are listed")
+    void screensAndClientsManualDocumented() throws IOException {
+        String examples = workedExamples(read(new File("AGENTS.md")));
+        // Each example's own command lines, so deleting or rewriting a step of it fails here.
+        String[][] steps = {
+            {"### O. ", "### P. ",
+                "\"devtool client face block 0 4 2 wait=server\"",
+                "\"devtool client hover 168 77 item=minecraft:stone screenshot=hover_chest screenshotHide=toasts wait=done\"",
+                "\"devtool client hover 343 36 item=minecraft:stone screenshot=hover_hei screenshotHide=toasts wait=done\"",
+                "\"devtool client pointer park wait=done\"", "\"devtool client pointer release wait=done\"",
+                "tooltip=drawn item=minecraft:stone line1=Stone"},
+            {"### P. ", "### Q. ",
+                "-1.req   config yourmod", "-2.req   screen", "-4.req   click at 282 56", "-5.req   type key=end",
+                "-6.req   type key=backspace times=5", "-7.req   type 9", "-9.req   click button label=Done",
+                "`fieldText=9`", "`modid=yourmod`", "`parent=net.minecraft.client.gui.GuiMainMenu`"},
+            {"### Q. ", "### R. ",
+                "\"tp @s 0.5 4 0.5 0 0\"", "\"devtool client look 0 90 wait=server\"",
+                "\"devtool client select 0 wait=server\"", "\"devtool client use wait=done\"",
+                "heldForTeleport=<ticks>", "The order to use"},
+            {"### R. ", "### S. ",
+                "\"devtool await record SCREENSHOT action=saved label=shot1\"",
+                "\"devtool await log client \\\"Saved screenshot\\\"\"",
+                "\"devtool await log server \\\"charge=100\\\" 200\"",
+                "the logger's name"},
+            {"### S. ", null,
+                "\"devtool await client Player2 600\"",
+                "\"devtool client for Player2 face block 0 4 3 wait=server\"",
+                "\"devtool client for Player2 use wait=done\"",
+                "\"devtool client for Player2 click button label=Apply\"",
+                "\"devtool await log server \\\"apply player=Player2 result=applied_ok\\\"\"",
+                "\"devtool client click button label=Apply\"",
+                "\"devtool await log client \\\"answer=stale\\\"\"",
+                "forwardedBy=Developer", "player=Player2", "own folder", "A passing run", "An inconclusive run",
+                "releases the other client's step", "not the toolkit's `CLIENT_ACTION` report"},
+        };
+        for (String[] example : steps) {
+            int from = examples.indexOf(example[0]);
+            int to = example[1] == null ? examples.length() : examples.indexOf(example[1]);
+            assertTrue(from > 0 && to > from, "worked example " + example[0] + "is found");
+            String body = examples.substring(from, to);
+            for (int i = 2; i < example.length; i++) {
+                assertTrue(body.contains(example[i]), "worked example " + example[0] + "has " + example[i]);
+            }
+        }
+        String turn = examples.substring(examples.indexOf("### Q. "), examples.indexOf("### R. "));
+        assertTrue(turn.indexOf("\"tp @s ") < turn.indexOf("\"devtool client look "),
+                "the teleport example puts the turn after the tp");
+        String changelog = read(new File("CHANGELOG.md"));
+        int current = changelog.indexOf("## 1.11.0");
+        int previous = changelog.indexOf("## 1.10.0");
+        assertTrue(current > 0 && previous > current, "the changelog's 1.11.0 section comes first");
+        String section = changelog.substring(current, previous);
+        int changed = section.indexOf("### Changed");
+        int compatibility = section.indexOf("### Compatibility");
+        assertTrue(changed > 0 && compatibility > changed, "the 1.11.0 section has Changed, then Compatibility");
+        String items = section.substring(changed, compatibility);
+        for (String needed : new String[] {"`route=direct`", "`route=screen`", "\"operatorMayDie\": true", "`heldForTeleport`",
+                "`quit` works in a world", "`devtool.client.busy`", "late inbox failure line", "`targetLost`",
+                "A queued click lands a tick or two later"}) {
+            assertTrue(items.contains(needed), "the 1.11.0 Changed items name " + needed);
+        }
+        assertTrue(section.substring(compatibility).contains("A 1.11.0 client on a 1.10.0 server"),
+                "the 1.11.0 Compatibility names an older server");
+    }
+
+    @Test
+    @DisplayName("every devtool. failure key in the source is named in docs/bundles.md, the human key table")
+    void everyFailureKeyInHumanDocs() throws IOException {
+        List<File> files = new ArrayList<File>();
+        collect(new File("src/main/java"), files);
+        Pattern key = Pattern.compile("\"(devtool\\.[a-z]+\\.[A-Za-z]+)\"");
+        TreeSet<String> keys = new TreeSet<String>();
+        for (File file : files) {
+            Matcher m = key.matcher(read(file));
+            while (m.find()) {
+                keys.add(m.group(1));
+            }
+        }
+        assertTrue(keys.contains("devtool.client.noPlayer") && keys.contains("devtool.bundle.operatorDied"),
+                "the scan found the 1.11.0 keys: " + keys);
+        String bundles = read(new File("docs/bundles.md"));
+        List<String> missing = new ArrayList<String>();
+        for (String k : keys) {
+            if (!bundles.contains("`" + k + "`")) {
+                missing.add(k);
+            }
+        }
+        assertEquals(new ArrayList<String>(), missing);
+    }
+
     /** The worked examples' bodies: from their heading to the next top-level section. */
     private static String workedExamples(String text) {
         // A checkout may turn the line ends into CRLF; the headings are matched on LF.

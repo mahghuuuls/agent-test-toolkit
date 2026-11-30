@@ -15,14 +15,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class WaitingStepsTest {
 
     @Test
-    @DisplayName("the steps using the pointer or the queues, or opening a screen, wait; describing the screen and a container tooltip do not")
+    @DisplayName("the steps using the pointer or the queues, opening a screen, or reading it (describing the screen, a container tooltip) wait; others do not")
     void whichWait() {
-        for (String step : new String[] {"click", "scroll", "hover", "pointer", "type", "config"}) {
+        for (String step : new String[] {"click", "scroll", "hover", "pointer", "type", "config", "screen", "tooltip"}) {
             assertTrue(WaitingSteps.usesInput(step), step);
         }
-        for (String step : new String[] {"screen", "tooltip"}) {
+        for (String step : new String[] {"use", "key", "look", "select"}) {
             assertFalse(WaitingSteps.usesInput(step), step);
         }
+    }
+
+    @Test
+    @DisplayName("a screen description and a container tooltip asked right after a queued click wait for it and are taken after it, in order")
+    void readsWaitBehindAQueuedClick() {
+        final boolean[] clicking = {true};
+        final List<String> taken = new ArrayList<String>();
+        WaitingSteps<String> waiting = new WaitingSteps<String>();
+        // As ScreenSteps.take does: a step that waits is kept while the click is under way.
+        for (String step : new String[] {"screen", "tooltip"}) {
+            assertTrue(clicking[0] && WaitingSteps.usesInput(step));
+            assertTrue(waiting.offer(step));
+        }
+        WaitingSteps.Busy busy = () -> clicking[0];
+        WaitingSteps.Taker<String> taker = taken::add;
+        waiting.takeWhileFree(busy, taker);
+        assertTrue(taken.isEmpty(), "nothing reads the screen while the click is under way");
+        clicking[0] = false;
+        waiting.takeWhileFree(busy, taker);
+        assertEquals(Arrays.asList("screen", "tooltip"), taken);
+        assertEquals(0, waiting.size());
     }
 
     @Test

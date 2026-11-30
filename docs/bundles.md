@@ -76,6 +76,14 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.client.releasedEarly` | From 1.10.0, a waiting hold or turn ended before its ticks ran out |
 | `devtool.client.wrongTarget` | From 1.10.0, a step with `expect=`: the client reported another entity under the crosshair, or none |
 | `devtool.client.targetDead` | From 1.10.0, a step with `expect=`: the client reported the expected entity dying or dead |
+| `devtool.client.ambiguousTarget` | From 1.10.0, an `expect=` matches several entities |
+| `devtool.client.expectNeedsNewClient` | From 1.10.0, `face ... expect=` asked of a client older than 1.10.0 |
+| `devtool.client.waitOutsideBundle` | From 1.10.0, `wait=`, `expect=`, `client await` or an `await` of a picture, a client, a record or a log line typed outside a bundle |
+| `devtool.screenshot.noReport` | From 1.10.0, `await screenshot` for a client older than 1.10.0, which does not report its pictures |
+| `devtool.client.noTooltip` | From 1.11.0, a hover with `item=` and `wait=done` saw no tooltip |
+| `devtool.client.wrongItem` | From 1.11.0, a hover with `item=` and `wait=done` saw another item's tooltip |
+| `devtool.client.noPlayer` | From 1.11.0, `client for <player>` names a player who is not online |
+| `devtool.bundle.operatorDied` | From 1.11.0, the bundle stopped, or failed at its start, because its operator died. See [When the operator dies](#when-the-operator-dies) |
 | `devtool.screenshot.failed` | From 1.10.0, a picture waited on with `await screenshot` could not be saved |
 | `devtool.await.noClientReport` | From 1.11.0, `await log client` asked of a client older than 1.11.0, which cannot watch its log |
 | `devtool.client.serverMismatch` | From 1.11.0, a `wait=server` step was reported done, but the server did not see its result in time |
@@ -90,11 +98,11 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.fixture.notLoaded` | A `fixture clear ... strict` found a fixture not loaded (from 1.9.0); its handle is kept |
 | `devtool.save.failed` | `devtool save` could not save a world |
 | `devtool.screenshot.noClient` | The screenshot target's client does not have the toolkit; from 1.8.0, for a screenshot with `hide`, also one older than 1.8.0 |
-| `devtool.client.noClient` | Your own client does not have the toolkit, or has one older than 1.4.0, for a `devtool client` step. For `quit`, also a client that allows actions but is older than 1.5.0; for a player action or a reconnect's `logout`, a client older than 1.7.0, whatever it allows; from 1.8.0, for a player action with `screenshotHide`, a client older than 1.8.0; from 1.9.0, for an input or screen step, a client older than 1.9.0, and the message names the client's version and the one needed |
+| `devtool.client.noClient` | Your own client does not have the toolkit, or has one older than 1.4.0, for a `devtool client` step. For `quit`, also a client that allows actions but is older than 1.5.0; for a player action or a reconnect's `logout`, a client older than 1.7.0, whatever it allows; from 1.8.0, for a player action with `screenshotHide`, a client older than 1.8.0; from 1.9.0, for an input or screen step, a client older than 1.9.0; from 1.11.0, for `hover`, `pointer`, `type`, `config` or a click with `route=`, a client older than 1.11.0; the message names the client's version and the one needed |
 | `devtool.client.notAllowed` | Your client has not allowed client actions |
 | `devtool.client.notDead` | A respawn was asked of a living player |
-| `devtool.client.dead` | A click, hold, drop or tooltip was asked of a dead player (1.7.0) |
-| `devtool.client.busy` | Your client is on a reconnect, from the request until it is back and reported |
+| `devtool.client.dead` | A click, hold, drop or tooltip was asked of a dead player (1.7.0); from 1.11.0 also `type` or `config` |
+| `devtool.client.busy` | Your client is on a reconnect, from the request until it is back and reported; from 1.11.0 also a second `respawn` or `close` of the same player while one of its kind waits for its answer |
 | `devtool.client.noTarget` | `client face` found no single loaded entity in your dimension, or the block is not loaded (1.9.0) |
 | `devtool.baubles.absent` | Baubles is not installed |
 | `devtool.baubles.rejected` | A bauble slot refused the item |
@@ -170,7 +178,7 @@ From 1.11.0, `wait=server` on `look`, `face` and `select` also waits until the s
 
 ### Waiting for a record or a log line (from 1.11.0)
 
-`devtool await record <TYPE> [<field>=<value> ...] [timeoutTicks]` pauses until the server writes a toolkit record of that type whose named fields have exactly those values (a value is one word, without spaces); `devtool await log server|client <text> [timeoutTicks]` until a log line that is not the toolkit's own contains the text, in the server's log or your client's (a 1.11.0 client). Only what is written after the step starts counts; the text is plain and case-sensitive; quote it when it has spaces or ends in a number. Default 200 ticks, at most 6000; a timeout fails with `devtool.wait.timeout` and `waitedFor`. Single player writes one log, so `await log server` there also sees the client's lines.
+`devtool await record <TYPE> [<field>=<value> ...] [timeoutTicks]` pauses until the server writes a toolkit record of that type whose named fields have exactly those values (a value is one word, without spaces); `devtool await log server|client <text> [timeoutTicks]` until a log line that is not the toolkit's own contains the text, in the server's log or your client's (a 1.11.0 client). Only what is written after the step starts counts; the text is plain and case-sensitive; quote it when its last word is a number. Default 200 ticks, at most 6000; a timeout fails with `devtool.wait.timeout` and `waitedFor`. Single player writes one log, so `await log server` there also sees the client's lines.
 
 ```json
 "devtool screenshot shot1",
@@ -332,7 +340,7 @@ gamemode creative
 
 **This changed in 1.0.1.** In 1.0.0 the sender was substituted for a wrapper in order to read failure messages, and the eight vanilla commands that check their sender's concrete type failed with `commands.generic.player.unspecified` whenever their player argument was left out: `clear`, `gamemode`, `kill`, `scoreboard`, `setworldspawn`, `spawnpoint`, `tp`, `xp`. An explicit selector was the workaround and still works.
 
-`devtool client reconnect`, `respawn`, `close` and `quit` act on the caller's own client, and have no player argument. A bundle can run them, and the target is whoever ran the bundle. The console, a command block and `/execute` are refused, with no key, so that refusal cannot be tolerated. See [commands.md](commands.md#client-actions).
+`devtool client reconnect`, `respawn`, `close` and `quit` act on the caller's own client, and have no player argument. A bundle can run them, and the target is whoever ran the bundle. The console, a command block and `/execute` are refused, with no key, so that refusal cannot be tolerated. From 1.11.0 `devtool client for <player> <step>` sends a step to another online player's client instead, and the console may send that. See [commands.md](commands.md#client-actions).
 
 **Put `client reconnect` and `client quit` last in a bundle.** The client leaves about a second after the request, and the bundle's later steps are lost with it: on a dedicated server they end with `senderLost`, and in single player the run is discarded when the integrated server stops. Do the work after the return in a second bundle or inbox request. After a quit there is no return: the game is closed.
 
