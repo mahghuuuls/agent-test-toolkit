@@ -98,10 +98,12 @@ interface ClientStepAccess {
         @Override
         public List<Entity> loadedTargets(MinecraftServer server, EntityPlayerMP player, String name) {
             // A mob in its death animation is found only by its UUID: the UUID lookup returns it
-            // until it is removed, while a vanilla selector already skips it.
+            // until it is removed, while a vanilla selector already skips it. The selector reads the
+            // player's position with the permission of devtool, so a target who is not an
+            // operator still matches (REQ-292).
             List<Entity> found = new ArrayList<Entity>();
             try {
-                for (Entity entity : EntityTarget.matchAll(server, player, name)) {
+                for (Entity entity : EntityTarget.matchAll(server, new StepSelectorSender(player), name)) {
                     if (entity.world == player.world && !entity.isDead) {
                         found.add(entity);
                     }
