@@ -20,6 +20,8 @@ public final class ScreenRequest implements IMessage {
     private ScreenOptions options;
     private String token;
     private long requestTick;
+    /** The trailing field of a forwarded step; empty for the client's own player's step. */
+    private String forwardedBy = "";
 
     /** For Forge, which builds the message before reading it. */
     public ScreenRequest() {
@@ -38,7 +40,26 @@ public final class ScreenRequest implements IMessage {
     }
 
     public boolean isValid() {
-        return options != null && ClientActionRequest.isValidToken(token);
+        return options != null && ClientActionRequest.isValidToken(token) && ForwardedBy.isValid(forwardedBy);
+    }
+
+    /**
+     * Names the player who sent this step to another player's client; empty, the default, for a
+     * step of the client's own player. Sent only to a client that reads it (see {@link ForwardedBy}).
+     */
+    public ScreenRequest withForwardedBy(String name) {
+        forwardedBy = name == null ? "" : name;
+        return this;
+    }
+
+    /** The player who forwarded the step; empty for the client's own player's step. */
+    public String getForwardedBy() {
+        return forwardedBy;
+    }
+
+    /** Leaves the field out for a client that said hello with an older version than reads it. */
+    void keepForwardedByFor(String helloVersion) {
+        forwardedBy = ForwardedBy.forTarget(forwardedBy, helloVersion);
     }
 
     /** The parsed step; null when the words were not a step. */
@@ -77,6 +98,7 @@ public final class ScreenRequest implements IMessage {
         }
         token = ByteBufUtils.readUTF8String(buf);
         requestTick = buf.readLong();
+        forwardedBy = ForwardedBy.read(buf);
         options = ScreenOptions.parse(words);
     }
 
@@ -85,6 +107,9 @@ public final class ScreenRequest implements IMessage {
         InputRequest.writeWords(buf, words);
         ByteBufUtils.writeUTF8String(buf, token);
         buf.writeLong(requestTick);
+        if (ForwardedBy.isWritten(forwardedBy)) {
+            ForwardedBy.write(buf, forwardedBy);
+        }
     }
 
     /** Network thread: hands the step to the client's receiver; it runs on the client thread. */

@@ -23,6 +23,14 @@ public final class ClientWaitDecision {
     public static final String KEY_WRONG_TARGET = "devtool.client.wrongTarget";
     /** The expected entity was under the crosshair, but the client saw it dying or dead. */
     public static final String KEY_TARGET_DEAD = "devtool.client.targetDead";
+    /** A hover with an expected item saw no tooltip drawn through Forge's tooltip drawing. */
+    public static final String KEY_NO_TOOLTIP = "devtool.client.noTooltip";
+    /** A hover with an expected item saw a tooltip of another item, or one without an item. */
+    public static final String KEY_WRONG_ITEM = "devtool.client.wrongItem";
+
+    /** The client's reasons for a hover whose tooltip was not the expected one, as it reports them. */
+    static final String REASON_NO_TOOLTIP = "noTooltip";
+    static final String REASON_WRONG_ITEM = "wrongItem";
 
     /** Pass as soon as the client says the action began. */
     public static final String MODE_STARTED = "started";
@@ -94,6 +102,11 @@ public final class ClientWaitDecision {
             return Decision.PENDING;
         }
         boolean expecting = expectedUuid != null && !expectedUuid.isEmpty();
+        if ("failed".equals(result) && (REASON_NO_TOOLTIP.equals(reason) || REASON_WRONG_ITEM.equals(reason))) {
+            // The hover ran; what it saw was not the expected tooltip, which has a key of its own.
+            return Decision.failed(REASON_NO_TOOLTIP.equals(reason) ? KEY_NO_TOOLTIP : KEY_WRONG_ITEM,
+                    "result=" + result + words("reason", reason));
+        }
         if ("refused".equals(result) || "failed".equals(result) || "left".equals(result)) {
             // The client did not act, so what the crosshair held does not matter.
             return Decision.failed(KEY_ACTION_FAILED, "result=" + result + words("reason", reason));

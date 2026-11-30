@@ -1,9 +1,14 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
+import com.mahghuuuls.agenttesttoolkit.client.screen.ClickRoute;
+import com.mahghuuuls.agenttesttoolkit.client.screen.HoverStep;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenClicker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenReader;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenTargets;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
+import com.mahghuuuls.agenttesttoolkit.logging.EventType;
+import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
+import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
@@ -17,6 +22,8 @@ import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,14 +31,30 @@ import java.util.concurrent.Callable;
 
 /**
  * Takes the steps on the open screen: describe it, click a slot, a button or a point, turn the
- * wheel over it, and draw the tooltip of a slot of an open container. Each goes through the
- * screen's own handling, so the game, Forge and other mods react as to a person, and each record
+ * wheel over it, draw the tooltip of a slot of an open container, hover the game's pointer over a
+ * point, and park or let go of the pointer. Each goes through the screen's own handling or the
+ * game's input queues, so the game, Forge and other mods react as to a person, and each record
  * names the route it drove; what cannot be driven in the running game is refused.
+ *
+ * <p>The one entry for these steps in a world and at a menu: the client request channel's hover
+ * and pointer come through {@link #takeAtMenu}, the server's steps through {@link #take}, and
+ * both end in the same code with only their records apart.
+ *
+ * <p>A click goes through the mouse queue by default, with the pointer held at the point, and the
+ * direct call into the screen's handlers when asked or when the queue cannot be used. A step that
+ * uses the pointer or the queues while a queued click is under way waits for it, in order, so
+ * one click's events never carry another's point; a running hover ends when another such step
+ * comes.
  *
  * <p>Client thread only, at a client tick end, after the common checks of {@link PlayerInput}.
  * A click is an action: the running holds were ended before it, by the common release rules.
  */
-final class ScreenSteps {
+public final class ScreenSteps {
+
+    /** How a step on the screen ended: the world's records and report, or the request channel's answer. */
+    public interface Outcome {
+        void finish(String result, String reason, String screen, String showing, Map<String, String> fields);
+    }
 
     /**
      * The route of every screen step that acts on the screen: a click's or key's screen handler,
@@ -45,11 +68,27 @@ final class ScreenSteps {
 
     /** {@code GuiScreen.renderToolTip(ItemStack, int, int)}, which a screen overrides to draw its own lines. */
     private static final String RENDER_TOOL_TIP = "func_146285_a";
+    /** Another step that uses the pointer took over before a hover ran out. */
+    static final String REASON_NEXT_ACTION = PlayerInput.REASON_REPLACED;
+    /** More steps waiting for a queued click than any bundle sends in a few ticks. */
+    static final int MAX_WAITING = 16;
 
     private static boolean resolved;
     private static Method renderToolTip;
 
     private final HeldInputs.Records records;
+    private final HeldInputs held;
+    /** The game's pointer, which the hover, the park and a queued click hold; written again each tick and frame. */
+    private final Pointer pointer = new Pointer();
+    private final ScreenshotTaker screenshots;
+    /** The hover under way, until it ends. */
+    private HoverStep hover;
+    /** The queued click under way, until its record is written. */
+    private QueuedScreenClick click;
+    /** A finished queued click that lets the pointer go a tick later. */
+    private QueuedScreenClick lettingGo;
+    /** Steps that came while a queued click was under way, taken in order once it is done. */
+    private final List<Asked> waiting = new ArrayList<Asked>();
     /** The container tooltip being drawn, until its ticks run out or the screen changes. */
     private Drawn drawn;
     /** Takes the lines of the one tooltip draw the toolkit asks for. */
@@ -78,8 +117,10 @@ final class ScreenSteps {
         }
     }
 
-    ScreenSteps(HeldInputs.Records records) {
+    ScreenSteps(HeldInputs.Records records, HeldInputs held, ScreenshotTaker screenshots) {
         this.records = records;
+        this.held = held;
+        this.screenshots = screenshots;
     }
 
     void take(Minecraft mc, Asked asked) {
@@ -89,22 +130,125 @@ final class ScreenSteps {
             return;
         }
         String step = options.getStep();
+        if (click != null && usesInput(step)) {
+            if (waiting.size() >= MAX_WAITING) {
+                refuse(mc, asked, "busy", new LinkedHashMap<String, String>());
+            } else {
+                waiting.add(asked);
+            }
+            return;
+        }
+        Outcome outcome = outcomeOf(mc, asked);
+        String stamp = String.valueOf(asked.requestTick());
         if (ScreenOptions.SCREEN.equals(step)) {
             describe(mc, asked);
         } else if (ScreenOptions.SCROLL.equals(step)) {
             scroll(mc, asked, options);
         } else if (ScreenOptions.TOOLTIP.equals(step)) {
             tooltip(mc, asked, options);
+        } else if (ScreenOptions.HOVER.equals(step)) {
+            hover(mc, options, asked.requestTick(), "requestTick", stamp, outcome);
+        } else if (ScreenOptions.POINTER.equals(step)) {
+            pointer(mc, options, "requestTick", stamp, outcome);
         } else {
             click(mc, asked, options);
         }
     }
 
     /**
+     * The client request channel's {@code hover} and {@code pointer} at a menu, through the same
+     * code as in a world. Its picture is numbered by the wall clock, as the channel's pictures are.
+     */
+    public void takeAtMenu(Minecraft mc, ScreenOptions options, String requestId, Outcome outcome) {
+        if (ScreenOptions.HOVER.equals(options.getStep())) {
+            hover(mc, options, System.currentTimeMillis(), "id", requestId, outcome);
+        } else if (ScreenOptions.POINTER.equals(options.getStep())) {
+            pointer(mc, options, "id", requestId, outcome);
+        } else {
+            outcome.finish("refused", PlayerInput.REASON_BAD_ARGUMENTS, PlayerInput.screenName(mc.currentScreen), null,
+                    new LinkedHashMap<String, String>());
+        }
+    }
+
+    /** The steps that use the pointer or the input queues, which wait for a queued click under way. */
+    private static boolean usesInput(String step) {
+        return ScreenOptions.CLICK.equals(step) || ScreenOptions.SCROLL.equals(step) || ScreenOptions.HOVER.equals(step)
+                || ScreenOptions.POINTER.equals(step);
+    }
+
+    private Outcome outcomeOf(final Minecraft mc, final Asked asked) {
+        return (result, reason, screen, showing, fields) -> records.finish(mc, asked, result, reason, screen, showing,
+                fields);
+    }
+
+    /**
+     * A client tick start, before the game reads its input: the pointer written again first, so the
+     * queued click's events, which go in next, carry the held point.
+     */
+    void tickStart(Minecraft mc) {
+        pointer.tickStart(mc);
+        if (lettingGo != null) {
+            lettingGo.tickStart();
+            if (lettingGo.isOver()) {
+                lettingGo = null;
+            }
+        }
+        if (click != null) {
+            click.tickStart();
+            afterClick(mc);
+        }
+    }
+
+    /** A frame starts: the pointer and what a queued click keeps held are written again before the screen draws. */
+    void renderStart(Minecraft mc) {
+        pointer.renderStart(mc);
+        if (click != null) {
+            click.renderStart();
+        }
+    }
+
+    /** A screen is about to open: a pointer held over another screen lets go before the game can take the mouse. */
+    void screenOpening(GuiScreen opening) {
+        pointer.screenOpening(opening);
+    }
+
+    /** Once the queued click's record is written, the steps that waited for it are taken in order. */
+    private void afterClick(Minecraft mc) {
+        if (click == null || !click.isFinished()) {
+            return;
+        }
+        lettingGo = click;
+        click = null;
+        List<Asked> due = new ArrayList<Asked>(waiting);
+        waiting.clear();
+        for (int i = 0; i < due.size(); i++) {
+            if (click != null) {
+                // The one just taken is another queued click: the rest wait for it in turn.
+                waiting.addAll(due.subList(i, due.size()));
+                return;
+            }
+            take(mc, due.get(i));
+        }
+    }
+
+
+    /**
      * One tick of the drawn tooltip: it ends after its ticks, or once its screen is not the open
      * one. A record still waiting for a draw is written then, with the lines built at the step.
      */
     void tick(Minecraft mc) {
+        // The hover first: one that a finished click's waiting steps start now has its first
+        // tick at the next tick end, after a frame drawn at its point.
+        if (hover != null) {
+            hover.tick(mc);
+            if (hover != null && hover.isEnded()) {
+                hover = null;
+            }
+        }
+        if (click != null) {
+            click.tickEnd();
+            afterClick(mc);
+        }
         if (drawn != null && (mc.currentScreen != drawn.screen || --drawn.ticksLeft <= 0)) {
             Drawn ended = drawn;
             drawn = null;
@@ -117,6 +261,9 @@ final class ScreenSteps {
     /** A tooltip about to be drawn, with its final lines: kept when it is the one the toolkit asked for. */
     void tooltipEvent(RenderTooltipEvent.Pre event) {
         capture.offer(event.getLines());
+        if (hover != null) {
+            hover.tooltip(Minecraft.getMinecraft(), event.getStack(), event.getLines());
+        }
     }
 
     /**
@@ -260,11 +407,6 @@ final class ScreenSteps {
             refuse(mc, asked, refusal, fields);
             return;
         }
-        if (!ScreenClicker.available()) {
-            fields.put("detail", String.valueOf(ScreenClicker.failure()));
-            refuse(mc, asked, RouteState.REASON_ROUTE_UNAVAILABLE, fields);
-            return;
-        }
         fields.put("target", options.getTarget());
         int x;
         int y;
@@ -326,20 +468,77 @@ final class ScreenSteps {
                 refuse(mc, asked, PlayerActionGate.REASON_UNBOUND, fields);
                 return;
             }
-            if (!ScreenClicker.canHover()) {
-                fields.put("detail", "noHoveredSlot");
-                refuse(mc, asked, RouteState.REASON_ROUTE_UNAVAILABLE, fields);
-                return;
-            }
         }
-        fields.put("route", ROUTE_SCREEN);
+        final int code = keyCode;
+        KeyQueue keys = KeyQueue.CHOICE.get();
+        ClickRoute.Choice route = ClickRoute.choose(options.getRoute(), key, pointer.available(),
+                MouseQueue.CHOICE.get() != null, keys != null && (!key || keys.reaches(code)), held.focusEmulatedLost());
         if (shift) {
             fields.put("keys", "shift");
+        }
+        final GuiScreen screen = info.screen;
+        final Slot clicked = slot;
+        if (ClickRoute.QUEUE.equals(route.route)) {
+            Map<String, String> queued = new LinkedHashMap<String, String>(fields);
+            queued.put("route", ClickRoute.QUEUE);
+            endHover(mc);
+            final int px = x;
+            final int py = y;
+            final int pressed = button;
+            final int hotbarKey = options.getHotbarKey();
+            click = QueuedScreenClick.start(mc, pointer, screen, x, y, button, key ? code : 0, shift, queued,
+                    new QueuedScreenClick.Done() {
+                        @Override
+                        public void finished(String result, String reason, Map<String, String> out) {
+                            finishClick(mc, asked, info.screenName(), screen, clicked, result, reason, out);
+                        }
+
+                        @Override
+                        public void notPressed(String fallback, String detail) {
+                            // Nothing went in through the queue: the click goes the direct way now.
+                            Map<String, String> direct = new LinkedHashMap<String, String>(fields);
+                            if (detail != null) {
+                                direct.put("detail", detail);
+                            }
+                            clickDirect(mc, asked, info, clicked, px, py, pressed, shift, key, code, hotbarKey,
+                                    fallback, direct);
+                        }
+                    });
+            if (click != null) {
+                return;
+            }
+            route = ClickRoute.pointerFailed();
+        }
+        clickDirect(mc, asked, info, slot, x, y, button, shift, key, code, options.getHotbarKey(), route.fallback,
+                fields);
+    }
+
+    /**
+     * The click through the screen's own handlers, as before the queue existed: the handlers called
+     * in this tick, with Shift held for the call only and a number key typed over the slot set as
+     * the hovered one.
+     */
+    private void clickDirect(Minecraft mc, Asked asked, ScreenReader.Info info, Slot slot, int x, int y, int button,
+                             boolean shift, boolean key, int keyCode, int hotbarKey, String fallback,
+                             Map<String, String> fields) {
+        if (!ScreenClicker.available()) {
+            fields.put("detail", String.valueOf(ScreenClicker.failure()));
+            refuse(mc, asked, RouteState.REASON_ROUTE_UNAVAILABLE, fields);
+            return;
+        }
+        if (key && !ScreenClicker.canHover()) {
+            fields.put("detail", "noHoveredSlot");
+            refuse(mc, asked, RouteState.REASON_ROUTE_UNAVAILABLE, fields);
+            return;
+        }
+        fields.put("route", ClickRoute.DIRECT);
+        if (fallback != null) {
+            fields.put("fallback", fallback);
         }
         GuiScreen screen = info.screen;
         try {
             if (key) {
-                typeOver(mc, (GuiContainer) screen, slot, options.getHotbarKey(), keyCode);
+                typeOver(mc, (GuiContainer) screen, slot, hotbarKey, keyCode);
             } else if (shift) {
                 // Held for the call only: a modifier kept down across a tick could set off another
                 // mod's own shortcut that reads the real keyboard.
@@ -361,18 +560,137 @@ final class ScreenSteps {
                     PlayerInput.screenName(mc.currentScreen), fields);
             return;
         }
-        if (slot != null) {
-            // The client's own copy, as the game predicts it; the server's records say what it kept.
-            fields.put("item", ScreenReader.itemName(slot.getStack()));
-            fields.put("count", String.valueOf(slot.getStack().isEmpty() ? 0 : slot.getStack().getCount()));
+        finishClick(mc, asked, info.screenName(), screen, slot, "done", null, fields);
+    }
+
+    /**
+     * A click's record, either route: after a click that went ahead, the slot's item and the
+     * stack on the cursor, as this client's copy of the game predicts them (the server's records
+     * say what it kept), and the step's picture.
+     */
+    private void finishClick(Minecraft mc, Asked asked, String screenName, GuiScreen screen, Slot slot, String result,
+                             String reason, Map<String, String> fields) {
+        if ("done".equals(result) && mc.player != null) {
+            if (slot != null) {
+                fields.put("item", ScreenReader.itemName(slot.getStack()));
+                fields.put("count", String.valueOf(slot.getStack().isEmpty() ? 0 : slot.getStack().getCount()));
+            }
+            if (screen instanceof GuiContainer) {
+                ItemStack cursor = mc.player.inventory.getItemStack();
+                fields.put("cursor", ScreenReader.itemName(cursor));
+                fields.put("cursorCount", String.valueOf(cursor.isEmpty() ? 0 : cursor.getCount()));
+            }
+            records.screenshotAfter(asked, fields);
         }
-        if (screen instanceof GuiContainer) {
-            ItemStack cursor = mc.player.inventory.getItemStack();
-            fields.put("cursor", ScreenReader.itemName(cursor));
-            fields.put("cursorCount", String.valueOf(cursor.isEmpty() ? 0 : cursor.getCount()));
+        records.finish(mc, asked, result, reason, screenName, PlayerInput.screenName(mc.currentScreen), fields);
+    }
+
+    /** A running hover ends as the next action took the pointer. */
+    private void endHover(Minecraft mc) {
+        if (hover != null) {
+            HoverStep running = hover;
+            hover = null;
+            running.cutShort(mc, REASON_NEXT_ACTION);
         }
-        records.screenshotAfter(asked, fields);
-        records.finish(mc, asked, "done", null, info.screenName(), PlayerInput.screenName(mc.currentScreen), fields);
+    }
+
+    /**
+     * Holds the game's pointer at a point of the open screen for its ticks; the hover itself
+     * keeps what is drawn, takes the picture and ends with its own record.
+     */
+    private void hover(Minecraft mc, ScreenOptions options, long pictureStamp, String requestKey, String requestValue,
+                       final Outcome outcome) {
+        GuiScreen open = mc.currentScreen;
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        String refusal = ScreenTargets.screenRefusal(hierarchy(open), options.getExpect());
+        if (refusal != null) {
+            outcome.finish("refused", refusal, PlayerInput.screenName(open), null, fields);
+            return;
+        }
+        if (!pointer.available()) {
+            putDetail(fields, pointer.takeFailureName());
+            outcome.finish("refused", RouteState.REASON_ROUTE_UNAVAILABLE, PlayerInput.screenName(open), null, fields);
+            return;
+        }
+        endHover(mc);
+        final String screenName = PlayerInput.screenName(open);
+        hover = HoverStep.start(mc, pointer, open, options.getX(), options.getY(), options.getTicks(),
+                options.getItem(), options.getScreenshot(), options.getScreenshotHide(), pictureStamp,
+                options.isPark(), screenshots, requestKey, requestValue,
+                (result, reason, out) -> outcome.finish(result, reason, screenName,
+                        PlayerInput.screenName(Minecraft.getMinecraft().currentScreen), out));
+    }
+
+    /**
+     * Parks the pointer at the open screen's first free corner, where nothing listed draws a
+     * tooltip or a highlight, or gives it back to the person's position.
+     */
+    private void pointer(Minecraft mc, ScreenOptions options, String requestKey, String requestValue,
+                         Outcome outcome) {
+        GuiScreen open = mc.currentScreen;
+        String screenName = PlayerInput.screenName(open);
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        if (ScreenOptions.RELEASE.equals(options.getPointerAction())) {
+            // Let go before a running hover ends, so this record names the hold it ended, the
+            // hover's included; the hover then reads how its hold was let go.
+            Boolean restored = pointer.release();
+            endHover(mc);
+            fields.put("wasHeld", String.valueOf(restored != null));
+            fields.put("restored", String.valueOf(Boolean.TRUE.equals(restored)));
+            writePointer("released", null, fields, requestKey, requestValue);
+            outcome.finish("done", null, screenName, null, fields);
+            return;
+        }
+        endHover(mc);
+        if (open == null) {
+            outcome.finish("refused", ScreenTargets.REASON_NO_SCREEN, screenName, null, fields);
+            return;
+        }
+        if (!pointer.available()) {
+            putDetail(fields, pointer.takeFailureName());
+            outcome.finish("refused", RouteState.REASON_ROUTE_UNAVAILABLE, screenName, null, fields);
+            return;
+        }
+        int[] corner = HoverStep.parkingPoint(mc, open);
+        if (corner == null) {
+            fields.put("parked", "false");
+            writePointer("parked", ScreenTargets.REASON_NO_FREE_POINT, fields, requestKey, requestValue);
+            outcome.finish("failed", ScreenTargets.REASON_NO_FREE_POINT, screenName, null, fields);
+            return;
+        }
+        long id = pointer.hold(mc, open, corner[0], corner[1], true);
+        fields.put("parked", String.valueOf(id != 0));
+        fields.put("x", String.valueOf(corner[0]));
+        fields.put("y", String.valueOf(corner[1]));
+        if (id == 0) {
+            putDetail(fields, pointer.takeFailureName());
+            writePointer("parked", RouteState.REASON_ROUTE_UNAVAILABLE, fields, requestKey, requestValue);
+            outcome.finish("failed", RouteState.REASON_ROUTE_UNAVAILABLE, screenName, null, fields);
+            return;
+        }
+        writePointer("parked", null, fields, requestKey, requestValue);
+        outcome.finish("done", null, screenName, null, fields);
+    }
+
+    /** The {@code POINTER} record of a park or a release. */
+    private static void writePointer(String action, String reason, Map<String, String> fields, String requestKey,
+                                     String requestValue) {
+        LogRecord record = LogRecord.of(EventType.POINTER).add("side", "CLIENT").add("action", action)
+                .add("reason", reason);
+        for (Map.Entry<String, String> field : fields.entrySet()) {
+            record.add(field.getKey(), field.getValue());
+        }
+        ToolkitLog.write(record.add(requestKey, requestValue));
+    }
+
+    private static void putDetail(Map<String, String> fields, String failure) {
+        if (failure != null) {
+            fields.put("detail", failure);
+        }
+    }
+
+    private static List<String> hierarchy(GuiScreen screen) {
+        return screen == null ? Collections.<String>emptyList() : ScreenReader.hierarchy(screen.getClass());
     }
 
     /** A number key over a slot: the slot set as the hovered one, then the key typed, as with the mouse over it. */

@@ -64,7 +64,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     private final ScreenshotTaker screenshots;
     private final HeldInputs held = new HeldInputs(this);
     private final InputSteps steps = new InputSteps(held, this);
-    private final ScreenSteps screens = new ScreenSteps(this);
+    private final ScreenSteps screens;
 
     /** Client thread only. The one action waiting out its delay, and the ticks left. */
     private Asked waiting;
@@ -91,6 +91,12 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     public PlayerInput(ClientActionExecutor executor, ScreenshotTaker screenshots) {
         this.executor = executor;
         this.screenshots = screenshots;
+        this.screens = new ScreenSteps(this, held, screenshots);
+    }
+
+    /** The steps on the open screen, which the client request channel also takes its hover and pointer through. */
+    public ScreenSteps screenSteps() {
+        return screens;
     }
 
     @Override
@@ -113,6 +119,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     public void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
         if (event.phase == TickEvent.Phase.START) {
+            screens.tickStart(mc);
             held.tickStart(mc);
             return;
         }
@@ -160,10 +167,14 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         }
     }
 
-    /** The keyboard library refills its key state once per frame; held raw keys are written again before drawing. */
+    /**
+     * The mouse and keyboard libraries refill their state once per frame; the held pointer and
+     * held raw keys are written again before drawing.
+     */
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            screens.renderStart(Minecraft.getMinecraft());
             held.renderStart();
         }
     }
@@ -181,6 +192,18 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public void onTooltipDrawn(RenderTooltipEvent.Pre event) {
         screens.tooltipEvent(event);
+    }
+
+    /**
+     * A screen about to open, after every other listener chose it: the game's pointer lets go of
+     * another screen before the game can take the mouse for play. Heard also when cancelled, and
+     * then ignored: a cancelled opening leaves the open screen, so the pointer stays on it.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public void onScreenOpening(net.minecraftforge.client.event.GuiOpenEvent event) {
+        if (!event.isCanceled()) {
+            screens.screenOpening(event.getGui());
+        }
     }
 
     /** Before any other listener of an input event: whether one of them takes a watched press. */
@@ -482,7 +505,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
             // Only the fields this server reads: an older one drops a report with a name it does not know.
             ToolkitChannel.sendToServer(new ClientActionReport(asked.step(), result, reason, screen, showing,
                     asked.token(), asked.requestTick()).withFields(ClientActionReport.fieldsFor(
-                    executor.connectedServerVersion(), TooltipLines.forReport(fields))));
+                    executor.connectedServerVersion(), TooltipLines.forReport(fields, ClientActionReport.MAX_FIELDS))));
         }
     }
 }

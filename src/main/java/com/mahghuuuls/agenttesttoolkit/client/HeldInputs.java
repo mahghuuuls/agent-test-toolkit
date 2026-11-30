@@ -169,6 +169,14 @@ final class HeldInputs {
     }
 
     /**
+     * Whether {@code client focus lost} took the game's focus and it has not come back: the game
+     * then reads no queued input, so a screen click goes the direct way instead.
+     */
+    boolean focusEmulatedLost() {
+        return focusLost;
+    }
+
+    /**
      * Holds a binding down: the key goes down and one press is counted, as a key or button going
      * down does. Its release writes its record, with {@code fields} and the ticks and reason.
      *
@@ -695,21 +703,9 @@ final class HeldInputs {
         }
     }
 
-    /**
-     * Writes the keyboard library's own state of a key. A key goes down only while the backend
-     * works; it is let go through the backend that set it even after that backend failed, so no
-     * key stays down.
-     */
+    /** Writes the keyboard library's own state of a key, by {@link RawKeys.Choice#write}'s rule. */
     private static void rawDown(int keyCode, boolean down) {
-        RawKeys keys = down ? RawKeys.Choice.get() : RawKeys.Choice.resolved();
-        if (keys == null) {
-            return;
-        }
-        try {
-            keys.setDown(keyCode, down);
-        } catch (RuntimeException failure) {
-            RawKeys.Choice.failed(failure);
-        }
+        RawKeys.Choice.write(keyCode, down);
     }
 
     /**

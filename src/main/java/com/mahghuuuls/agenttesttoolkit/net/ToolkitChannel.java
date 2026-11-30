@@ -65,6 +65,16 @@ public final class ToolkitChannel {
         void receive(ToolkitNotice notice);
     }
 
+    /** What the client does with a watch for a line of its own log. Installed only on a client. Network thread. */
+    public interface LogWatchReceiver {
+        void receive(LogWatchRequest request);
+    }
+
+    /** What the server does with a client's matched log line. Server thread, current player. */
+    public interface LogWatchReportReceiver {
+        void receive(EntityPlayerMP player, LogWatchReport report);
+    }
+
     private static volatile SimpleNetworkWrapper channel;
     private static volatile ReportReceiver reportReceiver;
     private static volatile NoticeReceiver noticeReceiver;
@@ -74,6 +84,8 @@ public final class ToolkitChannel {
     private static volatile InputReceiver inputReceiver;
     private static volatile ScreenReceiver screenReceiver;
     private static volatile PanelReceiver panelReceiver;
+    private static volatile LogWatchReceiver logWatchReceiver;
+    private static volatile LogWatchReportReceiver logWatchReportReceiver;
 
     private ToolkitChannel() {
     }
@@ -93,6 +105,8 @@ public final class ToolkitChannel {
         wrapper.registerMessage(new ScreenRequest.Handler(), ScreenRequest.class, 9, Side.CLIENT);
         wrapper.registerMessage(new ScreenshotReport.Handler(), ScreenshotReport.class, 10, Side.SERVER);
         wrapper.registerMessage(new ToolkitNotice.Handler(), ToolkitNotice.class, 11, Side.CLIENT);
+        wrapper.registerMessage(new LogWatchRequest.Handler(), LogWatchRequest.class, 12, Side.CLIENT);
+        wrapper.registerMessage(new LogWatchReport.Handler(), LogWatchReport.class, 13, Side.SERVER);
         channel = wrapper;
     }
 
@@ -110,6 +124,22 @@ public final class ToolkitChannel {
 
     static NoticeReceiver noticeReceiver() {
         return noticeReceiver;
+    }
+
+    public static void setLogWatchReceiver(LogWatchReceiver receiver) {
+        logWatchReceiver = receiver;
+    }
+
+    static LogWatchReceiver logWatchReceiver() {
+        return logWatchReceiver;
+    }
+
+    public static void setLogWatchReportReceiver(LogWatchReportReceiver receiver) {
+        logWatchReportReceiver = receiver;
+    }
+
+    static LogWatchReportReceiver logWatchReportReceiver() {
+        return logWatchReportReceiver;
     }
 
     public static void setPlayerActionReceiver(PlayerActionReceiver receiver) {
@@ -229,6 +259,19 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_10_0 = {1, 10, 0};
 
+    /**
+     * 1.11.0: a client that reads the log watch message, the hover, pointer, typing and config
+     * screen steps, a click's {@code route=}, and the trailing {@code forwardedBy} of the step
+     * messages. An older client has no handler for the log watch and does not parse the new step
+     * words, so it is refused at once instead, and the trailing field is never written to it.
+     */
+    public static final int[] VERSION_1_11_0 = {1, 11, 0};
+
+    /** Whether a client or server that said hello with this version is at least that version; null is no hello. */
+    public static boolean saidAtLeast(String helloVersion, int[] minimum) {
+        return helloVersion != null && atLeast(helloVersion, minimum);
+    }
+
     /** A version as a person reads it, such as {@code 1.9.0}. */
     public static String versionText(int[] version) {
         StringBuilder out = new StringBuilder();
@@ -277,8 +320,12 @@ public final class ToolkitChannel {
         channel.sendTo(request, player);
     }
 
-    /** Sends a player action. The caller has checked the client said hello at 1.7.0 or later. */
+    /**
+     * Sends a player action. The caller has checked the client said hello at 1.7.0 or later. The
+     * trailing {@code forwardedBy} goes only to a client that reads it.
+     */
     public static void send(PlayerActionRequest request, EntityPlayerMP player) {
+        request.keepForwardedByFor(ClientCapabilities.helloVersion(player));
         channel.sendTo(request, player);
     }
 
@@ -288,11 +335,13 @@ public final class ToolkitChannel {
      * has refused such a client earlier, with the versions in its message.
      */
     public static boolean send(InputRequest request, EntityPlayerMP player) {
+        request.keepForwardedByFor(ClientCapabilities.helloVersion(player));
         return sendTo19(request, player);
     }
 
     /** Sends a step on the open screen, under the same rule as {@link #send(InputRequest, EntityPlayerMP)}. */
     public static boolean send(ScreenRequest request, EntityPlayerMP player) {
+        request.keepForwardedByFor(ClientCapabilities.helloVersion(player));
         return sendTo19(request, player);
     }
 
@@ -337,6 +386,19 @@ public final class ToolkitChannel {
      */
     public static boolean readsNoticesAndSendsReports(String helloVersion) {
         return helloVersion != null && atLeast(helloVersion, VERSION_1_10_0);
+    }
+
+    /**
+     * Sends a watch for a line of the client's own log, only to a client that said hello with
+     * 1.11.0 or later: an older one has no handler for it and would drop the connection. False when
+     * it was not sent.
+     */
+    public static boolean send(LogWatchRequest request, EntityPlayerMP player) {
+        if (!saidAtLeast(ClientCapabilities.helloVersion(player), VERSION_1_11_0)) {
+            return false;
+        }
+        channel.sendTo(request, player);
+        return true;
     }
 
     /** Server to client: the server's hello. The caller has checked {@link #clientSpeaksActions}. */

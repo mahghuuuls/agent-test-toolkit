@@ -30,6 +30,13 @@ public final class ScreenClicker {
     private static final String KEY_TYPED = "func_73869_a";
     /** {@code GuiContainer.hoveredSlot}: the slot the game last found under the mouse. */
     private static final String HOVERED_SLOT = "field_147006_u";
+    /**
+     * {@code GuiScreen.eventButton}: the button the screen saw go down, -1 once it saw it come up.
+     * While it is set, the screen takes every mouse motion as a drag of that button.
+     */
+    private static final String EVENT_BUTTON = "field_146287_f";
+    /** What a release reports when the screen's pressed button could not be cleared. */
+    public static final String DETAIL_EVENT_BUTTON_KEPT = "eventButtonKept";
 
     /** The game's mouse buttons. */
     public static final int LEFT = 0;
@@ -42,6 +49,7 @@ public final class ScreenClicker {
     private static Method mouseReleased;
     private static Method keyTyped;
     private static Field hoveredSlot;
+    private static Field eventButton;
     private static String failure;
 
     private ScreenClicker() {
@@ -64,6 +72,30 @@ public final class ScreenClicker {
         available();
         invoke(mouseClicked, screen, x, y, button);
         invoke(mouseReleased, screen, x, y, button);
+    }
+
+    /**
+     * The release of that mouse button at that point alone, for a press that went in through the
+     * mouse queue whose release could not follow it there: the screen's {@code mouseReleased}, then
+     * its pressed button cleared as the game clears it when it reads a release, so later mouse
+     * motion is not taken as a drag.
+     *
+     * @return false when the pressed button could not be cleared in this game
+     */
+    public static boolean release(GuiScreen screen, int x, int y, int button) throws Exception {
+        available();
+        invoke(mouseReleased, screen, x, y, button);
+        Field field = eventButtonField();
+        if (field == null) {
+            return false;
+        }
+        field.setInt(screen, -1);
+        return true;
+    }
+
+    private static synchronized Field eventButtonField() {
+        resolve();
+        return eventButton;
     }
 
     /** One typed key, as a key going down on the screen. */
@@ -124,6 +156,14 @@ public final class ScreenClicker {
             hoveredSlot = ObfuscationReflectionHelper.findField(GuiContainer.class, HOVERED_SLOT);
         } catch (RuntimeException notFound) {
             hoveredSlot = null;
+        }
+        try {
+            eventButton = ObfuscationReflectionHelper.findField(GuiScreen.class, EVENT_BUTTON);
+            if (eventButton.getType() != int.class) {
+                eventButton = null;
+            }
+        } catch (RuntimeException notFound) {
+            eventButton = null;
         }
     }
 

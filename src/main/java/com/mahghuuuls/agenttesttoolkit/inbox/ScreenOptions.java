@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
 
 /**
  * The words of one step on the open screen, parsed and bounded: what the screen shows, a click
- * on a slot, a button or a position, a scroll, and the tooltip of a slot in an open container.
+ * on a slot, a button or a position, a scroll, the tooltip of a slot in an open container, a
+ * hover of the game's pointer over a point, and the pointer parked or let go.
  *
  * <p>Pure, beside {@link PlayerActionOptions} and {@link InputOptions} for the same reason: the
  * command, the inbox's {@code client} verb and the network message's own check read the same
@@ -26,9 +27,14 @@ public final class ScreenOptions {
     public static final String SCROLL = "scroll";
     /** With {@link #CONTAINER}: the tooltip of a slot in the open container. */
     public static final String TOOLTIP = PlayerActionOptions.TOOLTIP;
+    /** Hold the game's pointer over a point of the open screen for some ticks. */
+    public static final String HOVER = "hover";
+    /** Park the game's pointer at a free corner of the open screen, or let it go. */
+    public static final String POINTER = "pointer";
 
     /** The steps, in the order the usage text lists them. */
-    public static final List<String> STEPS = Collections.unmodifiableList(Arrays.asList(SCREEN, CLICK, SCROLL, TOOLTIP));
+    public static final List<String> STEPS = Collections.unmodifiableList(
+            Arrays.asList(SCREEN, CLICK, SCROLL, TOOLTIP, HOVER, POINTER));
 
     /** The word after {@code tooltip} that makes it this step rather than the inventory view. */
     public static final String CONTAINER = "container";
@@ -43,7 +49,25 @@ public final class ScreenOptions {
     public static final String SHIFT = "shift";
     public static final String KEY = "key";
 
+    /** {@code pointer}'s two words. */
+    public static final String PARK = "park";
+    public static final String RELEASE = "release";
+
     public static final String OPTION_EXPECT = "expect";
+    /** A click's route: {@link #ROUTE_QUEUE} or {@link #ROUTE_DIRECT}; the client's default when not given. */
+    public static final String OPTION_ROUTE = "route";
+    /** Through the mouse queue, with the game's pointer held at the point. */
+    public static final String ROUTE_QUEUE = "queue";
+    /** Through the screen's own click handling only, as before the queue existed. */
+    public static final String ROUTE_DIRECT = "direct";
+    /** A hover's length in client ticks. */
+    public static final String OPTION_TICKS = "ticks";
+    /** A hover's expected tooltip item, or {@link #ITEM_NONE} for a tooltip without one. */
+    public static final String OPTION_ITEM = "item";
+    /** A hover that leaves the pointer parked when it ends. */
+    public static final String OPTION_PARK = "park";
+    /** {@code item=none}: the tooltip expected is one without an item, such as a button's hint. */
+    public static final String ITEM_NONE = "none";
     /** A button named by its label rather than its id. */
     public static final String OPTION_LABEL = "label";
 
@@ -57,12 +81,22 @@ public final class ScreenOptions {
     public static final int MAX_LABEL = 128;
     /** The longest screen class name for {@code expect}. */
     public static final int MAX_CLASS_NAME = 200;
+    /** A hover's ticks when not told: about a second. */
+    public static final int DEFAULT_HOVER_TICKS = 20;
+    /** The longest hover, in client ticks: ten seconds. */
+    public static final int MAX_HOVER_TICKS = 200;
+    /** The longest item id for {@code item=}. */
+    public static final int MAX_ITEM_ID = 128;
 
     private static final Pattern NUMBER = Pattern.compile("(?:0|[1-9][0-9]{0,3})");
     private static final Pattern SIGNED_NUMBER = Pattern.compile("-?(?:0|[1-9][0-9]{0,9})");
     private static final Pattern HOTBAR_KEY = Pattern.compile("key=[1-9]");
     private static final Pattern CLASS_NAME = Pattern.compile(
             "[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+    /** 1 to 999 without leading zeros; the bound is checked after. */
+    private static final Pattern HOVER_TICKS = Pattern.compile("[1-9][0-9]{0,2}");
+    /** A registry id as the game writes it: a namespace, a colon, a path. */
+    private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     private final String step;
     /** For a click: {@code slot}, {@code button} or {@code at}; empty otherwise. */
@@ -84,6 +118,16 @@ public final class ScreenOptions {
     private String tooltipWords = "";
     /** The screen class the step expects to find open; empty for any. */
     private String expect = "";
+    /** For a click: {@code queue} or {@code direct}; empty for the client's default. */
+    private String route = "";
+    /** For a hover: its ticks. */
+    private int ticks = DEFAULT_HOVER_TICKS;
+    /** For a hover: the expected tooltip item, {@code none}, or empty for no expectation. */
+    private String item = "";
+    /** For a hover: park the pointer when it ends. */
+    private boolean park;
+    /** For {@code pointer}: {@code park} or {@code release}. */
+    private String pointerAction = "";
     private final StepExtras extras = new StepExtras();
 
     private ScreenOptions(String step) {
@@ -125,6 +169,21 @@ public final class ScreenOptions {
     private int readPositional(String[] words) {
         if (SCREEN.equals(step)) {
             return 1;
+        }
+        if (POINTER.equals(step)) {
+            if (words.length < 2 || !(PARK.equals(words[1]) || RELEASE.equals(words[1]))) {
+                return -1;
+            }
+            pointerAction = words[1];
+            return 2;
+        }
+        if (HOVER.equals(step)) {
+            if (words.length < 3 || !NUMBER.matcher(words[1]).matches() || !NUMBER.matcher(words[2]).matches()) {
+                return -1;
+            }
+            x = Integer.parseInt(words[1]);
+            y = Integer.parseInt(words[2]);
+            return x > MAX_POSITION || y > MAX_POSITION ? -1 : 3;
         }
         if (SCROLL.equals(step)) {
             if (words.length < 2 || !SIGNED_NUMBER.matcher(words[1]).matches()) {
@@ -243,7 +302,7 @@ public final class ScreenOptions {
             return false;
         }
         String key = word.substring(0, eq);
-        return OPTION_EXPECT.equals(key) || StepExtras.isKey(key);
+        return OPTION_EXPECT.equals(key) || OPTION_ROUTE.equals(key) || StepExtras.isKey(key);
     }
 
     private static boolean isSlot(String word) {
@@ -269,21 +328,78 @@ public final class ScreenOptions {
             return false;
         }
         if (OPTION_EXPECT.equals(key)) {
-            if (!(CLICK.equals(step) || SCROLL.equals(step)) || value.length() > MAX_CLASS_NAME
+            if (!(CLICK.equals(step) || SCROLL.equals(step) || HOVER.equals(step)) || value.length() > MAX_CLASS_NAME
                     || !CLASS_NAME.matcher(value).matches()) {
                 return false;
             }
             expect = value;
             return true;
         }
+        if (OPTION_ROUTE.equals(key)) {
+            if (!CLICK.equals(step) || !(ROUTE_QUEUE.equals(value) || ROUTE_DIRECT.equals(value))) {
+                return false;
+            }
+            route = value;
+            return true;
+        }
+        if (HOVER.equals(step)) {
+            return readHoverOption(key, value);
+        }
+        if (POINTER.equals(step)) {
+            // Only a wait before it: parking takes no picture, and a release names nothing.
+            return StepExtras.DELAY.equals(key) && extras.take(key, value) == StepExtras.Take.TAKEN;
+        }
         return extras.take(key, value) == StepExtras.Take.TAKEN;
+    }
+
+    /**
+     * A hover's own options, then a wait before it, a picture and what the picture leaves out. A
+     * hover takes its picture at its last tick, so a picture's delay has no meaning there.
+     */
+    private boolean readHoverOption(String key, String value) {
+        if (OPTION_TICKS.equals(key)) {
+            if (!HOVER_TICKS.matcher(value).matches() || Integer.parseInt(value) > MAX_HOVER_TICKS) {
+                return false;
+            }
+            ticks = Integer.parseInt(value);
+            return true;
+        }
+        if (OPTION_ITEM.equals(key)) {
+            if (!ITEM_NONE.equals(value) && (value.length() > MAX_ITEM_ID || !ITEM_ID.matcher(value).matches())) {
+                return false;
+            }
+            item = value;
+            return true;
+        }
+        if (OPTION_PARK.equals(key)) {
+            if (!"true".equals(value)) {
+                return false;
+            }
+            park = true;
+            return true;
+        }
+        return !StepExtras.SCREENSHOT_DELAY.equals(key) && extras.take(key, value) == StepExtras.Take.TAKEN;
     }
 
     /** The words that {@link #parse} reads back into the same step, options in a fixed order. */
     public List<String> toWords() {
         List<String> words = new ArrayList<String>();
         words.add(step);
-        if (SCROLL.equals(step)) {
+        if (POINTER.equals(step)) {
+            words.add(pointerAction);
+        } else if (HOVER.equals(step)) {
+            words.add(String.valueOf(x));
+            words.add(String.valueOf(y));
+            if (ticks != DEFAULT_HOVER_TICKS) {
+                words.add(OPTION_TICKS + "=" + ticks);
+            }
+            if (!item.isEmpty()) {
+                words.add(OPTION_ITEM + "=" + item);
+            }
+            if (park) {
+                words.add(OPTION_PARK + "=true");
+            }
+        } else if (SCROLL.equals(step)) {
             words.add(String.valueOf(amount));
         } else if (TOOLTIP.equals(step)) {
             words.add(CONTAINER);
@@ -313,13 +429,19 @@ public final class ScreenOptions {
         if (!expect.isEmpty()) {
             words.add(OPTION_EXPECT + "=" + expect);
         }
+        if (!route.isEmpty()) {
+            words.add(OPTION_ROUTE + "=" + route);
+        }
         extras.addWords(words);
         return words;
     }
 
-    /** Whether a dead player cannot take this step; describing the screen changes nothing. */
+    /**
+     * Whether a dead player cannot take this step. Describing the screen, a hover and the pointer
+     * change nothing in the world, and the death screen is a screen like any other for them.
+     */
     public static boolean needsLivingPlayer(String step) {
-        return !SCREEN.equals(step);
+        return !SCREEN.equals(step) && !HOVER.equals(step) && !POINTER.equals(step);
     }
 
     public String getStep() {
@@ -381,6 +503,31 @@ public final class ScreenOptions {
     /** The screen class the step expects to find open; empty for any. */
     public String getExpect() {
         return expect;
+    }
+
+    /** For a click: {@code queue} or {@code direct}; empty for the client's default, the queue. */
+    public String getRoute() {
+        return route;
+    }
+
+    /** For a hover: its length in client ticks. */
+    public int getTicks() {
+        return ticks;
+    }
+
+    /** For a hover: the expected tooltip item, {@code none} for a tooltip without one, or empty for no expectation. */
+    public String getItem() {
+        return item;
+    }
+
+    /** For a hover: whether the pointer is parked when it ends rather than given back. */
+    public boolean isPark() {
+        return park;
+    }
+
+    /** For {@code pointer}: {@code park} or {@code release}; empty for the other steps. */
+    public String getPointerAction() {
+        return pointerAction;
     }
 
     public int getDelay() {

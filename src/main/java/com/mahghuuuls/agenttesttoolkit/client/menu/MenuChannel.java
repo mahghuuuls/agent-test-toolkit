@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.mahghuuuls.agenttesttoolkit.client.ClientActionExecutor;
 import com.mahghuuuls.agenttesttoolkit.client.PauseNote;
+import com.mahghuuuls.agenttesttoolkit.client.ScreenSteps;
 import com.mahghuuuls.agenttesttoolkit.client.ScreenshotTaker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenClicker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenReader;
@@ -56,8 +57,8 @@ import java.util.Random;
  *
  * <p>Reads {@code config/devtool/client-inbox/} every 10 client ticks while
  * {@code client.requestChannel} is true, and takes one step at a time on the client thread: at a
- * menu, the menu steps, a description or a picture of the screen, and a mod's entry in the Mods
- * list; in a world, only closing a screen that pauses single player. Any other request while a
+ * menu, the menu steps, a description or a picture of the screen, a mod's entry in the Mods
+ * list, and a hover of the game's pointer or its park, through the world's own screen steps; in a world, only closing a screen that pauses single player. Any other request while a
  * world is open is answered {@code inWorld}, one while a step or a toolkit reconnect is under way
  * {@code busy}. The requests waiting at the first read of a launch were placed before this launch
  * and are refused. Client-only: registered from {@code ClientProxy}, the one place the client
@@ -87,6 +88,8 @@ public final class MenuChannel {
     private final ClientActionExecutor actions;
     private final ScreenshotTaker screenshots;
     private final PauseNote pause;
+    /** The world's screen steps, which take the channel's hover and pointer the same way. */
+    private final ScreenSteps screens;
     private final QuestionWatch questions = new QuestionWatch();
     private int ticks;
     private boolean started;
@@ -118,10 +121,12 @@ public final class MenuChannel {
         }
     }
 
-    public MenuChannel(ClientActionExecutor actions, ScreenshotTaker screenshots, PauseNote pause) {
+    public MenuChannel(ClientActionExecutor actions, ScreenshotTaker screenshots, PauseNote pause,
+                       ScreenSteps screens) {
         this.actions = actions;
         this.screenshots = screenshots;
         this.pause = pause;
+        this.screens = screens;
     }
 
     /** The folder, beside the command inbox's; null before configuration loads. */
@@ -241,9 +246,13 @@ public final class MenuChannel {
         }
     }
 
-    /** The steps that only read or picture the screen. */
+    /**
+     * The steps that only read, picture or point at the screen, which may also be taken on the old
+     * save's question.
+     */
     private static boolean isShown(String kind) {
-        return MenuRequest.SCREEN.equals(kind) || MenuRequest.SCREENSHOT.equals(kind);
+        return MenuRequest.SCREEN.equals(kind) || MenuRequest.SCREENSHOT.equals(kind)
+                || MenuRequest.HOVER.equals(kind) || MenuRequest.POINTER.equals(kind);
     }
 
     /** Whether the game is paused, and the screen open, for a refusal's detail. */
@@ -309,6 +318,8 @@ public final class MenuChannel {
         }
         if (MenuRequest.SCREEN.equals(kind)) {
             describe(mc, files, request);
+        } else if (MenuRequest.HOVER.equals(kind) || MenuRequest.POINTER.equals(kind)) {
+            pointerStep(mc, files, request);
         } else if (MenuRequest.SCREENSHOT.equals(kind)) {
             picture(mc, request);
         } else if (MenuRequest.MODS.equals(kind)) {
@@ -363,6 +374,40 @@ public final class MenuChannel {
                 finish(s, saved ? "done" : "failed", saved ? null : reason, fields);
             }
         });
+    }
+
+    /**
+     * A hover or the pointer's park or release, through the world's own screen steps; the answer
+     * comes when the step ends, a hover's after its ticks.
+     */
+    private void pointerStep(Minecraft mc, final InboxFiles files, final MenuRequest request) {
+        final Step s = new Step(request, false);
+        step = s;
+        screens.takeAtMenu(mc, request.getScreenOptions(), request.getId(), new ScreenSteps.Outcome() {
+            @Override
+            public void finish(String result, String reason, String screen, String showing,
+                               Map<String, String> fields) {
+                if (step != s) {
+                    return;
+                }
+                Map<String, String> out = new LinkedHashMap<String, String>();
+                out.put("screen", screen);
+                if (showing != null) {
+                    out.put("showing", showing);
+                }
+                out.putAll(fields);
+                if ("refused".equals(result)) {
+                    step = null;
+                    refuse(files, request, reason, out.get("detail"));
+                    return;
+                }
+                MenuChannel.this.finish(s, "done".equals(result) ? "done" : "failed", reason, out);
+            }
+        });
+        if (step == s) {
+            // Still under way, as a hover is for its ticks; a park, a release or a refusal has answered already.
+            record("started", request, null, null, null);
+        }
     }
 
     /** A mod's entry in the Mods list; the driver answers once it is back at the title screen. */

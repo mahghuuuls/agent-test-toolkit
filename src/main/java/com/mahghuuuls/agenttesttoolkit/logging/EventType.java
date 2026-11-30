@@ -175,6 +175,32 @@ public enum EventType {
      */
     CLIENT_OPTION,
 
+    /**
+     * {@code client hover} and the client request channel's {@code hover}, {@code side=CLIENT}:
+     * the point the game's pointer was held at, whether it was placed, whether a tooltip was seen
+     * drawn and with which item and lines, the picture, and whether the pointer was put back or
+     * parked. From 1.11.0.
+     */
+    HOVER,
+
+    /** {@code client pointer park|release}, {@code side=CLIENT}: the pointer parked at a point, or let go. From 1.11.0. */
+    POINTER,
+
+    /** {@code client type}, {@code side=CLIENT}: the text or key sent to the open screen and the route it took. From 1.11.0. */
+    TYPE,
+
+    /** {@code client config}, {@code side=CLIENT}: a mod's config screen opened, with the mod and the screen. From 1.11.0. */
+    CONFIG_SCREEN,
+
+    /**
+     * The operator of a running bundle, or the session's operator, died: where, from what, the
+     * death message, and the running bundle and step. Written whatever logging is on. From 1.11.0.
+     */
+    OPERATOR_DEATH,
+
+    /** A player's toolkit client said hello: its version and whether it allows actions. From 1.11.0. */
+    CLIENT_HELLO,
+
     /** {@code devtool baubles}: a slot set (or refused) or slots cleared, with the player and slot. */
     BAUBLES,
 

@@ -30,6 +30,8 @@ public final class PlayerActionRequest implements IMessage {
     /** Tells this request's answer from another of the same step asked in the same tick. */
     private String token;
     private long requestTick;
+    /** The trailing field of a forwarded step; empty for the client's own player's step. */
+    private String forwardedBy = "";
 
     /** For Forge, which builds the message before reading it. */
     public PlayerActionRequest() {
@@ -67,7 +69,27 @@ public final class PlayerActionRequest implements IMessage {
                 && PlayerActionOptions.isValidOptions(delay, screenshot, screenshotDelay)
                 && (!isTooltip() || PlayerActionOptions.screenshotFitsTooltip(ticks, screenshot, screenshotDelay))
                 && (screenshotHide.isEmpty() || (!screenshot.isEmpty()
-                        && HideSet.isValid(screenshotHide)));
+                        && HideSet.isValid(screenshotHide)))
+                && ForwardedBy.isValid(forwardedBy);
+    }
+
+    /**
+     * Names the player who sent this step to another player's client; empty, the default, for a
+     * step of the client's own player. Sent only to a client that reads it (see {@link ForwardedBy}).
+     */
+    public PlayerActionRequest withForwardedBy(String name) {
+        forwardedBy = name == null ? "" : name;
+        return this;
+    }
+
+    /** The player who forwarded the step; empty for the client's own player's step. */
+    public String getForwardedBy() {
+        return forwardedBy;
+    }
+
+    /** Leaves the field out for a client that said hello with an older version than reads it. */
+    void keepForwardedByFor(String helloVersion) {
+        forwardedBy = ForwardedBy.forTarget(forwardedBy, helloVersion);
     }
 
     public int getDelay() {
@@ -180,6 +202,7 @@ public final class PlayerActionRequest implements IMessage {
         requestTick = buf.readLong();
         // Written only when set, so a request without it has 1.7.0's bytes.
         screenshotHide = buf.isReadable() ? ByteBufUtils.readUTF8String(buf) : "";
+        forwardedBy = ForwardedBy.read(buf);
     }
 
     @Override
@@ -193,8 +216,14 @@ public final class PlayerActionRequest implements IMessage {
         buf.writeInt(screenshotDelay);
         ByteBufUtils.writeUTF8String(buf, token);
         buf.writeLong(requestTick);
-        if (!screenshotHide.isEmpty()) {
+        boolean forwarded = ForwardedBy.isWritten(forwardedBy);
+        // The hide comes before the forwarded name, so it is written, empty if need be, whenever
+        // the name follows; an empty hide reads back as no hide.
+        if (!screenshotHide.isEmpty() || forwarded) {
             ByteBufUtils.writeUTF8String(buf, screenshotHide);
+        }
+        if (forwarded) {
+            ForwardedBy.write(buf, forwardedBy);
         }
     }
 

@@ -24,6 +24,10 @@ public final class ScreenTargets {
     public static final String REASON_BUTTON_DISABLED = "buttonDisabled";
     /** Two or more shown buttons have that id or label: the toolkit does not guess. */
     public static final String REASON_AMBIGUOUS_BUTTON = "ambiguousButton";
+    /** Every corner of the screen is inside a listed button or slot: the pointer has nowhere to park. */
+    public static final String REASON_NO_FREE_POINT = "noFreePoint";
+    /** A slot is this many GUI units square, as the game draws and finds it. */
+    static final int SLOT_SIZE = 16;
 
     private ScreenTargets() {
     }
@@ -153,6 +157,46 @@ public final class ScreenTargets {
         }
         Button one = matching.get(0);
         return one.enabled ? Pick.of(one) : Pick.<Button>refused(REASON_BUTTON_DISABLED);
+    }
+
+    /**
+     * The point the pointer parks at: the first corner of the screen, top left, top right, bottom
+     * left, bottom right, that is inside no shown button and no slot, so nothing there draws a
+     * tooltip or a highlight. Null when every corner is covered.
+     *
+     * @return the corner's {@code x} and {@code y} in the screen's GUI units
+     */
+    public static int[] freeCorner(int width, int height, List<Button> buttons, List<SlotView> slots) {
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+        int[][] corners = {{0, 0}, {width - 1, 0}, {0, height - 1}, {width - 1, height - 1}};
+        for (int[] corner : corners) {
+            if (!covered(corner[0], corner[1], buttons, slots)) {
+                return corner;
+            }
+        }
+        return null;
+    }
+
+    private static boolean covered(int x, int y, List<Button> buttons, List<SlotView> slots) {
+        for (Button button : buttons) {
+            if (button.visible && inside(x, y, button.x, button.y, button.width, button.height)) {
+                return true;
+            }
+        }
+        for (SlotView slot : slots) {
+            // The game finds a slot under the mouse one unit beyond each of its edges.
+            if (inside(x, y, slot.x - 1, slot.y - 1, SLOT_SIZE + 2, SLOT_SIZE + 2)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Inside a box from its top left corner, as the game tests a button under the mouse: the far edges excluded. */
+    private static boolean inside(int x, int y, int left, int top, int width, int height) {
+        return x >= left && y >= top && x < left + width && y < top + height;
     }
 
     /**

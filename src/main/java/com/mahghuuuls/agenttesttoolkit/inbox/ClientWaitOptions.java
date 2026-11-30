@@ -44,7 +44,7 @@ public final class ClientWaitOptions {
             PlayerActionOptions.SELECT, PlayerActionOptions.USE, PlayerActionOptions.ATTACK, PlayerActionOptions.HOLD,
             PlayerActionOptions.DROP, PlayerActionOptions.INVENTORY, PlayerActionOptions.TOOLTIP,
             InputOptions.LOOK, InputOptions.FACE, InputOptions.VIEW,
-            ScreenOptions.SCREEN, ScreenOptions.CLICK, ScreenOptions.SCROLL));
+            ScreenOptions.SCREEN, ScreenOptions.CLICK, ScreenOptions.SCROLL, ScreenOptions.HOVER, ScreenOptions.POINTER));
 
     private final String[] words;
     private final String wait;

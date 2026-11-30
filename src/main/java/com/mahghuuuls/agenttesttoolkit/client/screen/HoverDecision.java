@@ -1,0 +1,75 @@
+package com.mahghuuuls.agenttesttoolkit.client.screen;
+
+/**
+ * Whether a hover saw the tooltip it expected, from plain values. Pure, so every outcome is
+ * tested without a game.
+ *
+ * <p>Only a tooltip drawn through Forge's tooltip drawing is seen. One drawn another way is not
+ * seen, which is not the same as no tooltip, so a hover without an expected item never fails on
+ * what it saw: the record says {@code tooltip=notObserved} and the reader decides.
+ */
+public final class HoverDecision {
+
+    /** An item was expected and no tooltip was seen drawn. */
+    public static final String REASON_NO_TOOLTIP = "noTooltip";
+    /** The tooltip seen was another item's, or had no item when one was expected, or the other way round. */
+    public static final String REASON_WRONG_ITEM = "wrongItem";
+    /** {@code item=none}, and what a tooltip without an item reports as its item. */
+    public static final String NO_ITEM = "none";
+    /**
+     * The longest wait past the hover's ticks for a first frame drawn with the pointer at the point.
+     * A game that draws no frame for this long (a window kept from drawing) is decided on what it saw.
+     */
+    public static final int FRAME_WAIT_TICKS = 40;
+    /** The hover was decided without a frame drawn at its point. */
+    public static final String DETAIL_NO_FRAME = "noFrame";
+    /** The pointer was let go while the hover's screen stayed, by no failure of the library: another step or a screen that was about to open. */
+    public static final String DETAIL_POINTER_LET_GO = "pointerLetGo";
+
+    private HoverDecision() {
+    }
+
+    /**
+     * Whether a hover whose ticks ran out waits on for a first frame drawn with the pointer at its
+     * point: until then no tooltip could have been seen there.
+     *
+     * @param frames the frames drawn with the pointer at the point
+     * @param waited the ticks already waited past the hover's ticks for such a frame
+     */
+    public static boolean waitsForFrame(int frames, int waited) {
+        return frames < 1 && waited < FRAME_WAIT_TICKS;
+    }
+
+    /** The detail a hover is decided with: {@link #DETAIL_NO_FRAME} when no frame was drawn at its point; null otherwise. */
+    public static String frameDetail(int frames) {
+        return frames >= 1 ? null : DETAIL_NO_FRAME;
+    }
+
+    /**
+     * Whether a hover asked to park the pointer parks it as it ends: only one that ran its course
+     * and still holds the pointer on its own screen. One cut short by another step, or whose hold
+     * a {@code pointer release} or a screen change already let go, gives the pointer back, so a
+     * release is never undone by the hover it ended.
+     */
+    public static boolean parksAtEnd(boolean parkAsked, boolean cutShort, boolean stillHeld, boolean sameScreen) {
+        return parkAsked && !cutShort && stillHeld && sameScreen;
+    }
+
+    /**
+     * @param expected the expected item's id, {@link #NO_ITEM} for a tooltip without one, or empty
+     *                 for no expectation
+     * @param seen     a tooltip was drawn through Forge's tooltip drawing during the hover
+     * @param observed the item of the last tooltip seen, {@link #NO_ITEM} for one without an item;
+     *                 ignored when none was seen
+     * @return null when the hover passes, otherwise {@link #REASON_NO_TOOLTIP} or {@link #REASON_WRONG_ITEM}
+     */
+    public static String decide(String expected, boolean seen, String observed) {
+        if (expected == null || expected.isEmpty()) {
+            return null;
+        }
+        if (!seen) {
+            return REASON_NO_TOOLTIP;
+        }
+        return expected.equals(observed) ? null : REASON_WRONG_ITEM;
+    }
+}

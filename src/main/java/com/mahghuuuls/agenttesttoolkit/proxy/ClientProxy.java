@@ -67,9 +67,10 @@ public class ClientProxy extends CommonProxy {
         com.mahghuuuls.agenttesttoolkit.client.PauseNote pauseNote = new com.mahghuuuls.agenttesttoolkit.client.PauseNote();
         MinecraftForge.EVENT_BUS.register(pauseNote);
         // And the client request channel, which steps aside while a reconnect runs,
-        // pictures a menu through the same taker, and closes a screen only while the game is paused.
+        // pictures a menu through the same taker, closes a screen only while the game is paused,
+        // and hovers or parks the pointer through the same screen steps as a world's.
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.client.menu.MenuChannel(executor, taker,
-                pauseNote));
+                pauseNote, input.screenSteps()));
         // And the tutorial's toasts set aside at the first title screen, when the key asks it.
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.client.TutorialDismiss());
         // And the checkpoint prompt panel, drawn on the HUD while the server keeps it shown.

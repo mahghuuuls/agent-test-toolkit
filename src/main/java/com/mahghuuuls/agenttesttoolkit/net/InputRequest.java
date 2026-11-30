@@ -32,6 +32,8 @@ public final class InputRequest implements IMessage {
     private double aimX;
     private double aimY;
     private double aimZ;
+    /** The trailing field of a forwarded step; empty for the client's own player's step. */
+    private String forwardedBy = "";
 
     /** For Forge, which builds the message before reading it. */
     public InputRequest() {
@@ -64,7 +66,27 @@ public final class InputRequest implements IMessage {
 
     public boolean isValid() {
         return options != null && ClientActionRequest.isValidToken(token)
-                && (!aimed || (isFinite(aimX) && isFinite(aimY) && isFinite(aimZ)));
+                && (!aimed || (isFinite(aimX) && isFinite(aimY) && isFinite(aimZ)))
+                && ForwardedBy.isValid(forwardedBy);
+    }
+
+    /**
+     * Names the player who sent this step to another player's client; empty, the default, for a
+     * step of the client's own player. Sent only to a client that reads it (see {@link ForwardedBy}).
+     */
+    public InputRequest withForwardedBy(String name) {
+        forwardedBy = name == null ? "" : name;
+        return this;
+    }
+
+    /** The player who forwarded the step; empty for the client's own player's step. */
+    public String getForwardedBy() {
+        return forwardedBy;
+    }
+
+    /** Leaves the field out for a client that said hello with an older version than reads it. */
+    void keepForwardedByFor(String helloVersion) {
+        forwardedBy = ForwardedBy.forTarget(forwardedBy, helloVersion);
     }
 
     private static boolean isFinite(double value) {
@@ -129,6 +151,7 @@ public final class InputRequest implements IMessage {
             aimY = buf.readDouble();
             aimZ = buf.readDouble();
         }
+        forwardedBy = ForwardedBy.read(buf);
         options = words == null ? null : InputOptions.parse(words);
     }
 
@@ -142,6 +165,9 @@ public final class InputRequest implements IMessage {
             buf.writeDouble(aimX);
             buf.writeDouble(aimY);
             buf.writeDouble(aimZ);
+        }
+        if (ForwardedBy.isWritten(forwardedBy)) {
+            ForwardedBy.write(buf, forwardedBy);
         }
     }
 

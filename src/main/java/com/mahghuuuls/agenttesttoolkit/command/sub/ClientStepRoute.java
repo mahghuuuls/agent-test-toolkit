@@ -118,6 +118,7 @@ final class ClientStepRoute {
     ClientRequestGate.Step gateStep(boolean logout) {
         switch (message) {
             case SCREEN:
+                return ClientRequestGate.Step.screenStep(screen);
             case INPUT:
                 return ClientRequestGate.Step.newStep(step);
             case PLAYER_ACTION:

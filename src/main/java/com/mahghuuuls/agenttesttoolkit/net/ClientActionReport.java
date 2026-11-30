@@ -41,8 +41,8 @@ public final class ClientActionReport implements IMessage {
     /** More fields arrived than a report may carry; the report is dropped. */
     private boolean tooManyFields;
 
-    /** A report carries at most this many extra fields. */
-    static final int MAX_FIELDS = 32;
+    /** A report carries at most this many extra fields; a server drops one with more. */
+    public static final int MAX_FIELDS = 32;
     /** And each value at most this many characters. */
     static final int MAX_FIELD_VALUE = 256;
     /**
@@ -52,6 +52,12 @@ public final class ClientActionReport implements IMessage {
      */
     static final java.util.List<String> FIELDS_FROM_1_10_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList("alive", "health"));
+    /**
+     * The fields a server reads only from 1.11.0: a click's fallback from the queue, and what a
+     * hover or the pointer did. Left out of a report to an older server for the same reason.
+     */
+    static final java.util.List<String> FIELDS_FROM_1_11_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("fallback", "placed", "tooltip", "picture", "restored", "parked"));
 
     /**
      * The extra fields a client may report. Fixed, so a client can neither overwrite a field the
@@ -61,13 +67,16 @@ public final class ClientActionReport implements IMessage {
 
     /**
      * The fields of a report as a server that said hello with this version reads them: all of them
-     * from 1.10.0, without the newer ones before, or before any hello. The client's own record keeps
-     * every field either way.
+     * from 1.11.0, without the ones newer than the server's version before, and without any of the
+     * newer ones before any hello. The client's own record keeps every field either way.
      */
     public static java.util.Map<String, String> fieldsFor(String serverVersion, java.util.Map<String, String> fields) {
         java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>(fields);
-        if (serverVersion == null || !ToolkitChannel.atLeast(serverVersion, ToolkitChannel.VERSION_1_10_0)) {
+        if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_10_0)) {
             out.keySet().removeAll(FIELDS_FROM_1_10_0);
+        }
+        if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_11_0)) {
+            out.keySet().removeAll(FIELDS_FROM_1_11_0);
         }
         return out;
     }
@@ -87,6 +96,7 @@ public final class ClientActionReport implements IMessage {
                     "container", "buttons", "slots", "button", "label", "x", "y", "mouse", "cursor", "cursorCount",
                     "notches"));
         names.addAll(FIELDS_FROM_1_10_0);
+        names.addAll(FIELDS_FROM_1_11_0);
         // A tooltip's lines, as many as the client reports; its own record has more.
         for (int i = 1; i <= 20; i++) {
             names.add("line" + i);

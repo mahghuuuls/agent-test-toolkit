@@ -71,7 +71,8 @@ class PackageRulesTest {
             "client/PanelLayout.java", "wait/PromptPanels.java", "client/PressStages.java", "client/QueueChoice.java",
             "client/TooltipCapture.java", "integration/baubles/BaubleEquipCalls.java",
             "command/BuiltInTolerance.java", "wait/ClientWaitDecision.java", "inbox/ClientWaitOptions.java",
-            "client/ChatHistory.java", "inspect/NbtPath.java"};
+            "client/ChatHistory.java", "inspect/NbtPath.java", "client/PointerPixels.java",
+            "client/screen/HoverDecision.java", "client/screen/ClickRoute.java"};
 
     /**
      * The roots a source file may import from. Another loader's or mod's classes are reached by
@@ -100,6 +101,16 @@ class PackageRulesTest {
      */
     private static final Pattern BRIDGE_LOOKUP = Pattern.compile("\\bIntegrations\\s*\\.\\s*baubles\\s*\\(");
     private static final String BRIDGE_ACCESS = "command/sub/BaublesAccess.java";
+    /**
+     * The input libraries' own state reached by name: a private field of LWJGL's mouse or keyboard,
+     * or Cleanroom's main window. One place per backend, so a change of a library's insides is
+     * met in one file each.
+     */
+    private static final Pattern INPUT_LIBRARY_STATE =
+            Pattern.compile("\\b(?:Mouse|Keyboard)\\.class\\s*\\.\\s*getDeclaredField\\s*\\(|\\bCleanroomWindow\\s*\\.\\s*main\\s*\\(");
+    /** The input steps' backends: the pointer, the two queues, and the keyboard's key state. */
+    private static final Set<String> INPUT_LIBRARY_OWNERS = new HashSet<String>(Arrays.asList(
+            "client/Pointer.java", "client/KeyQueue.java", "client/MouseQueue.java", "client/RawKeys.java"));
 
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
@@ -145,6 +156,9 @@ class PackageRulesTest {
         }
         if (EVENT_FLAG_CALL.matcher(code).find()) {
             out.add(unixPath + ": calls isEventBlocked directly");
+        }
+        if (!INPUT_LIBRARY_OWNERS.contains(unixPath) && INPUT_LIBRARY_STATE.matcher(code).find()) {
+            out.add(unixPath + ": reaches an input library's own state outside its backend");
         }
         if (!BRIDGE_ACCESS.equals(unixPath) && BRIDGE_LOOKUP.matcher(code).find()) {
             out.add(unixPath + ": asks Integrations for the Baubles bridge instead of " + BRIDGE_ACCESS);
@@ -291,6 +305,20 @@ class PackageRulesTest {
                 "the wait outcomes stay pure");
         assertFalse(violations("inspect/NbtPath.java", "import net.minecraft.nbt.NBTTagCompound;").isEmpty(),
                 "the path grammar stays pure");
+        assertFalse(violations("client/screen/HoverStep.java",
+                "Field x = Mouse.class.getDeclaredField(\"x\");").isEmpty(), "the pointer's field outside Pointer");
+        assertFalse(violations("client/QueuedScreenClick.java",
+                "Object window = RawKeys.CleanroomWindow.main();").isEmpty(), "Cleanroom's window outside a backend");
+        assertTrue(violations("client/Pointer.java",
+                "Field x = Mouse.class.getDeclaredField(\"x\"); Object w = RawKeys.CleanroomWindow.main();").isEmpty(),
+                "inside the pointer's backends");
+        assertTrue(violations("client/menu/QuestionWatch.java",
+                "Field field = GuiNotification.class.getDeclaredField(\"query\");").isEmpty(),
+                "a screen's own field is no input library's");
+        assertFalse(violations("client/screen/HoverDecision.java", "import net.minecraft.item.ItemStack;").isEmpty(),
+                "the hover's expectation stays pure");
+        assertFalse(violations("client/PointerPixels.java", "import net.minecraft.client.Minecraft;").isEmpty(),
+                "the pointer's conversion stays pure");
         assertTrue(violations("wait/ClientReports.java",
                 "import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;").isEmpty(),
                 "the waits listen to the client reports");

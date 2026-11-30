@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.client.menu;
 
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
+import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -16,7 +17,8 @@ import java.util.regex.Pattern;
  * <p>Pure: no Minecraft or Forge class, so the rule deciding what a file dropped into the folder
  * may make the client do is unit-tested without a game. Only the channel's own steps exist;
  * anything else is refused before the client acts. The arguments of {@code create} are checked
- * by {@link WorldOptions}, and what a picture leaves out by {@link HideSet}.
+ * by {@link WorldOptions}, what a picture leaves out by {@link HideSet}, and the words of
+ * {@code hover} and {@code pointer} by {@link ScreenOptions}, as the same steps in a world are.
  */
 public final class MenuRequest {
 
@@ -32,6 +34,10 @@ public final class MenuRequest {
     public static final String SCREENSHOT = "screenshot";
     /** Show one mod's entry in the Mods list, and picture it when asked. */
     public static final String MODS = "mods";
+    /** Hold the game's pointer over a point of the menu on screen, as {@code client hover} does in a world. */
+    public static final String HOVER = ScreenOptions.HOVER;
+    /** Park the game's pointer or let it go, as {@code client pointer} does in a world. */
+    public static final String POINTER = ScreenOptions.POINTER;
 
     /** {@code open}'s option: what to do when the world asks a question as it opens. */
     public static final String OPTION_ON_QUESTION = "onQuestion";
@@ -81,6 +87,8 @@ public final class MenuRequest {
     private String hide = "";
     /** {@code mods}: the picture's label; empty for none. */
     private String screenshot = "";
+    /** {@code hover}, {@code pointer}: the step's words as a world's step reads them; null for the others. */
+    private ScreenOptions screenOptions;
 
     private MenuRequest(String id, String line, String step, List<String> args, String refusal, String detail) {
         this.id = id;
@@ -150,6 +158,18 @@ public final class MenuRequest {
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
             return withOptions(id, line, verb, args, true);
+        }
+        if (HOVER.equals(verb) || POINTER.equals(verb)) {
+            String[] stepWords = Arrays.copyOf(words, words.length);
+            stepWords[0] = verb;
+            ScreenOptions options = ScreenOptions.parse(stepWords);
+            if (options == null || options.getDelay() > 0) {
+                // A wait before the step belongs to a server's tick; the channel takes a step when it reads it.
+                return refused(id, line, verb, REASON_BAD_ARGUMENTS);
+            }
+            MenuRequest request = accepted(id, line, verb, args);
+            request.screenOptions = options;
+            return request;
         }
         if (CONNECT.equals(verb)) {
             return args.size() == 1 && ADDRESS.matcher(args.get(0)).matches()
@@ -266,5 +286,10 @@ public final class MenuRequest {
     /** {@code mods}: the picture's label; empty for no picture. */
     public String getScreenshot() {
         return screenshot;
+    }
+
+    /** {@code hover}, {@code pointer}: the parsed step; null for the channel's other steps. */
+    public ScreenOptions getScreenOptions() {
+        return screenOptions;
     }
 }

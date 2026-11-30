@@ -53,21 +53,24 @@ final class ClientRequestGate {
         final boolean logout;
         /** What a player action's screenshot leaves out, as written; empty for nothing. */
         final String hide;
+        /** A screen click names its route, a word only a 1.11.0 client parses. */
+        final boolean routeGiven;
 
-        private Step(String name, Kind kind, boolean logout, String hide) {
+        private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven) {
             this.name = name;
             this.kind = kind;
             this.logout = logout;
             this.hide = hide == null ? "" : hide;
+            this.routeGiven = routeGiven;
         }
 
         static Step lifecycle(String name, boolean logout) {
-            return new Step(name, Kind.LIFECYCLE, logout, "");
+            return new Step(name, Kind.LIFECYCLE, logout, "", false);
         }
 
         /** A player action whose screenshot leaves out this set ({@code screenshotHide}); empty for none. */
         static Step playerAction(String name, String hide) {
-            return new Step(name, Kind.PLAYER_ACTION, false, hide);
+            return new Step(name, Kind.PLAYER_ACTION, false, hide, false);
         }
 
         /** A player action whose screenshot leaves the chat or the HUD out, or nothing: the 1.8.0 values. */
@@ -76,7 +79,12 @@ final class ClientRequestGate {
         }
 
         static Step newStep(String name) {
-            return new Step(name, Kind.NEW_STEP, false, "");
+            return new Step(name, Kind.NEW_STEP, false, "", false);
+        }
+
+        /** A step on the open screen, whose words decide the version it needs. */
+        static Step screenStep(ScreenOptions options) {
+            return new Step(options.getStep(), Kind.NEW_STEP, false, "", !options.getRoute().isEmpty());
         }
 
         /** A lifecycle step or a player action, told apart by its name, as the command words are. */
@@ -108,19 +116,28 @@ final class ClientRequestGate {
     /** The first toolkit that says hello and takes a client step; the mod list already proves it. */
     static final int[] FIRST_VERSION = {1, 4, 0};
 
+    /**
+     * The steps of the new message families that only a 1.11.0 client parses: an older one would
+     * answer them {@code badArguments}, so they are refused at once with the versions instead.
+     */
+    static final java.util.List<String> STEPS_FROM_1_11_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList(ScreenOptions.HOVER, ScreenOptions.POINTER));
+
     private ClientRequestGate() {
     }
 
     /**
      * The toolkit version a client needs for this step: the input and screen steps need the
-     * message only 1.9.0 reads; a player action needs 1.7.0, or what its screenshot's {@code hide}
+     * message only 1.9.0 reads, and a hover, the pointer and a click that names its route the words
+     * only 1.11.0 parses; a player action needs 1.7.0, or what its screenshot's {@code hide}
      * needs when that is more; a reconnect's logout 1.7.0; a quit 1.5.0; any other step the first
      * version.
      */
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
-                return ToolkitChannel.VERSION_1_9_0;
+                return STEPS_FROM_1_11_0.contains(step.name) || step.routeGiven
+                        ? ToolkitChannel.VERSION_1_11_0 : ToolkitChannel.VERSION_1_9_0;
             case PLAYER_ACTION:
                 return step.hide.isEmpty() ? ToolkitChannel.VERSION_1_7_0 : hideVersion(step.hide);
             default:

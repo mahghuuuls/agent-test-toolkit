@@ -4,10 +4,10 @@ import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 
 /**
- * The backend of one input queue, the mouse's or the keyboard's, for this launch: LWJGL 2's if
- * this game has it, else Cleanroom's, looked for once the device exists. A backend that fails
- * while an event is added is refused for the rest of the launch (see {@link RouteState}), so a
- * half-working reflection is never tried again.
+ * The backend of one input queue, the mouse's or the keyboard's, or of the game's pointer, for
+ * this launch: LWJGL 2's if this game has it, else Cleanroom's, looked for once the device exists.
+ * A backend that fails while an event is added is refused for the rest of the launch (see
+ * {@link RouteState}), so a half-working reflection is never tried again.
  *
  * <p>Also the one place where an event is fitted into LWJGL 2's read buffer, which both queues
  * share in layout: the unread events run from the position to the limit, and a new one goes

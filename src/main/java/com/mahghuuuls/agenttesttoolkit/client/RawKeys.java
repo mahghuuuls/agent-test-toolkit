@@ -69,6 +69,24 @@ interface RawKeys {
             STATE.fail(failure.getClass().getSimpleName());
         }
 
+        /**
+         * Writes one key's state. A key goes down only while the backend works; it is let go
+         * through the backend that set it even after that backend failed, so no key stays down
+         * (Cleanroom's window keeps a key down until something changes it). A write that fails
+         * refuses the route from then on.
+         */
+        static void write(int keyCode, boolean down) {
+            RawKeys keys = down ? get() : resolved();
+            if (keys == null) {
+                return;
+            }
+            try {
+                keys.setDown(keyCode, down);
+            } catch (RuntimeException failure) {
+                failed(failure);
+            }
+        }
+
         private static RawKeys find() {
             String lwjgl2Failure;
             try {
