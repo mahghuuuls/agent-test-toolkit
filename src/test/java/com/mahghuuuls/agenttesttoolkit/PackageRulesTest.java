@@ -76,7 +76,9 @@ class PackageRulesTest {
             "client/screen/TypeKeys.java", "client/screen/TypeStep.java", "client/menu/WorldQuit.java",
             "client/menu/ChannelAnswer.java", "client/WorldLeave.java", "client/WaitingSteps.java",
             "wait/ServerSeenDecision.java", "client/HudHeightFilter.java", "client/CameraFields.java",
-            "wait/RandomTickRule.java", "hold/HoldDrift.java", "wait/RandomTickTally.java"};
+            "wait/RandomTickRule.java", "hold/HoldDrift.java", "wait/RandomTickTally.java",
+            "observe/OwnerRule.java", "observe/RemovalReason.java", "observe/SpawnFields.java",
+            "observe/TravelMemory.java", "observe/damage/ImpactMemory.java"};
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -236,7 +238,7 @@ class PackageRulesTest {
         assertEquals(new ArrayList<String>(), found);
         // The paths were read as the rules name them, so the rules were applied at all.
         assertTrue(clientFiles >= 5, "client files reached: " + clientFiles);
-        assertTrue(pureFiles >= 37, "pure files reached: " + pureFiles);
+        assertTrue(pureFiles >= 57, "pure files reached: " + pureFiles);
         assertTrue(new File(MAIN, "inbox/PlayerActionOptions.java").isFile(), "a pure class the list names exists");
     }
 
@@ -366,5 +368,13 @@ class PackageRulesTest {
                 "the random-tick rule stays pure");
         assertFalse(violations("hold/HoldDrift.java", "import net.minecraft.entity.player.EntityPlayerMP;").isEmpty(),
                 "the drift rule stays pure");
+        assertFalse(violations("observe/OwnerRule.java", "import net.minecraft.util.DamageSource;").isEmpty(),
+                "the owner rule stays pure");
+        assertFalse(violations("observe/RemovalReason.java", "import net.minecraft.entity.Entity;").isEmpty(),
+                "the removal reasons stay pure");
+        assertFalse(violations("observe/SpawnFields.java", "import net.minecraft.item.ItemStack;").isEmpty(),
+                "the spawn fields are built from plain values");
+        assertFalse(violations("fixture/FixtureOwnership.java", "import net.minecraft.entity.Entity;").isEmpty(),
+                "the fixture decision, the copied-tag cases with it, stays pure");
     }
 }

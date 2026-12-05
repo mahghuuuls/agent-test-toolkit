@@ -1,7 +1,9 @@
 package com.mahghuuuls.agenttesttoolkit.inspect;
 
+import com.mahghuuuls.agenttesttoolkit.logging.EntityNames;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
+import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.command.CommandException;
@@ -15,10 +17,14 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
+import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
+
+import java.lang.reflect.Field;
 
 /**
  * Builds inspection records from current generic game state.
@@ -34,6 +40,16 @@ import net.minecraft.world.World;
  * empty. An inspection must not fail merely because a target has no health.
  */
 public final class Inspectors {
+
+    /**
+     * {@code EntityLivingBase.lastDamage}: the highest damage of the current invulnerability
+     * window. Protected with no getter, so read by its obfuscated name, which the helper maps to
+     * the development name in a development run.
+     */
+    private static final String LAST_DAMAGE = "field_110153_bc";
+
+    private static volatile Field lastDamage;
+    private static volatile boolean lastDamageUnreadable;
 
     private Inspectors() {
     }
@@ -97,9 +113,65 @@ public final class Inspectors {
         if (entity instanceof EntityLivingBase) {
             addLivingState(record, (EntityLivingBase) entity);
             addPotionEffects(record, (EntityLivingBase) entity);
+            addHurtState(record, (EntityLivingBase) entity);
         }
         Riding.addTo(record, entity);
         return record;
+    }
+
+    /**
+     * The game's own memory of being hurt: the red flash, the invulnerability window, the amount
+     * that window resists, and the last source while the game keeps it (40 ticks, and only for
+     * damage that got through).
+     */
+    private static void addHurtState(LogRecord record, EntityLivingBase living) {
+        record.add("hurtTime", living.hurtTime);
+        record.add("maxHurtTime", living.maxHurtTime);
+        record.add("hurtResistantTime", living.hurtResistantTime);
+        Field field = lastDamageField();
+        if (field != null) {
+            try {
+                record.addDecimal("lastDamage", field.getFloat(living));
+            } catch (IllegalAccessException | RuntimeException unread) {
+                // Left out rather than guessed; the field was found, so this is not expected,
+                // and it is reported once per launch through the same flag as a missing field.
+                markLastDamageUnreadable(unread);
+            }
+        }
+        DamageSource last = living.getLastDamageSource();
+        if (last != null) {
+            record.add("lastDamageType", last.getDamageType());
+            EntityNames.add(record, "lastDamageTrueSource", last.getTrueSource());
+        }
+    }
+
+    /** The {@code lastDamage} field, or null when it cannot be found; the first failure writes one {@code ERROR}. */
+    private static Field lastDamageField() {
+        Field field = lastDamage;
+        if (field != null || lastDamageUnreadable) {
+            return field;
+        }
+        try {
+            field = ObfuscationReflectionHelper.findField(EntityLivingBase.class, LAST_DAMAGE);
+            lastDamage = field;
+            return field;
+        } catch (RuntimeException e) {
+            markLastDamageUnreadable(e);
+            return null;
+        }
+    }
+
+    /**
+     * Stops further reads of {@code lastDamage} and writes the one {@code ERROR} of this launch,
+     * whether the field could not be found or a found field could not be read.
+     */
+    private static synchronized void markLastDamageUnreadable(Exception cause) {
+        if (lastDamageUnreadable) {
+            return;
+        }
+        lastDamageUnreadable = true;
+        lastDamage = null;
+        ToolkitLog.error("An entity's lastDamage cannot be read; entity inspections leave it out", cause.toString());
     }
 
     /** Refuses an unloaded position, as {@link LoadedPositions#require} does, before reading. */

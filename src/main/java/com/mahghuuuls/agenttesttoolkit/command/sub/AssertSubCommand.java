@@ -425,7 +425,7 @@ public final class AssertSubCommand implements SubCommand {
         Entity entity = EntityTarget.requireExactlyOne(server, sender, args[1]);
         record.add("predicate", "entity." + form);
         record.add("targetUuid", entity.getUniqueID().toString());
-        record.add("entity", com.mahghuuuls.agenttesttoolkit.inspect.Riding.typeOf(entity));
+        record.add("entity", com.mahghuuuls.agenttesttoolkit.logging.EntityNames.typeOf(entity));
         if ("passengers".equals(form)) {
             return Assertions.count(CommandBase.parseLong(args[3], 0L, Long.MAX_VALUE),
                     entity.getPassengers().size());
@@ -587,7 +587,7 @@ public final class AssertSubCommand implements SubCommand {
         if ("riding".equals(form)) {
             // Offline is its own observation here, never read as riding nothing.
             if (player != null && player.getRidingEntity() != null) {
-                record.add("vehicle", com.mahghuuuls.agenttesttoolkit.inspect.Riding.typeOf(player.getRidingEntity()));
+                record.add("vehicle", com.mahghuuuls.agenttesttoolkit.logging.EntityNames.typeOf(player.getRidingEntity()));
             }
             return Assertions.riding(args[3], player != null,
                     player == null ? null : com.mahghuuuls.agenttesttoolkit.inspect.Riding.vehicleUuid(player));

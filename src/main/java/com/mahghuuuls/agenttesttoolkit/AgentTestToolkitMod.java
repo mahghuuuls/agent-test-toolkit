@@ -103,6 +103,8 @@ public class AgentTestToolkitMod {
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.observe.OperatorDeathObserver());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.observe.ItemPickupObserver());
         MinecraftForge.EVENT_BUS.register(new EntitySpawnObserver());
+        // Adds itself to each server world as it loads; Forge has no event for an entity leaving.
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.observe.RemovalListener());
         MinecraftForge.EVENT_BUS.register(damageObserver);
         com.mahghuuuls.agenttesttoolkit.logging.PendingRecords.install(damageObserver);
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.fixture.FixtureRemovals());

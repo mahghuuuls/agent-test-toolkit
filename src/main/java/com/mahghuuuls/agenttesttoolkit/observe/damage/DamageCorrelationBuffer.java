@@ -60,9 +60,10 @@ public final class DamageCorrelationBuffer<T> {
      */
     public DamageCorrelation onAttack(T target, long worldTick, int dimension, String side,
                                       String sessionName, long sessionTick, String source,
-                                      double amountRaw, double healthBefore) {
+                                      double amountRaw, double healthBefore,
+                                      DamageCorrelation.Sources sources) {
         DamageCorrelation correlation = new DamageCorrelation(
-                worldTick, dimension, side, sessionName, sessionTick, source, amountRaw, healthBefore);
+                worldTick, dimension, side, sessionName, sessionTick, source, amountRaw, healthBefore, sources);
         pending.add(new Entry<T>(target, correlation));
         return correlation;
     }

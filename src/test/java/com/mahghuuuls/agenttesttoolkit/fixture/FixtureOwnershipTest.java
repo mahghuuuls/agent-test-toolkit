@@ -8,25 +8,35 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * What {@code fixture claim} may do, decided by the tag alone (REQ-209, CYCLE-005 intake D1).
+ * What {@code fixture claim} may do, decided by the tag, with the cache naming which entity a
+ * handle is: a carrier is adopted only when it is the cached entity or nothing is cached, and a
+ * cached handle's tag on another entity is a copy, refused with both UUIDs.
  */
 class FixtureOwnershipTest {
 
     private static final String PIG = "11111111-1111-1111-1111-111111111111";
     private static final String COW = "22222222-2222-2222-2222-222222222222";
+    private static final String COPY = "33333333-3333-3333-3333-333333333333";
 
     private static List<String> tags(String... tags) {
         return Arrays.asList(tags);
     }
 
+    /** A decision with at most the requested handle cached. */
     private static Decision decide(String session, String handle, String uuid, List<String> tags,
                                    Cached cached, String cachedUuid, String other) {
-        return FixtureOwnership.decide(session, handle, uuid, tags, cached, cachedUuid, other);
+        Map<String, String> cache = new HashMap<String, String>();
+        if (cachedUuid != null) {
+            cache.put(handle, cachedUuid);
+        }
+        return FixtureOwnership.decide(session, handle, uuid, tags, cached, cache, other);
     }
 
     @Test
@@ -34,7 +44,7 @@ class FixtureOwnershipTest {
     void claim() {
         Decision d = decide("s", "a", PIG, Collections.<String>emptyList(), Cached.NONE, null, null);
         assertEquals(Kind.CLAIM, d.kind);
-        assertEquals("devtool.fx.s.a", d.detail);
+        assertEquals("devtool.fx.s.a", d.field(Decision.TAG));
     }
 
     @Test
@@ -47,10 +57,19 @@ class FixtureOwnershipTest {
     }
 
     @Test
-    @DisplayName("a stale cache entry does not block adoption")
-    void adoptOverStaleCache() {
+    @DisplayName("changed: the tag on an entity other than a stale cached one is a copy, no longer adopted")
+    void staleCacheNoLongerAdopts() {
         Decision d = decide("s", "a", PIG, tags("devtool.fx.s.a"), Cached.STALE, COW, null);
-        assertEquals(Kind.ADOPT, d.kind);
+        assertEquals(Kind.COPIED_TAG, d.kind);
+        assertEquals(COW, d.field(Decision.CACHED_UUID));
+        assertEquals(PIG, d.field(Decision.CARRIER_UUID));
+    }
+
+    @Test
+    @DisplayName("a stale cache entry does not block a fresh claim of an untagged entity")
+    void staleCacheAllowsFreshClaim() {
+        assertEquals(Kind.CLAIM,
+                decide("s", "a", PIG, Collections.<String>emptyList(), Cached.STALE, COW, null).kind);
     }
 
     @Test
@@ -58,7 +77,7 @@ class FixtureOwnershipTest {
     void otherHandle() {
         Decision d = decide("s", "b", PIG, tags("devtool.fx.s.a"), Cached.NONE, null, null);
         assertEquals(Kind.OTHER_HANDLE, d.kind);
-        assertEquals("a", d.detail);
+        assertEquals("a", d.field(Decision.OTHER_HANDLE));
     }
 
     @Test
@@ -66,7 +85,7 @@ class FixtureOwnershipTest {
     void handleOnOtherEntity() {
         Decision d = decide("s", "a", PIG, Collections.<String>emptyList(), Cached.NONE, null, COW);
         assertEquals(Kind.HANDLE_TAKEN, d.kind);
-        assertEquals(COW, d.detail);
+        assertEquals(COW, d.field(Decision.UUID));
     }
 
     @Test
@@ -137,12 +156,66 @@ class FixtureOwnershipTest {
         assertEquals(Cached.UNLOADED, FixtureOwnership.cachedFrom(false, false, false, false, false));
     }
 
+    // --- A copied tag: the cases of a tag copied by NBT onto a new entity --------------------
+    // The cow was claimed as a; a mod made a new entity (the copy) from its NBT, tags included.
+
     @Test
-    @DisplayName("the review's S1 case: a stale cache entry and the tag on the claimed entity adopt it")
-    void staleCacheThenAdopt() {
-        // The cache says a = cow, the cow is gone from a loaded place, and the pig carries the
+    @DisplayName("changed: the copy with the original gone from a loaded place is refused, not adopted")
+    void copyWithOriginalGone() {
+        // The cache says a = cow, the cow is gone from a loaded place, and the copy carries the
         // tag. The cache entry is read before any refill, so the decision sees STALE.
         Cached cached = FixtureOwnership.cachedFrom(false, false, false, true, true);
-        assertEquals(Kind.ADOPT, decide("s", "a", PIG, tags("devtool.fx.s.a"), cached, COW, null).kind);
+        Decision d = decide("s", "a", COPY, tags("devtool.fx.s.a"), cached, COW, null);
+        assertEquals(Kind.COPIED_TAG, d.kind);
+        assertEquals("devtool.fx.s.a", d.field(Decision.TAG));
+        assertEquals(COW, d.field(Decision.CACHED_UUID));
+        assertEquals(COPY, d.field(Decision.CARRIER_UUID));
+    }
+
+    @Test
+    @DisplayName("changed: the copy with the original loaded, or in an unloaded place, is a copy, not a taken handle")
+    void copyWithOriginalLoadedOrUnloaded() {
+        assertEquals(Kind.COPIED_TAG,
+                decide("s", "a", COPY, tags("devtool.fx.s.a"), Cached.CONFIRMED, COW, COW).kind);
+        assertEquals(Kind.COPIED_TAG,
+                decide("s", "a", COPY, tags("devtool.fx.s.a"), Cached.UNLOADED, COW, null).kind);
+    }
+
+    @Test
+    @DisplayName("changed: claiming the copy under another handle names the copy, not only the other handle")
+    void copyClaimedUnderAnotherHandle() {
+        Map<String, String> cache = new HashMap<String, String>();
+        cache.put("a", COW);
+        Decision d = FixtureOwnership.decide("s", "b", COPY, tags("devtool.fx.s.a"), Cached.NONE, cache, null);
+        assertEquals(Kind.COPIED_TAG, d.kind);
+        assertEquals("devtool.fx.s.a", d.field(Decision.TAG), "the tag names the handle the copy carries");
+        assertEquals(COW, d.field(Decision.CACHED_UUID));
+        assertEquals(COPY, d.field(Decision.CARRIER_UUID));
+    }
+
+    @Test
+    @DisplayName("claiming a third entity under a handle whose tag is on a copy names the copy as the carrier")
+    void thirdEntityWhileCopyCarries() {
+        Decision d = decide("s", "a", PIG, Collections.<String>emptyList(), Cached.STALE, COW, COPY);
+        assertEquals(Kind.COPIED_TAG, d.kind);
+        assertEquals(COW, d.field(Decision.CACHED_UUID));
+        assertEquals(COPY, d.field(Decision.CARRIER_UUID));
+    }
+
+    @Test
+    @DisplayName("the cached entity itself is still adopted: a dimension trip or a chunk reload keeps its UUID")
+    void sameUuidIsNoCopy() {
+        assertEquals(Kind.ADOPT,
+                decide("s", "a", COW, tags("devtool.fx.s.a"), Cached.UNLOADED, COW, null).kind);
+        assertEquals(Kind.ALREADY_CLAIMED,
+                decide("s", "a", COW, tags("devtool.fx.s.a"), Cached.CONFIRMED, COW, null).kind);
+    }
+
+    @Test
+    @DisplayName("with nothing cached, a carrier is adopted and another handle's tag is only another handle")
+    void nothingCachedIsNoCopy() {
+        assertEquals(Kind.ADOPT, decide("s", "a", COPY, tags("devtool.fx.s.a"), Cached.NONE, null, null).kind);
+        assertEquals(Kind.OTHER_HANDLE,
+                decide("s", "b", COPY, tags("devtool.fx.s.a"), Cached.NONE, null, null).kind);
     }
 }

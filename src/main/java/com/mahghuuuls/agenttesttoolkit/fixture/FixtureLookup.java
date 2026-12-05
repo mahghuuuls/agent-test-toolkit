@@ -26,36 +26,49 @@ import java.util.UUID;
  * {@code removing}, never put back in the cache, and never counted as holding the handle, so a
  * fixture cleared a moment ago cannot come back through the scan.
  *
+ * <p>A living carrier whose UUID is not the cached one is never put in the cache: the handle is
+ * {@code mismatch}, with both UUIDs, until the agent releases it or claims again. A fixture that
+ * changed dimension keeps its UUID, so it is still the cached entity.
+ *
  * <p>Nothing here loads a chunk. A fixture in an unloaded chunk is data on disk and can only
  * be reported as unloaded.
  */
 public final class FixtureLookup {
 
     public enum State {
-        LOADED, REMOVING, UNTAGGED, UNLOADED, ABSENT, UNKNOWN, DUPLICATE;
+        LOADED, REMOVING, UNTAGGED, UNLOADED, ABSENT, UNKNOWN, DUPLICATE,
+        /** The one living carrier of the tag is not the cached entity: a copy of the tag. */
+        MISMATCH;
 
         public String recordName() {
             return name().toLowerCase(Locale.ROOT);
         }
     }
 
-    /** One handle's answer: its state, and the entity when one was found. */
+    /**
+     * One handle's answer: its state, and the entity when one was found. For {@code mismatch},
+     * {@code uuid} is the cached UUID, {@code entity} the cached entity when it is loaded, and
+     * {@code carrier} the other entity that carries the tag.
+     */
     public static final class Found {
         public final State state;
         public final Entity entity;
         public final String uuid;
         /** For {@code duplicate}: every living carrier's UUID, comma separated. */
         public final String carriers;
+        /** For {@code mismatch}: the carrier that is not the cached entity. */
+        public final Entity carrier;
 
         Found(State state, Entity entity, String uuid) {
-            this(state, entity, uuid, null);
+            this(state, entity, uuid, null, null);
         }
 
-        Found(State state, Entity entity, String uuid, String carriers) {
+        Found(State state, Entity entity, String uuid, String carriers, Entity carrier) {
             this.state = state;
             this.entity = entity;
             this.uuid = uuid;
             this.carriers = carriers;
+            this.carrier = carrier;
         }
     }
 
@@ -112,9 +125,11 @@ public final class FixtureLookup {
      * Where the fixture under this handle is now, or null when neither the cache nor any loaded
      * entity knows the handle.
      *
-     * <p>Two living carriers of one tag are {@code duplicate}, whatever the cache says. A cached
-     * fixture in an unloaded place keeps its handle. Otherwise a single living carrier is the
-     * fixture and refills the cache; a dead one is {@code removing}; a cached entity that lost
+     * <p>Two living carriers of one tag are {@code duplicate}, whatever the cache says. One
+     * living carrier that is not the cached entity is {@code mismatch}, wherever the cached one
+     * is, and the cache is left as it was. A cached fixture in an unloaded place keeps its handle.
+     * Otherwise a single living carrier is the fixture and refills the cache (it is the cached
+     * entity, or nothing was cached); a dead one is {@code removing}; a cached entity that lost
      * its tag, with no other carrier, is {@code untagged}.
      */
     public Found resolve(String handle) {
@@ -132,7 +147,10 @@ public final class FixtureLookup {
                 uuids.append(entity.getUniqueID());
             }
             return new Found(State.DUPLICATE, living.get(0), living.get(0).getUniqueID().toString(),
-                    uuids.toString());
+                    uuids.toString(), null);
+        }
+        if (living.size() == 1 && cachedUuid != null && !cachedUuid.equals(living.get(0).getUniqueID().toString())) {
+            return new Found(State.MISMATCH, cached, cachedUuid, null, living.get(0));
         }
         if (cachedUuid != null && cached == null && !placeLoaded(cachedUuid)) {
             ToolkitState.FixturePlace place = ToolkitState.getFixturePlace(cachedUuid);
@@ -178,14 +196,26 @@ public final class FixtureLookup {
                 ToolkitState.getFixturePlace(cachedUuid) != null, placeLoaded(cachedUuid));
     }
 
-    /** Another living loaded entity carrying this handle's tag, or null. */
+    /**
+     * Another living loaded entity carrying this handle's tag, or null. One that is not the cached
+     * entity is named first, so a copy of the tag is seen whatever order the worlds list them in.
+     */
     public String otherCarrier(String handle, Entity besides) {
+        String cachedUuid = ToolkitState.getFixtureUuid(handle);
+        String first = null;
         for (Entity entity : livingCarriers(handle)) {
-            if (entity != besides) {
-                return entity.getUniqueID().toString();
+            if (entity == besides) {
+                continue;
+            }
+            String uuid = entity.getUniqueID().toString();
+            if (!uuid.equals(cachedUuid)) {
+                return uuid;
+            }
+            if (first == null) {
+                first = uuid;
             }
         }
-        return null;
+        return first;
     }
 
     private List<Entity> livingCarriers(String handle) {

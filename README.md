@@ -88,9 +88,9 @@ Turn it on with `B:enabled=true` under `inbox` in the configuration, in a develo
 
 ### Event logging
 
-Nine categories, all off by default:
+Eleven categories, all off by default:
 
-`block_place`, `block_break`, `entity_spawn`, `entity_death`, `entity_damage`, `player_interaction`, `entity_interaction`, `item_use`, `item_pickup`
+`block_place`, `block_break`, `entity_spawn`, `entity_death`, `entity_damage`, `player_interaction`, `entity_interaction`, `item_use`, `item_pickup`, `entity_remove`, `entity_join_cancelled`
 
 ```
 /devtool log entity_damage on arena

@@ -1,10 +1,8 @@
 package com.mahghuuuls.agenttesttoolkit.inspect;
 
+import com.mahghuuuls.agenttesttoolkit.logging.EntityNames;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityList;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.ResourceLocation;
 
 import java.util.List;
 
@@ -15,7 +13,7 @@ import java.util.List;
 public final class Riding {
 
     /** The word for no vehicle, in records and in a riding assertion. */
-    public static final String NONE = "none";
+    public static final String NONE = EntityNames.NONE;
 
     private Riding() {
     }
@@ -26,10 +24,7 @@ public final class Riding {
      */
     public static void addTo(LogRecord record, Entity entity) {
         Entity vehicle = entity.getRidingEntity();
-        record.add("vehicle", vehicle == null ? NONE : typeOf(vehicle));
-        if (vehicle != null) {
-            record.add("vehicleUuid", vehicle.getUniqueID().toString());
-        }
+        EntityNames.add(record, "vehicle", vehicle);
         List<Entity> passengers = entity.getPassengers();
         record.add("passengers", passengers.size());
         if (!passengers.isEmpty()) {
@@ -52,15 +47,4 @@ public final class Riding {
         return out.toString();
     }
 
-    /**
-     * An entity's registry id; a player has none, so {@code minecraft:player}, as the toolkit's other
-     * records name a player; an unregistered entity, its class's simple name.
-     */
-    public static String typeOf(Entity entity) {
-        if (entity instanceof EntityPlayer) {
-            return "minecraft:player";
-        }
-        ResourceLocation id = EntityList.getKey(entity);
-        return id == null ? entity.getClass().getSimpleName() : id.toString();
-    }
 }

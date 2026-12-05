@@ -27,6 +27,73 @@ public final class DamageCorrelation {
     /** Observed but stopped before application, by cancellation or invulnerability. */
     public static final String OUTCOME_NOT_APPLIED = "NOT_APPLIED";
 
+    /**
+     * Who was behind a hit, read at the attack as plain text.
+     *
+     * <p>Text rather than entities, because the record is written up to a tick later, by when an
+     * arrow may have been picked up or a shooter logged out; holding the entities would also keep
+     * them from being collected with their world.
+     */
+    public static final class Sources {
+
+        /** No entity behind the hit: a fall, lava, plain magic. */
+        public static final Sources NONE = new Sources(null, null, null, null, false, null, null);
+
+        private final String immediateType;
+        private final String immediateUuid;
+        private final String trueType;
+        private final String trueUuid;
+        private final boolean ownerUnknown;
+        private final String projectileType;
+        private final String projectileUuid;
+
+        /**
+         * @param immediateType  the immediate source's type, or null when there is none
+         * @param trueType       the true source's type, or null when there is none
+         * @param ownerUnknown   an indirect source whose shooter the game could not name
+         * @param projectileType a projectile seen hitting the target in this tick that neither
+         *                       source names, or null
+         */
+        public Sources(String immediateType, String immediateUuid, String trueType, String trueUuid,
+                       boolean ownerUnknown, String projectileType, String projectileUuid) {
+            this.immediateType = immediateType;
+            this.immediateUuid = immediateUuid;
+            this.trueType = trueType;
+            this.trueUuid = trueUuid;
+            this.ownerUnknown = ownerUnknown;
+            this.projectileType = projectileType;
+            this.projectileUuid = projectileUuid;
+        }
+
+        public String getImmediateType() {
+            return immediateType;
+        }
+
+        public String getImmediateUuid() {
+            return immediateUuid;
+        }
+
+        public String getTrueType() {
+            return trueType;
+        }
+
+        public String getTrueUuid() {
+            return trueUuid;
+        }
+
+        public boolean isOwnerUnknown() {
+            return ownerUnknown;
+        }
+
+        public String getProjectileType() {
+            return projectileType;
+        }
+
+        public String getProjectileUuid() {
+            return projectileUuid;
+        }
+    }
+
     private final long worldTick;
     private final int dimension;
     private final String side;
@@ -35,6 +102,7 @@ public final class DamageCorrelation {
     private final String source;
     private final double amountRaw;
     private final double healthBefore;
+    private final Sources sources;
 
     private boolean reachedHurt;
     private double amountPreMitigation;
@@ -44,7 +112,7 @@ public final class DamageCorrelation {
 
     DamageCorrelation(long worldTick, int dimension, String side,
                       String sessionName, long sessionTick, String source,
-                      double amountRaw, double healthBefore) {
+                      double amountRaw, double healthBefore, Sources sources) {
         this.worldTick = worldTick;
         this.dimension = dimension;
         this.side = side;
@@ -53,6 +121,7 @@ public final class DamageCorrelation {
         this.source = source;
         this.amountRaw = amountRaw;
         this.healthBefore = healthBefore;
+        this.sources = sources == null ? Sources.NONE : sources;
     }
 
     void recordHurt(double preMitigationAmount) {
@@ -120,6 +189,11 @@ public final class DamageCorrelation {
 
     public double getHealthBefore() {
         return healthBefore;
+    }
+
+    /** Who was behind the hit, as read at the attack; never null. */
+    public Sources getSources() {
+        return sources;
     }
 
     public boolean reachedHurt() {

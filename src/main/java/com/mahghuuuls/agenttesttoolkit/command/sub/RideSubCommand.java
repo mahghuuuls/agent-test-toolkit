@@ -4,7 +4,7 @@ import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.hold.Holds;
 import com.mahghuuuls.agenttesttoolkit.inspect.EntityTarget;
-import com.mahghuuuls.agenttesttoolkit.inspect.Riding;
+import com.mahghuuuls.agenttesttoolkit.logging.EntityNames;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
@@ -114,7 +114,7 @@ public final class RideSubCommand implements SubCommand {
         LogRecord record = record(player, "mounted", vehicle);
         record.add("forced", force);
         ToolkitLog.write(record);
-        Replies.send(sender, "[DevToolkit] " + player.getName() + " rides " + Riding.typeOf(vehicle) + ".");
+        Replies.send(sender, "[DevToolkit] " + player.getName() + " rides " + EntityNames.typeOf(vehicle) + ".");
     }
 
     /**
@@ -203,13 +203,13 @@ public final class RideSubCommand implements SubCommand {
         player.dismountRidingEntity();
         LogRecord record = record(player, "dismounted", vehicle);
         ToolkitLog.write(record);
-        Replies.send(sender, "[DevToolkit] " + player.getName() + " got off " + Riding.typeOf(vehicle) + ".");
+        Replies.send(sender, "[DevToolkit] " + player.getName() + " got off " + EntityNames.typeOf(vehicle) + ".");
     }
 
     private static void refuse(String key, EntityPlayerMP player, Entity vehicle) throws CommandException {
-        ToolkitLog.error("Mount refused (" + key + ")", player.getName() + " on " + Riding.typeOf(vehicle) + " "
+        ToolkitLog.error("Mount refused (" + key + ")", player.getName() + " on " + EntityNames.typeOf(vehicle) + " "
                 + vehicle.getUniqueID());
-        throw new CommandException(key, player.getName() + " on " + Riding.typeOf(vehicle));
+        throw new CommandException(key, player.getName() + " on " + EntityNames.typeOf(vehicle));
     }
 
     /** The {@code RIDE} record's common fields; a horse adds whether it is tame and saddled. */
@@ -219,7 +219,7 @@ public final class RideSubCommand implements SubCommand {
         record.add("action", action);
         record.add("player", player.getName());
         record.add("playerUuid", player.getUniqueID().toString());
-        record.add("vehicle", Riding.typeOf(vehicle));
+        record.add("vehicle", EntityNames.typeOf(vehicle));
         record.add("vehicleUuid", vehicle.getUniqueID().toString());
         if (vehicle instanceof AbstractHorse) {
             AbstractHorse horse = (AbstractHorse) vehicle;

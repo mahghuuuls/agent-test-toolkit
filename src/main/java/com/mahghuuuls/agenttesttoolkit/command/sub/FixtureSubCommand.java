@@ -4,6 +4,7 @@ import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.fixture.FixtureLookup;
 import com.mahghuuuls.agenttesttoolkit.fixture.FixtureOwnership;
+import com.mahghuuuls.agenttesttoolkit.fixture.FixtureOwnership.Decision;
 import com.mahghuuuls.agenttesttoolkit.fixture.FixtureRemovals;
 import com.mahghuuuls.agenttesttoolkit.fixture.FixtureTags;
 import com.mahghuuuls.agenttesttoolkit.inspect.EntityTarget;
@@ -46,6 +47,11 @@ import java.util.Locale;
  * {@link FixtureOwnership}. A tag left by an earlier session of the same name can therefore be
  * claimed again under its handle, or released, and an entity that merely looks like a fixture,
  * or belongs to another session, is left alone and the refusal is written down.
+ *
+ * <p>A handle is never moved to an entity with another UUID here either. When a copy of a
+ * fixture's tag turns up on another entity, {@code claim} refuses with both entities named,
+ * {@code list} says {@code mismatch}, {@code clear} refuses, and {@code release} forgets the
+ * handle without touching either entity, so the agent can claim the one it means.
  */
 public final class FixtureSubCommand implements SubCommand {
 
@@ -113,21 +119,23 @@ public final class FixtureSubCommand implements SubCommand {
         FixtureLookup lookup = new FixtureLookup(server, session.getName());
         String uuid = entity.getUniqueID().toString();
         // Read from the cache entry as it stands, before any lookup refills it.
-        String cachedUuid = ToolkitState.getFixtureUuid(handle);
         FixtureOwnership.Cached cached = lookup.cachedState(handle);
         FixtureOwnership.Decision decision = FixtureOwnership.decide(session.getName(), handle, uuid,
-                entity.getTags(), cached, cachedUuid, lookup.otherCarrier(handle, entity));
+                entity.getTags(), cached, ToolkitState.getFixtures(), lookup.otherCarrier(handle, entity));
         switch (decision.kind) {
+            case COPIED_TAG:
+                refuseCopiedTag(server, sender, session, lookup, handle, entity, decision);
+                return;
             case OTHER_HANDLE:
-                ToolkitLog.error("Entity is already a fixture of this session", decision.detail);
+                ToolkitLog.error("Entity is already a fixture of this session", decision.field(Decision.OTHER_HANDLE));
                 throw new CommandException("[DevToolkit] That entity is already claimed as "
-                        + decision.detail + ". Claim it under that handle, or release it first.");
+                        + decision.field(Decision.OTHER_HANDLE) + ". Claim it under that handle, or release it first.");
             case HANDLE_TAKEN:
                 // Refused rather than replaced. Two entities under one handle would make the
                 // placeholder ambiguous and a later clear a coin flip.
-                ToolkitLog.error("Fixture handle already claimed", handle + " = " + decision.detail);
+                ToolkitLog.error("Fixture handle already claimed", handle + " = " + decision.field(Decision.UUID));
                 throw new CommandException("[DevToolkit] Handle " + handle + " already belongs to "
-                        + decision.detail + " in this session.");
+                        + decision.field(Decision.UUID) + " in this session.");
             case ALREADY_CLAIMED:
                 ToolkitLog.error("Fixture handle already claimed", handle);
                 throw new CommandException("[DevToolkit] Handle already claimed in this session: " + handle);
@@ -140,7 +148,7 @@ public final class FixtureSubCommand implements SubCommand {
         }
 
         boolean adopted = decision.kind == FixtureOwnership.Kind.ADOPT;
-        String tag = decision.detail;
+        String tag = decision.field(Decision.TAG);
         if (!adopted && !entity.addTag(tag)) {
             throw new CommandException("[DevToolkit] The entity already carries 1024 tags; cannot claim it.");
         }
@@ -165,6 +173,50 @@ public final class FixtureSubCommand implements SubCommand {
                 + tag + ".");
     }
 
+    /**
+     * Refuses a claim that met a copy of a fixture's tag: writes the refusal, naming the cached
+     * fixture and the carrier of the copy, and an {@code ERROR}, then fails the command. Nothing
+     * is tagged, and the handle keeps naming the cached entity.
+     */
+    private static void refuseCopiedTag(MinecraftServer server, ICommandSender sender, DiagnosticSession session,
+                                        FixtureLookup lookup, String handle, Entity claimed,
+                                        FixtureOwnership.Decision decision) throws CommandException {
+        String tag = decision.field(Decision.TAG);
+        String cachedUuid = decision.field(Decision.CACHED_UUID);
+        String carrierUuid = decision.field(Decision.CARRIER_UUID);
+        String copiedHandle = FixtureTags.handleOf(tag, session.getName());
+        FixtureOwnership.Cached cachedState = lookup.cachedState(copiedHandle);
+        Entity carrier = carrierUuid.equals(claimed.getUniqueID().toString()) ? claimed
+                : server.getEntityFromUuid(java.util.UUID.fromString(carrierUuid));
+
+        LogRecord record = begin(sender, "claim", handle);
+        record.add("uuid", claimed.getUniqueID().toString());
+        record.add("outcome", "refused");
+        record.add("reason", "copiedTag");
+        record.add("tag", tag);
+        record.add("cachedHandle", copiedHandle);
+        record.add("cachedUuid", cachedUuid);
+        record.add("cachedState", cachedState.recordName());
+        ToolkitState.FixturePlace place = ToolkitState.getFixturePlace(cachedUuid);
+        if (place != null) {
+            record.add("cachedDimension", place.dimension);
+            record.addBlockPos("cachedLast", place.x, place.y, place.z);
+        }
+        record.add("carrierUuid", carrierUuid);
+        if (carrier != null) {
+            ResourceLocation type = EntityList.getKey(carrier);
+            record.add("carrierEntity", type == null ? null : type.toString());
+            record.add("carrierDimension", carrier.dimension);
+            record.addEntityPos("carrierPos", carrier.posX, carrier.posY, carrier.posZ);
+        }
+        ToolkitLog.write(record);
+        ToolkitLog.error("Fixture tag copied onto another entity", "cachedHandle=" + copiedHandle
+                + " cachedUuid=" + cachedUuid + " carrierUuid=" + carrierUuid);
+        throw new CommandException("[DevToolkit] " + carrierUuid + " carries a copy of the tag of handle "
+                + copiedHandle + ", which names " + cachedUuid + ". Release " + copiedHandle
+                + ", then claim the entity you mean.");
+    }
+
     private void list(MinecraftServer server, ICommandSender sender, DiagnosticSession session) {
         FixtureLookup lookup = new FixtureLookup(server, session.getName());
         List<String> handles = lookup.handles();
@@ -186,6 +238,7 @@ public final class FixtureSubCommand implements SubCommand {
             record.add("uuid", found.uuid);
             record.add("state", found.state.recordName());
             record.add("carriers", found.carriers);
+            addCarrier(record, found);
             ToolkitState.FixturePlace place = ToolkitState.getFixturePlace(found.uuid);
             if (place != null) {
                 record.add("dimension", place.dimension);
@@ -225,6 +278,17 @@ public final class FixtureSubCommand implements SubCommand {
                 record.add("outcome", "refused");
                 record.add("reason", "duplicate");
                 record.add("carriers", found.carriers);
+                ToolkitLog.write(record);
+                refused++;
+                continue;
+            }
+            if (found.state == FixtureLookup.State.MISMATCH) {
+                // Another entity carries the tag. Removing either could remove the wrong one;
+                // release forgets the handle and untags both, so the agent can claim the one it
+                // means.
+                record.add("outcome", "refused");
+                record.add("reason", "mismatch");
+                addCarrier(record, found);
                 ToolkitLog.write(record);
                 refused++;
                 continue;
@@ -305,6 +369,7 @@ public final class FixtureSubCommand implements SubCommand {
         List<String> handles = handlesFor(lookup, args[1]);
 
         int released = 0;
+        int forgotten = 0;
         int refused = 0;
         int missing = 0;
         for (String handle : handles) {
@@ -321,6 +386,20 @@ public final class FixtureSubCommand implements SubCommand {
                 record.add("carriers", found.carriers);
                 ToolkitLog.write(record);
                 refused++;
+                continue;
+            }
+            if (found.state == FixtureLookup.State.MISMATCH) {
+                // Forgets the handle and takes this handle's tag off every loaded entity that
+                // carries it, the copy and the cached fixture alike, removing none of them. With
+                // no tag left on a loaded entity, nothing brings the handle back, so the agent
+                // claims the entity it means afresh.
+                int untagged = untagAll(lookup, handle, tag);
+                ToolkitState.removeFixture(handle);
+                record.add("outcome", "forgotten");
+                addCarrier(record, found);
+                record.add("untagged", untagged);
+                ToolkitLog.write(record);
+                forgotten++;
                 continue;
             }
             if (found.entity != null && !found.entity.getTags().contains(tag)) {
@@ -348,8 +427,29 @@ public final class FixtureSubCommand implements SubCommand {
             ToolkitLog.write(record);
             released++;
         }
-        Replies.send(sender, "[DevToolkit] Fixtures: " + released
-                + " released, " + refused + " refused, " + missing + " not loaded.");
+        Replies.send(sender, "[DevToolkit] Fixtures: " + released + " released, "
+                + (forgotten > 0 ? forgotten + " forgotten, " : "") + refused + " refused, " + missing + " not loaded.");
+    }
+
+    /** Takes {@code tag} off every loaded entity that carries it; returns how many carried it. */
+    private static int untagAll(FixtureLookup lookup, String handle, String tag) {
+        List<Entity> carriers = lookup.scan().get(handle);
+        int untagged = 0;
+        if (carriers != null) {
+            for (Entity carrier : carriers) {
+                if (carrier.removeTag(tag)) {
+                    untagged++;
+                }
+            }
+        }
+        return untagged;
+    }
+
+    /** For a mismatch: the UUID of the entity that carries the tag but is not the fixture. */
+    private static void addCarrier(LogRecord record, FixtureLookup.Found found) {
+        if (found.carrier != null) {
+            record.add("carrierUuid", found.carrier.getUniqueID().toString());
+        }
     }
 
     /** One handle, or every handle the cache or a loaded entity knows; an unknown handle fails. */

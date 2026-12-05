@@ -29,7 +29,8 @@ class DamageCorrelationBufferTest {
     private final DamageCorrelationBuffer<String> buffer = new DamageCorrelationBuffer<String>();
 
     private DamageCorrelation attack(String target, double raw, double health) {
-        return buffer.onAttack(target, 1000L, 0, "SERVER", null, -1L, "magic", raw, health);
+        return buffer.onAttack(target, 1000L, 0, "SERVER", null, -1L, "magic", raw, health,
+                DamageCorrelation.Sources.NONE);
     }
 
     // --- The normal path ------------------------------------------------------------
@@ -186,7 +187,8 @@ class DamageCorrelationBufferTest {
     void worldTickIsCapturedAtAttackTime() {
         // Records flush at end of tick. Reading the tick when writing would make every record
         // claim the flush tick and destroy the ordering the field exists to provide.
-        DamageCorrelation c = buffer.onAttack(ZOMBIE, 84031L, 0, "SERVER", null, -1L, "magic", 8.0, 20.0);
+        DamageCorrelation c = buffer.onAttack(ZOMBIE, 84031L, 0, "SERVER", null, -1L, "magic", 8.0, 20.0,
+                DamageCorrelation.Sources.NONE);
         assertEquals(84031L, c.getWorldTick());
     }
 
@@ -197,7 +199,8 @@ class DamageCorrelationBufferTest {
         // registered before this observer and runs first in the same END phase. Reading it at
         // flush would report the following tick's value, so a damage record and a block
         // placement record from the same tick would disagree.
-        DamageCorrelation c = buffer.onAttack(ZOMBIE, 1000L, 0, "SERVER", "spell_test", 47L, "magic", 8.0, 20.0);
+        DamageCorrelation c = buffer.onAttack(ZOMBIE, 1000L, 0, "SERVER", "spell_test", 47L, "magic", 8.0, 20.0,
+                DamageCorrelation.Sources.NONE);
         assertEquals("spell_test", c.getSessionName());
         assertEquals(47L, c.getSessionTick());
     }
@@ -219,7 +222,8 @@ class DamageCorrelationBufferTest {
     @Test
     @DisplayName("a null damage source is tolerated and the field simply goes unset")
     void nullSourceIsTolerated() {
-        DamageCorrelation c = buffer.onAttack(ZOMBIE, 1000L, 0, "SERVER", null, -1L, null, 8.0, 20.0);
+        DamageCorrelation c = buffer.onAttack(ZOMBIE, 1000L, 0, "SERVER", null, -1L, null, 8.0, 20.0,
+                DamageCorrelation.Sources.NONE);
         assertNull(c.getSource());
     }
 
@@ -302,5 +306,21 @@ class DamageCorrelationBufferTest {
         attack(ZOMBIE, 5.0, 20.0);
         assertTrue(buffer.drainFinished(ZOMBIE).isEmpty());
         assertFalse(buffer.isEmpty());
+    }
+
+    @Test
+    @DisplayName("the sources read at the attack stay on the correlation as text, and none when there were none")
+    void sourcesAreKeptAsReadAtAttack() {
+        DamageCorrelation.Sources arrow = new DamageCorrelation.Sources("minecraft:arrow", "a-1",
+                "minecraft:player", "p-1", false, null, null);
+        DamageCorrelation c = buffer.onAttack(ZOMBIE, 1000L, 0, "SERVER", null, -1L, "arrow", 4.0, 20.0, arrow);
+        assertSame(arrow, c.getSources());
+        assertEquals("a-1", c.getSources().getImmediateUuid());
+        assertEquals("p-1", c.getSources().getTrueUuid());
+
+        DamageCorrelation fall = buffer.onAttack(SKELETON, 1000L, 0, "SERVER", null, -1L, "fall", 2.0, 20.0, null);
+        assertSame(DamageCorrelation.Sources.NONE, fall.getSources(), "a missing value reads as no source");
+        assertNull(fall.getSources().getImmediateType());
+        assertNull(fall.getSources().getTrueType());
     }
 }

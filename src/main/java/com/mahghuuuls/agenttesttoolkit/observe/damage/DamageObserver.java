@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.observe.damage;
 
+import com.mahghuuuls.agenttesttoolkit.logging.EntityNames;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.LoggingCategory;
@@ -7,12 +8,17 @@ import com.mahghuuuls.agenttesttoolkit.logging.PendingRecords;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.observe.ObserverGate;
+import com.mahghuuuls.agenttesttoolkit.observe.OwnerRule;
 import com.mahghuuuls.agenttesttoolkit.state.DiagnosticSession;
 import com.mahghuuuls.agenttesttoolkit.state.ToolkitState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.DamageSource;
+import net.minecraft.util.EntityDamageSourceIndirect;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.RayTraceResult;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -55,6 +61,30 @@ public final class DamageObserver implements PendingRecords.Flusher {
 
     private final DamageCorrelationBuffer<Entity> buffer = new DamageCorrelationBuffer<Entity>();
 
+    /**
+     * Projectiles seen hitting an entity and not yet matched to a hit, by the victim's UUID.
+     *
+     * <p>Some sources never name the projectile: a Wither skull's hit names the Wither as both
+     * sources. Forge's impact event, posted just before the hit, is the only place the skull and
+     * its victim meet, so the first hit on that victim after the impact, in the same tick, gets
+     * the projectile from here when its sources do not name it. The impact is used up by that
+     * hit, and emptied at every tick end.
+     */
+    private final ImpactMemory impacts = new ImpactMemory();
+
+    /** Lowest priority and not for cancelled events: a cancelled impact strikes nothing. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onProjectileImpact(ProjectileImpactEvent event) {
+        Entity projectile = event.getEntity();
+        RayTraceResult ray = event.getRayTraceResult();
+        if (projectile == null || projectile.world == null || projectile.world.isRemote || ray == null
+                || ray.entityHit == null || !ToolkitState.isEnabled(LoggingCategory.ENTITY_DAMAGE)) {
+            return;
+        }
+        impacts.struck(ray.entityHit.getUniqueID().toString(), EntityNames.typeOf(projectile),
+                projectile.getUniqueID().toString(), ray.entityHit.world.getTotalWorldTime());
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public void onLivingAttack(LivingAttackEvent event) {
         EntityLivingBase target = event.getEntityLiving();
@@ -70,7 +100,31 @@ public final class DamageObserver implements PendingRecords.Flusher {
                 session == null ? -1L : session.getTick(),
                 event.getSource() == null ? null : event.getSource().getDamageType(),
                 event.getAmount(),
-                target.getHealth());
+                target.getHealth(),
+                sourcesOf(target, event.getSource()));
+    }
+
+    /**
+     * Both sources of a hit as text, read now, since the record is written later; the owner rule;
+     * and a projectile that struck this target in this tick that neither source names, used up
+     * by this hit.
+     */
+    private DamageCorrelation.Sources sourcesOf(EntityLivingBase target, DamageSource source) {
+        Entity immediate = source == null ? null : source.getImmediateSource();
+        Entity trueSource = source == null ? null : source.getTrueSource();
+        String immediateUuid = immediate == null ? null : immediate.getUniqueID().toString();
+        String trueUuid = trueSource == null ? null : trueSource.getUniqueID().toString();
+        boolean ownerUnknown = OwnerRule.ownerUnknown(source instanceof EntityDamageSourceIndirect,
+                immediateUuid, trueUuid);
+        ImpactMemory.Impact impact =
+                impacts.take(target.getUniqueID().toString(), target.world.getTotalWorldTime());
+        boolean unnamed = impact != null
+                && !impact.uuid.equals(immediateUuid) && !impact.uuid.equals(trueUuid);
+        return new DamageCorrelation.Sources(
+                immediate == null ? null : EntityNames.typeOf(immediate), immediateUuid,
+                trueSource == null ? null : EntityNames.typeOf(trueSource), trueUuid,
+                ownerUnknown,
+                unnamed ? impact.type : null, unnamed ? impact.uuid : null);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
@@ -101,7 +155,11 @@ public final class DamageObserver implements PendingRecords.Flusher {
      */
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || buffer.isEmpty()) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        impacts.clear();
+        if (buffer.isEmpty()) {
             return;
         }
         List<DamageCorrelationBuffer.Entry<Entity>> drained = buffer.drain();
@@ -182,6 +240,16 @@ public final class DamageObserver implements PendingRecords.Flusher {
         record.add("outcome", correlation.getOutcome());
         record.add("stoppedAt", correlation.getStoppedAt());
 
+        // Added after the fields earlier versions wrote, so their order is kept for older parsers.
+        DamageCorrelation.Sources sources = correlation.getSources();
+        EntityNames.add(record, "immediateSource", sources.getImmediateType(), sources.getImmediateUuid());
+        EntityNames.add(record, "trueSource", sources.getTrueType(), sources.getTrueUuid());
+        if (sources.isOwnerUnknown()) {
+            record.add("owner", "unknown");
+        }
+        record.add("projectile", sources.getProjectileType());
+        record.add("projectileUuid", sources.getProjectileUuid());
+
         ToolkitLog.write(record);
     }
 
@@ -196,6 +264,7 @@ public final class DamageObserver implements PendingRecords.Flusher {
      * <p>Distinct from {@code ToolkitState}, which deliberately survives a server stop.
      */
     public int discardPending() {
+        impacts.clear();
         return buffer.discardPending();
     }
 
