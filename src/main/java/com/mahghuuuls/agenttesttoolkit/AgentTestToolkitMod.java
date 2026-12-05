@@ -154,8 +154,12 @@ public class AgentTestToolkitMod {
         MinecraftForge.EVENT_BUS.register(new OperatorLogoutListener());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.inbox.InboxPoller());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.inbox.InboxLogoutListener());
-        com.mahghuuuls.agenttesttoolkit.inbox.InboxPoller.setHandler(
+        com.mahghuuuls.agenttesttoolkit.inbox.Inbox.COMMAND.setHandler(
                 new com.mahghuuuls.agenttesttoolkit.command.InboxDispatch());
+        // The server inbox's requests run as the server, so a request needs no player online; it
+        // opens only at a dedicated server's start.
+        com.mahghuuuls.agenttesttoolkit.inbox.Inbox.SERVER.setHandler(
+                com.mahghuuuls.agenttesttoolkit.command.InboxDispatch.forServer());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.scenario.Scenarios());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.session.WorldChangeListener());
         // Beside the world listener: a warning at a single-player join whose name differs from
@@ -243,6 +247,26 @@ public class AgentTestToolkitMod {
     }
 
     /**
+     * Once the server has started and its worlds are loaded: a dedicated server with
+     * {@code inbox.serverInbox} opens the server inbox, which runs requests with no player online;
+     * an integrated server with the key on writes one refusal and opens nothing, so a
+     * single-player world never runs requests without its player. The key is read here, at each start.
+     */
+    @Mod.EventHandler
+    public void serverStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent event) {
+        net.minecraft.server.MinecraftServer server =
+                net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (server == null) {
+            return;
+        }
+        net.minecraft.world.World overworld = server.getEntityWorld();
+        com.mahghuuuls.agenttesttoolkit.inbox.ServerInbox.atServerStart(server.isDedicatedServer(),
+                ToolkitConfigLoader.get().isInboxServerInbox(), server.getFolderName(),
+                overworld == null ? com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot.NONE
+                        : com.mahghuuuls.agenttesttoolkit.logging.RecordContext.snapshot(overworld));
+    }
+
+    /**
      * Before the integrated server saves its worlds and stops: the single-player host gets no
      * logout event when its own server stops, so the leave its reconnect announced is
      * suspended here, before a long save could outlast the grace (ARC-023). An opening whose
@@ -323,6 +347,9 @@ public class AgentTestToolkitMod {
                 com.mahghuuuls.agenttesttoolkit.inbox.InboxGate.close("serverStopped",
                         com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot.NONE);
             }
+            // The server inbox lives exactly as long as its server.
+            com.mahghuuuls.agenttesttoolkit.inbox.ServerInbox.close("serverStopped",
+                    com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot.NONE);
         }
     }
 }

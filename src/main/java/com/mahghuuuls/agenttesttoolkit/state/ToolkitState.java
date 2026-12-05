@@ -242,9 +242,35 @@ public final class ToolkitState {
         return inboxOpening;
     }
 
-    /** Intended for {@code InboxGate} only, which decides when the inbox may open. */
+    /**
+     * Intended for {@code InboxGate} only, which decides when the inbox may open. A server
+     * opening is refused here: the command inbox's code reads its opener's UUID, which a server
+     * opening does not have.
+     */
     public static void setInboxOpening(InboxOpening opening) {
+        if (opening != null && opening.isServer()) {
+            throw new IllegalArgumentException("the command inbox is opened by a player");
+        }
         inboxOpening = opening;
+    }
+
+    /**
+     * The server inbox's open state ({@link InboxOpening#isServer}), or null while closed. Held
+     * apart from the command inbox's, since a dedicated server can have both open at once.
+     * Process lifetime, never persisted; owned by {@code ServerInbox}, which records every change.
+     */
+    private static volatile InboxOpening serverInboxOpening;
+
+    public static InboxOpening getServerInboxOpening() {
+        return serverInboxOpening;
+    }
+
+    /** Intended for {@code ServerInbox} only, which decides when the server inbox opens. Only a server opening fits. */
+    public static void setServerInboxOpening(InboxOpening opening) {
+        if (opening != null && !opening.isServer()) {
+            throw new IllegalArgumentException("the server inbox is opened by the server");
+        }
+        serverInboxOpening = opening;
     }
 
     /**
@@ -385,6 +411,7 @@ public final class ToolkitState {
         activeSession = null;
         operator = null;
         inboxOpening = null;
+        serverInboxOpening = null;
         currentWorldKey = null;
         pendingRejoin = null;
         clearFixtures();

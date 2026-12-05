@@ -107,7 +107,8 @@ public final class InboxSubCommand implements SubCommand {
             default:
                 InboxFiles files = new InboxFiles(InboxPoller.directory());
                 files.ensureDirectory();
-                int leftovers = InboxPoller.refuseLeftovers(files, RecordContext.snapshot(sender));
+                int leftovers = InboxPoller.refuseLeftovers(com.mahghuuuls.agenttesttoolkit.inbox.Inbox.COMMAND, files,
+                        RecordContext.snapshot(sender));
                 com.mahghuuuls.agenttesttoolkit.inbox.InboxStatus.write(files.getDirectory(),
                         InboxGate.current(), server == null ? null : server.getFolderName());
                 if (leftovers > 0) {

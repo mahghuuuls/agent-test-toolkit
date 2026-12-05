@@ -135,6 +135,31 @@ class InboxClientFailuresTest {
     }
 
     @Test
+    @DisplayName("a step the server inbox sent, with no player asking, has its late failure said to the server, never to the reporting player")
+    void serverInboxStepToServer() {
+        UUID requester = UUID.fromString("00000000-0000-0000-0000-000000000043");
+        QuietScope.enter(QuietScope.REQUEST);
+        try {
+            // The server inbox runs as the server, so the step has no requesting player.
+            InboxClientFailures.markIfRequest(PLAYER, "use", 90L, "t6", null, "Bob");
+            InboxClientFailures.markIfRequest(PLAYER, "close", 91L, "", PLAYER, null);
+            InboxClientFailures.markIfRequest(PLAYER, "select", 92L, "t7", requester, "Bob");
+        } finally {
+            QuietScope.exit();
+        }
+        InboxClientFailures.Line server = InboxClientFailures.lineFor(PLAYER, report("use", "failed", "noTarget", "t6", 90L));
+        assertEquals("[DevToolkit] Inbox request 'client for Bob use' failed: noTarget", server.text);
+        assertEquals(InboxClientFailures.Recipient.SERVER, InboxClientFailures.recipient(server, PLAYER),
+                "the line goes to the server's log, not to Bob, whose client reported");
+        assertEquals(InboxClientFailures.Recipient.REPORTER, InboxClientFailures.recipient(
+                InboxClientFailures.lineFor(PLAYER, report("close", "failed", "noScreen", "", 91L)), PLAYER),
+                "the operator's own step goes to the operator");
+        assertEquals(InboxClientFailures.Recipient.REQUESTER, InboxClientFailures.recipient(
+                InboxClientFailures.lineFor(PLAYER, report("select", "refused", "notAllowed", "t7", 92L)), PLAYER),
+                "a command inbox's forwarded step goes to the operator who asked");
+    }
+
+    @Test
     @DisplayName("a reconnect marked by its token still matches its tokenless answers by step and tick")
     void lifecycleKeyedByStepAndTick() {
         markWithin(QuietScope.REQUEST, "reconnect", 80L, "abcd");

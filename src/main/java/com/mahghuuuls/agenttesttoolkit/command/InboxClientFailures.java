@@ -30,7 +30,7 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
 
     /** One marked step: who asked for it, and how its failure line names it. */
     private static final class Mark {
-        /** The player whose request sent the step; null when no player asked. */
+        /** The player whose request sent the step; null when the server inbox sent it, as the server. */
         final UUID requester;
         /** The step as the request wrote it: {@code client use}, or {@code client for Bob use}. */
         final String name;
@@ -41,9 +41,22 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
         }
     }
 
+    /** Who a late failure line is said to. */
+    enum Recipient {
+        /** The player whose client reported: they asked for a step on their own client. */
+        REPORTER,
+        /** Another player, who sent the step to the reporting player's client with {@code client for}. */
+        REQUESTER,
+        /**
+         * The server, into its log: the server inbox sent the step, and no player asked. Never
+         * the reporting player, whose chat the line has nothing to do with.
+         */
+        SERVER
+    }
+
     /** A failure line, and who it is said to. */
     static final class Line {
-        /** The player whose request sent the step; null to say it to the player who reported. */
+        /** The player whose request sent the step; null when the server inbox sent it. */
         final UUID requester;
         final String text;
 
@@ -62,7 +75,9 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
      *
      * @param player     the player whose client takes the step and answers it
      * @param token      the token the step's reports carry: empty for the lifecycle steps
-     * @param requester  the player whose request sent it, who is told of a late failure; null for none
+     * @param requester  the player whose request sent it, who is told of a late failure; null when
+     *                   no player sent it (the server inbox, running as the server), so the line
+     *                   goes to the server's log
      * @param forwardedTo the target's name when the step went to another player's client with
      *                    {@code client for}; null for the requester's own client
      */
@@ -113,14 +128,25 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
     /**
      * Says the failure of a step the server never sent, as a held turn whose teleport stayed
      * pending, to whoever asked for it: a single inbox request's failure line, or for a typed
-     * command a line naming the command. Nothing when no player asked, or when they have left.
+     * command a line naming the command. A server inbox request, which no player sent, has its
+     * line in the server's log. Nothing for a typed command no player sent, or when the player
+     * who asked has left.
      *
      * @param request whether a single inbox request sent the step, rather than a typed command
      * @param name    the step as it was written, such as {@code client look}
      */
     public static void sayNotSent(MinecraftServer server, UUID requester, boolean request, String name,
                                   String reason) {
-        if (server == null || requester == null || server.getPlayerList() == null) {
+        if (server == null) {
+            return;
+        }
+        if (requester == null) {
+            if (request) {
+                FailureLine.announce(server, InboxDispatch.failureLine(name, reason));
+            }
+            return;
+        }
+        if (server.getPlayerList() == null) {
             return;
         }
         EntityPlayerMP to = server.getPlayerList().getPlayerByUUID(requester);
@@ -128,6 +154,14 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
             FailureLine.announce(to, request ? InboxDispatch.failureLine(name, reason)
                     : Replies.failureLine("Command '" + name + "'", reason));
         }
+    }
+
+    /** Who this line goes to, for a report from this player's client. */
+    static Recipient recipient(Line line, UUID reporter) {
+        if (line.requester == null) {
+            return Recipient.SERVER;
+        }
+        return line.requester.equals(reporter) ? Recipient.REPORTER : Recipient.REQUESTER;
     }
 
     /** Forgets a player's marks. */
@@ -150,10 +184,18 @@ public final class InboxClientFailures implements ClientCapabilities.ReportListe
         }
         // Said to whoever asked: for a step sent to another player's client, that is not the
         // player who answered. A requester who has left is told nothing.
+        Recipient recipient = recipient(line, player.getUniqueID());
+        MinecraftServer server = player.getServer();
+        if (recipient == Recipient.SERVER) {
+            if (server != null) {
+                FailureLine.announce(server, line.text);
+            }
+            return;
+        }
         EntityPlayerMP to = player;
-        if (line.requester != null && !line.requester.equals(player.getUniqueID())) {
-            to = player.getServer() == null || player.getServer().getPlayerList() == null ? null
-                    : player.getServer().getPlayerList().getPlayerByUUID(line.requester);
+        if (recipient == Recipient.REQUESTER) {
+            to = server == null || server.getPlayerList() == null ? null
+                    : server.getPlayerList().getPlayerByUUID(line.requester);
         }
         if (to != null) {
             FailureLine.announce(to, line.text);

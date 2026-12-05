@@ -107,6 +107,8 @@ public final class BundleResultWriter {
                     copy(root, fields, "channel");
                     copy(root, fields, "caller");
                     copy(root, fields, "requestId");
+                    // Only on a run the server inbox started, whose request is in that inbox's folder.
+                    copy(root, fields, "inbox");
                     break;
                 case BUNDLE_END:
                     root.addProperty("endTick", fields.get("worldTick"));

@@ -218,7 +218,7 @@ class InboxPollerTest {
         write(dir, "a1.req", "run written_too_early");
         InboxGate.open(true, OWNER, "Dev", CONTEXT);
 
-        assertEquals(1, InboxPoller.refuseLeftovers(new InboxFiles(dir), CONTEXT));
+        assertEquals(1, InboxPoller.refuseLeftovers(Inbox.COMMAND, new InboxFiles(dir), CONTEXT));
         assertTrue(records("refused").get(0).contains("reason=placedBeforeOpen"));
         Recorder handler = new Recorder();
         assertEquals(0, InboxPoller.pollOnce(new InboxFiles(dir), handler, null, CONTEXT, true));
@@ -229,7 +229,7 @@ class InboxPollerTest {
     @DisplayName("a reused id is reported once and never run")
     void duplicateIdReportedOnce(@TempDir File dir) throws Exception {
         InboxGate.open(true, OWNER, "Dev", CONTEXT);
-        InboxPoller.refuseLeftovers(new InboxFiles(dir), CONTEXT);
+        InboxPoller.refuseLeftovers(Inbox.COMMAND, new InboxFiles(dir), CONTEXT);
         write(dir, "a1.req", "run first");
         write(dir, "b1.req", "bogus");
         Recorder handler = new Recorder();
@@ -322,7 +322,7 @@ class InboxPollerTest {
     void refusalsAreAnswered(@TempDir File dir) throws Exception {
         write(dir, "a0.req", "run left_over");
         InboxGate.open(true, OWNER, "Dev", CONTEXT);
-        InboxPoller.refuseLeftovers(new InboxFiles(dir), CONTEXT);
+        InboxPoller.refuseLeftovers(Inbox.COMMAND, new InboxFiles(dir), CONTEXT);
         write(dir, "a1.req", "gamemode creative");
         InboxPoller.pollOnce(new InboxFiles(dir), new Recorder(), null, CONTEXT, true);
 

@@ -410,6 +410,8 @@ The open state is held in memory only. The inbox closes when the player who open
 
 The player who opened it, by typing or by a local join, is the **inbox operator**. Every request runs as that player, with that player's permissions, and a bundle it starts records `channel=inbox` and that player as `caller`.
 
+From 1.12.0, when a bundle started by an inbox `run` begins while a session is active and no operator is bound, the inbox operator becomes the session's operator, with `OPERATOR action=bound by=inbox`; the same is checked right after each of its steps that started a session. So a bundle `devtool session start t`, `say ${operator.name}` names you without a `session operator` step. An operator already bound is kept, a `devtool session operator` step replaces it as before, and the binding lasts until the session stops or you leave. A session started inside a nested bundle, a bundle typed in chat, and a bundle from the [server inbox](#the-server-inbox-1120) get no binding this way.
+
 ### Opening at a local join
 
 With `B:openOnLocalJoin=true` under `inbox`, as well as `B:enabled=true`, the inbox opens without anyone typing `devtool inbox open` when you join from this computer. Both are false by default.
@@ -497,6 +499,19 @@ In single player the game pauses when its window loses focus or a screen that pa
 **The pause note (from 1.8.0).** While a screen pauses a single-player game, your client keeps `config/devtool/inbox/paused.json`, with `schemaVersion`, `paused`, `screen` (the open screen's class), `sinceMillis` and `worldTick` (the last world tick the client saw). It is removed when the game runs again, when you leave the world, at every world entry and at launch, so a note from a game closed while paused does not stay. It is written only when the inbox folder already exists, and a client of a dedicated server never writes it. When a request gets no answer, look for `paused.json`: its `screen` says what to close.
 
 **Use the inbox in a development or test instance only.** A mod that runs commands as the real player, as some quest or macro mods do, looks like chat to the toolkit and could open the inbox. That needs such a mod installed and configured, but it is why the inbox is off by default.
+
+
+### The server inbox (1.12.0)
+
+With `B:serverInbox=true` under `inbox` (false by default), a **dedicated** server opens a second inbox at start, in `config/devtool/server-inbox/` under the server's directory, which runs each request as the server, as the server console would, so it works with no player online. Use it on a development or test server only: whoever can write into that folder runs the inbox's lines as the server, and its `run` starts any bundle with the server's full permissions, whatever `permissionLevel` its `BUNDLE_START` shows (that is the level the toolkit checked, 2).
+
+- It opens once the server has started (`INBOX action=opened operator=server inbox=server`) and stays open until the server stops (`action=closed reason=serverStopped`). The key is read at start, so restart the server after changing it. It needs neither `B:enabled=true` nor `devtool inbox open`, and the command inbox works beside it as before.
+- On an integrated server (single player) the key does nothing: each world opening writes one `INBOX action=refused reason=integratedServer inbox=server`, and no server inbox opens.
+- It has the command inbox's file rules and lines (see [Requests](#requests)), its own `status.json` with `operator` set to `server` and no `operatorUuid`, and its `INBOX` records carry `inbox=server` and `operator=server`. From 1.12.0 the command inbox's records carry `inbox=player`. It is a local folder only, with no network port.
+- A bundle it starts records `caller=Server channel=inbox inbox=server` on `BUNDLE_START` and `inbox=server` on `BUNDLE_END` and in its result file, and has no operator, so its steps that need one fail as they do from the console. A failure line, also the late one of a `client for` step, goes to the server's log, not to that player's chat.
+- `screenshot` and every `client` line for the sender's own client need a player, so they are refused at once with `badArguments` and `detail=needsPlayer`. `client for <player> <step>` names its player and runs.
+
+Vanilla RCON cannot take its place: in 1.12.2 each RCON connection handles one packet, because every `continue` in `RConThreadClient.run` passes through a `finally` block that closes the socket and sets it to null. The login is answered, and reading the command then fails with a `NullPointerException`. Whether Cleanroom fixes this is not verified.
 
 ## The client request channel
 

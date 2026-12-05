@@ -5,6 +5,7 @@ import com.mahghuuuls.agenttesttoolkit.bundle.CommandOutcome;
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin;
+import com.mahghuuuls.agenttesttoolkit.inbox.Inbox;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxGate;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxPoller;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxRequest;
@@ -37,29 +38,66 @@ import java.io.File;
  * run's do, because the agent reads the answer file and the person watching the screen does
  * not need the chatter. A failure still shows as one red line. A {@code run} decides its own
  * quietness when it starts.
+ *
+ * <p>From 1.12.0 the same class answers the server inbox ({@link #forServer}): its requests
+ * run with the server as sender, as one typed at the console, so they need no player online,
+ * and are answered in the server inbox's folder. The poller has already refused the lines that
+ * need a player.
  */
 public final class InboxDispatch implements InboxRequestHandler {
+
+    /** The inbox this handler answers, and whose opening its records name. */
+    private final Inbox inbox;
+
+    /** The command inbox's handler, which runs requests as the inbox operator. */
+    public InboxDispatch() {
+        this(Inbox.COMMAND);
+    }
+
+    private InboxDispatch(Inbox inbox) {
+        this.inbox = inbox;
+    }
+
+    /** The server inbox's handler, which runs requests as the server. */
+    public static InboxDispatch forServer() {
+        return new InboxDispatch(Inbox.SERVER);
+    }
 
     @Override
     public void handle(MinecraftServer server, final InboxRequest request,
                        RecordContext.Snapshot pollContext) {
-        final File directory = InboxPoller.directory();
-        InboxOpening opening = InboxGate.current();
+        if (inbox == Inbox.SERVER) {
+            dispatch(server, request, pollContext, server, inbox);
+            return;
+        }
+        final File directory = inbox.directory();
+        InboxOpening opening = inbox.current();
         final EntityPlayerMP player = opening == null || server == null || server.getPlayerList() == null
                 ? null : server.getPlayerList().getPlayerByUUID(opening.getOperatorUuid());
         if (player == null) {
             // The opener is gone without a logout event reaching us; close rather than run
             // anything as nobody.
-            InboxPoller.record(pollContext, "refused", request, "operatorLeft");
+            InboxPoller.record(pollContext, "refused", request, "operatorLeft", inbox);
             InboxResult.refused(request, "operatorLeft").writeTo(directory);
             InboxGate.close("operatorLeft", pollContext);
             return;
         }
+        dispatch(server, request, pollContext, player, inbox);
+    }
+
+    /**
+     * Runs one accepted request with this sender and answers it in the inbox's folder: the
+     * opener for the command inbox, the server for the server inbox.
+     */
+    private static void dispatch(MinecraftServer server, final InboxRequest request,
+                                 RecordContext.Snapshot pollContext, final ICommandSender sender,
+                                 Inbox inbox) {
+        final File directory = inbox.directory();
         final String line = ownedCommandLine(server, request.getCommandLine());
         if (line == null) {
             // Another mod has taken both the name and the alias. Running the line would hand
             // the agent's request to that mod's command, which the allow-list never vetted.
-            InboxPoller.record(pollContext, "failed", request, "rootShadowed");
+            InboxPoller.record(pollContext, "failed", request, "rootShadowed", inbox);
             InboxResult.failed(request, "rootShadowed").writeTo(directory);
             return;
         }
@@ -78,13 +116,13 @@ public final class InboxDispatch implements InboxRequestHandler {
         final RunChannel.Action<CommandOutcome> dispatch = new RunChannel.Action<CommandOutcome>() {
             @Override
             public CommandOutcome run() {
-                return runner.run(player, line);
+                return runner.run(sender, line);
             }
         };
         CommandOutcome outcome;
         boolean started = false;
         try {
-            outcome = RunChannel.during(RunOrigin.INBOX, request.getId(), forRequest(isRun, player,
+            outcome = RunChannel.during(RunOrigin.INBOX, request.getId(), forRequest(isRun, sender,
                     requestName(request.getVerb(), request.getCommandLine()), dispatch));
         } catch (CommandException e) {
             outcome = CommandOutcome.failure(e.getMessage());
@@ -95,10 +133,10 @@ public final class InboxDispatch implements InboxRequestHandler {
         }
 
         try {
-            RecordContext.Snapshot context = RecordContext.snapshot(player.world);
+            RecordContext.Snapshot context = RecordContext.snapshot(sender);
             boolean dispatched = started || outcome.succeeded();
             InboxPoller.record(context, dispatched ? "dispatched" : "failed", request,
-                    outcome.succeeded() ? null : outcome.getDetail());
+                    outcome.succeeded() ? null : outcome.getDetail(), inbox);
         } catch (RuntimeException e) {
             // A started run is answered by its listener; an escape here must not let the
             // poller write a second answer.

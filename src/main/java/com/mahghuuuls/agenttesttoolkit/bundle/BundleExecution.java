@@ -1,6 +1,10 @@
 package com.mahghuuuls.agenttesttoolkit.bundle;
 
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
+import com.mahghuuuls.agenttesttoolkit.session.SessionManager;
+import com.mahghuuuls.agenttesttoolkit.state.DiagnosticSession;
+import com.mahghuuuls.agenttesttoolkit.state.InboxOpening;
+import com.mahghuuuls.agenttesttoolkit.state.ToolkitState;
 
 import java.util.List;
 
@@ -173,6 +177,8 @@ public final class BundleExecution implements QuietScope.Run {
 
     /** Who started this run and how. Set by the submitter; null when it did not say. */
     private RunOrigin origin;
+    /** Whether the start of this run has had its chance to bind the inbox's opener. */
+    private boolean openerBindChecked;
 
     /** Receives this execution's records and its end, or null when no result was asked for. */
     private ExecutionSink sink;
@@ -259,6 +265,13 @@ public final class BundleExecution implements QuietScope.Run {
             }
             cutOff(listener, cut);
             return;
+        }
+
+        // At the run's start, before any step: an inbox run binds its opener when a session is
+        // active and nobody is bound, so the steps' operator placeholders and fixtures name them.
+        if (!openerBindChecked) {
+            openerBindChecked = true;
+            bindOpenerIfFree();
         }
 
         // An empty bundle falls straight through to the completion below rather than being
@@ -435,11 +448,18 @@ public final class BundleExecution implements QuietScope.Run {
             listener.onCommandStarting(this, index, text, dueTick, ticksElapsed);
 
             dispatchingText = text;
+            DiagnosticSession sessionBefore = ToolkitState.getActiveSession();
             CommandOutcome outcome;
             try {
                 outcome = dispatcher.dispatch(text, command.getToleratedFailures());
             } finally {
                 dispatchingText = null;
+            }
+            // A step that started a session, such as session start, started it with nobody
+            // bound: an inbox run binds its opener again, before the next step.
+            DiagnosticSession sessionAfter = ToolkitState.getActiveSession();
+            if (sessionAfter != null && sessionAfter != sessionBefore) {
+                bindOpenerIfFree();
             }
 
             // The next command's delay is measured from *now*, the completion of this one,
@@ -802,6 +822,36 @@ public final class BundleExecution implements QuietScope.Run {
 
     public void setOrigin(RunOrigin origin) {
         this.origin = origin;
+    }
+
+    /**
+     * Binds the command inbox's opener as the session's operator, with {@code by=inbox}, when
+     * {@link #bindsOpener} says this run should, so an inbox run's operator placeholders and
+     * fixture steps name the person who opened the inbox. The binding then lasts as any
+     * binding does; an explicit {@code session operator} step replaces it.
+     */
+    private void bindOpenerIfFree() {
+        InboxOpening opening = ToolkitState.getInboxOpening();
+        if (bindsOpener(origin, operator, opening == null ? null : opening.getOperatorUuid(),
+                ToolkitState.hasActiveSession(), ToolkitState.getOperator() != null)) {
+            SessionManager.bindOperator(operator, opening.getOperatorName(), contextSource.snapshot(),
+                    SessionManager.BY_INBOX);
+        }
+    }
+
+    /**
+     * Whether a run binds the inbox's opener now: it came through the command inbox (not a
+     * nested run, which has its own channel), it runs as the inbox's opener (the server inbox's
+     * runs act as no player and bind nobody), a session is active, and nobody is bound.
+     *
+     * @param runsAs the player the run acts as; null for the console or the server
+     * @param opener the command inbox's opener; null when it is closed
+     */
+    static boolean bindsOpener(RunOrigin origin, java.util.UUID runsAs, java.util.UUID opener,
+                               boolean sessionActive, boolean operatorBound) {
+        return origin != null && RunOrigin.INBOX.equals(origin.getChannel())
+                && runsAs != null && runsAs.equals(opener)
+                && sessionActive && !operatorBound;
     }
 
     /**

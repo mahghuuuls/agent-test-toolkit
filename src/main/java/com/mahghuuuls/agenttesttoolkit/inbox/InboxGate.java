@@ -67,6 +67,7 @@ public final class InboxGate {
         record.add("operatorUuid", existing.getOperatorUuid().toString());
         record.add("reason", "reconnect");
         record.add("resumeDeadlineMillis", deadlineMillis);
+        record.add("inbox", Inbox.COMMAND.kind());
         ToolkitLog.write(record);
     }
 
@@ -186,7 +187,7 @@ public final class InboxGate {
         write(context, "opened", operator, name, "localJoin");
         InboxFiles files = new InboxFiles(InboxPoller.directory());
         files.ensureDirectory();
-        InboxPoller.refuseLeftovers(files, context);
+        InboxPoller.refuseLeftovers(Inbox.COMMAND, files, context);
         InboxStatus.write(files.getDirectory(), ToolkitState.getInboxOpening(), worldFolder);
     }
 
@@ -247,6 +248,8 @@ public final class InboxGate {
         if (extraKey != null) {
             record.add(extraKey, extraValue);
         }
+        // From 1.12.0 every INBOX record says which inbox it is about; these are the command inbox's.
+        record.add("inbox", Inbox.COMMAND.kind());
         ToolkitLog.write(record);
     }
 }

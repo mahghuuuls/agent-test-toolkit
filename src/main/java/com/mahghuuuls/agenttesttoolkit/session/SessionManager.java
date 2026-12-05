@@ -24,6 +24,9 @@ import java.util.UUID;
  */
 public final class SessionManager {
 
+    /** The {@code by} of a binding a bundle run from the command inbox made for the inbox's opener. */
+    public static final String BY_INBOX = "inbox";
+
     /**
      * Run after every stop, whatever caused it. Session-owned state kept in packages this one
      * may not depend on, such as operator checkpoints in {@code wait}, is forgotten through it.
@@ -97,6 +100,14 @@ public final class SessionManager {
      * @return false when no session is active, in which case nothing is bound or recorded
      */
     public static boolean bindOperator(UUID uuid, String name, RecordContext.Snapshot context) {
+        return bindOperator(uuid, name, context, null);
+    }
+
+    /**
+     * As {@link #bindOperator(UUID, String, RecordContext.Snapshot)}, with who made the binding on
+     * its record, such as {@link #BY_INBOX}; null writes no {@code by}.
+     */
+    public static boolean bindOperator(UUID uuid, String name, RecordContext.Snapshot context, String by) {
         if (!ToolkitState.hasActiveSession()) {
             return false;
         }
@@ -107,6 +118,7 @@ public final class SessionManager {
         if (previous != null) {
             record.add("replaced", previous.getName());
         }
+        record.add("by", by);
         ToolkitLog.write(record);
         return true;
     }

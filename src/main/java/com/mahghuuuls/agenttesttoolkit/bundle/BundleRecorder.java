@@ -19,6 +19,18 @@ import com.mahghuuuls.agenttesttoolkit.state.SessionStamp;
  */
 public final class BundleRecorder implements BundleExecution.Listener {
 
+    /**
+     * {@code inbox=server} on the boundaries of a run the server inbox started, or null for any
+     * other run. Both inboxes record {@code channel=inbox}, so a request id alone does not say
+     * which inbox's folder holds the request. A command inbox run always acts as the player who
+     * opened it; a run on the inbox channel that acts as no player came from the server inbox.
+     */
+    static String serverInbox(BundleExecution execution) {
+        RunOrigin origin = execution.getOrigin();
+        return origin != null && RunOrigin.INBOX.equals(origin.getChannel()) && execution.getOperator() == null
+                ? "server" : null;
+    }
+
     /** Written when the run is accepted, before the first command dispatches. */
     public static void recordStart(BundleExecution execution) {
         LogRecord record = RecordContext.stamp(
@@ -39,6 +51,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
             if (origin.getRequestId() != null) {
                 record.add("requestId", origin.getRequestId());
             }
+            record.add("inbox", serverInbox(execution));
         }
         // Written during the caller's dispatch, when the tap belongs to whoever is running,
         // which for a nested bundle is the parent. Swapped for the span of this one write so
@@ -200,6 +213,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
             record.add("durationTicks", execution.getDurationTicks());
             record.add("quiet", execution.isQuiet());
             record.add("chatSuppressed", execution.getChatSuppressed());
+            record.add("inbox", serverInbox(execution));
             ToolkitLog.write(record);
             ToolkitLog.error("Bundle abandoned, server stopping", execution.getBundleName());
         } finally {
@@ -271,6 +285,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
         if (operatorDied) {
             record.add("reason", BundleExecution.REASON_OPERATOR_DIED);
         }
+        record.add("inbox", serverInbox(execution));
         ToolkitLog.write(record);
         if (execution.isSenderLost()) {
             ToolkitLog.error("Bundle terminated, caller no longer available",

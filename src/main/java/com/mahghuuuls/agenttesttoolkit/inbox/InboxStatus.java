@@ -36,7 +36,10 @@ public final class InboxStatus {
         root.addProperty("schemaVersion", 1);
         root.addProperty("open", true);
         root.addProperty("operator", opening.getOperatorName());
-        root.addProperty("operatorUuid", opening.getOperatorUuid().toString());
+        // The server inbox's opening has no player behind it, so no UUID: its operator is "server".
+        if (opening.getOperatorUuid() != null) {
+            root.addProperty("operatorUuid", opening.getOperatorUuid().toString());
+        }
         if (worldFolder != null) {
             root.addProperty("world", worldFolder);
         }

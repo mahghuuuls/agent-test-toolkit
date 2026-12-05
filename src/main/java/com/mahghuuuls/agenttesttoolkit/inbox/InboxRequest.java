@@ -59,14 +59,22 @@ public final class InboxRequest {
     private final String refusal;
     /** What a refusal adds for the writer, such as the accepted form; null for none. */
     private final String detail;
+    /** The player an accepted {@code client for <player>} line names; null for any other request. */
+    private final String namedPlayer;
 
     private InboxRequest(String id, String line, String verb, String commandLine, String refusal, String detail) {
+        this(id, line, verb, commandLine, refusal, detail, null);
+    }
+
+    private InboxRequest(String id, String line, String verb, String commandLine, String refusal, String detail,
+                         String namedPlayer) {
         this.id = id;
         this.line = line;
         this.verb = verb;
         this.commandLine = commandLine;
         this.refusal = refusal;
         this.detail = detail;
+        this.namedPlayer = namedPlayer;
     }
 
     /** True when a file name stem may be a request id. Anything else is ignored, not refused. */
@@ -145,7 +153,8 @@ public final class InboxRequest {
             if (!ok) {
                 return new InboxRequest(id, line, verb, null, REASON_BAD_ARGUMENTS, screen == null ? null : screen.detail);
             }
-            return accepted(id, line, verb, "devtool client " + join(args));
+            return new InboxRequest(id, line, verb, "devtool client " + join(args), null, null,
+                    named ? args[1] : null);
         }
         if (NO_ARGUMENT.contains(verb)) {
             if (args.length != 0) {
@@ -270,6 +279,14 @@ public final class InboxRequest {
     /** The command line to run, always beginning with {@code devtool }; null when refused. */
     public String getCommandLine() {
         return commandLine;
+    }
+
+    /**
+     * The player an accepted {@code client for <player>} line sends its step to; null for any
+     * other request, including a {@code client} step for the sender's own client.
+     */
+    public String getNamedPlayer() {
+        return namedPlayer;
     }
 
     /** Why it was refused, one of the {@code REASON_} constants; null when accepted. */
