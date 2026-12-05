@@ -134,13 +134,16 @@ public final class InboxRequest {
                 step = args.length >= 3 && PLAYER_NAME.matcher(args[1]).matches()
                         ? Arrays.copyOfRange(args, 2, args.length) : new String[0];
             }
+            ClientWaitOptions wait = step.length == 0 ? null : ClientWaitOptions.split(step);
+            // Read once, so the refusal names what the screen step's own reading found.
+            ScreenOptions.Reading screen = wait == null ? null : ScreenOptions.read(wait.getWords());
             boolean ok = step.length >= 1
                     && (("reconnect".equals(step[0]) && isReconnectArguments(step))
                     || (("respawn".equals(step[0]) || "close".equals(step[0]) || "quit".equals(step[0]))
                             && step.length == 1)
-                    || isClientStep(step));
+                    || isClientStep(step, wait, screen));
             if (!ok) {
-                return refused(id, line, verb, REASON_BAD_ARGUMENTS);
+                return new InboxRequest(id, line, verb, null, REASON_BAD_ARGUMENTS, screen == null ? null : screen.detail);
             }
             return accepted(id, line, verb, "devtool client " + join(args));
         }
@@ -168,8 +171,7 @@ public final class InboxRequest {
      * well formed here too, so the command itself says that they need a bundle rather than the
      * inbox calling them bad arguments.
      */
-    private static boolean isClientStep(String[] args) {
-        ClientWaitOptions wait = ClientWaitOptions.split(args);
+    private static boolean isClientStep(String[] args, ClientWaitOptions wait, ScreenOptions.Reading screen) {
         if (wait == null) {
             return false;
         }
@@ -180,7 +182,7 @@ public final class InboxRequest {
         return lifecycleWait
                 || PlayerActionOptions.parse(words) != null
                 || InputOptions.parse(words) != null
-                || ScreenOptions.parse(words) != null
+                || screen.options != null
                 || ClientWaitOptions.parseAwait(args) != null;
     }
 

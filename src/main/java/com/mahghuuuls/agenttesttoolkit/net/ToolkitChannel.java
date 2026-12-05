@@ -267,6 +267,14 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_11_0 = {1, 11, 0};
 
+    /**
+     * 1.12.0: a client that parses a hover's {@code probe=}, the {@code camera} and {@code hud}
+     * steps, and reports the fields they add. An older client would answer those words
+     * {@code badArguments}, so it is refused at once with the versions instead, and the new report
+     * fields go only to a server that reads them.
+     */
+    public static final int[] VERSION_1_12_0 = {1, 12, 0};
+
     /** Whether a client or server that said hello with this version is at least that version; null is no hello. */
     public static boolean saidAtLeast(String helloVersion, int[] minimum) {
         return helloVersion != null && atLeast(helloVersion, minimum);

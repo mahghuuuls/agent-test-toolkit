@@ -28,7 +28,11 @@ public enum LoggingCategory {
     PLAYER_INTERACTION("player_interaction", EventType.PLAYER_INTERACT),
     ENTITY_INTERACTION("entity_interaction", EventType.ENTITY_INTERACT),
     ITEM_USE("item_use", EventType.ITEM_USE),
-    ITEM_PICKUP("item_pickup", EventType.ITEM_PICKUP);
+    ITEM_PICKUP("item_pickup", EventType.ITEM_PICKUP),
+    /** An entity removed from a world. From 1.12.0. */
+    ENTITY_REMOVE("entity_remove", EventType.ENTITY_REMOVE),
+    /** An entity's join to a world that a listener cancelled. From 1.12.0. */
+    ENTITY_JOIN_CANCELLED("entity_join_cancelled", EventType.ENTITY_JOIN_CANCELLED);
 
     private static final Map<String, LoggingCategory> BY_NAME;
 

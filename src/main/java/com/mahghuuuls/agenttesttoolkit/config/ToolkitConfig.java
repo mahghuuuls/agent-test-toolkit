@@ -60,6 +60,9 @@ public final class ToolkitConfig {
     private final boolean inboxOpenOnLocalJoin;
     private final boolean inboxLocalJoinOperator;
     private final int inboxRejoinWindowSeconds;
+    private final boolean removeIncludeUnloads;
+    private final boolean inboxServerInbox;
+    private final boolean clientHudHeights;
 
     /**
      * A named-setter builder, because the positional constructor stopped being readable.
@@ -98,6 +101,9 @@ public final class ToolkitConfig {
         private boolean openOnLocalJoin;
         private boolean localJoinOperator;
         private int rejoinWindowSeconds = DEFAULT_REJOIN_WINDOW_SECONDS;
+        private boolean removeIncludeUnloads;
+        private boolean serverInbox;
+        private boolean hudHeights;
 
         public Builder arenaSize(int w, int h, int l) {
             this.width = w;
@@ -221,17 +227,39 @@ public final class ToolkitConfig {
             return this;
         }
 
+        /** Whether {@code entity_remove} also records entities whose chunk unloaded. Off by default. */
+        public Builder removeIncludeUnloads(boolean value) {
+            this.removeIncludeUnloads = value;
+            return this;
+        }
+
+        /** Whether a dedicated server opens its own inbox at start. Off by default. */
+        public Builder inboxServerInbox(boolean value) {
+            this.serverInbox = value;
+            return this;
+        }
+
+        /** Whether the client records Forge's HUD heights from game start. Off by default. */
+        public Builder clientHudHeights(boolean value) {
+            this.hudHeights = value;
+            return this;
+        }
+
         public ToolkitConfig build() {
-            return new ToolkitConfig(width, height, length, block, ceiling, maxDimension,
-                    nbtLimit, joinEnabled, spawnItems, setsRespawn, joinBundle,
-                    clientDefaults, brightness, musicVolume, volumes, noPauseOnLostFocus, allowActions,
-                    inbox, rejoinWindowSeconds, requestChannel, openOnLocalJoin, localJoinOperator, dismissTutorial,
-                    hideChatHistory);
+            return new ToolkitConfig(this);
         }
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    private ToolkitConfig(Builder b) {
+        this(b.width, b.height, b.length, b.block, b.ceiling, b.maxDimension,
+                b.nbtLimit, b.joinEnabled, b.spawnItems, b.setsRespawn, b.joinBundle,
+                b.clientDefaults, b.brightness, b.musicVolume, b.volumes, b.noPauseOnLostFocus, b.allowActions,
+                b.inbox, b.rejoinWindowSeconds, b.requestChannel, b.openOnLocalJoin, b.localJoinOperator,
+                b.dismissTutorial, b.hideChatHistory, b.removeIncludeUnloads, b.serverInbox, b.hudHeights);
     }
 
     ToolkitConfig(int defaultArenaWidth,
@@ -257,7 +285,13 @@ public final class ToolkitConfig {
                   boolean inboxOpenOnLocalJoin,
                   boolean inboxLocalJoinOperator,
                   boolean clientDismissTutorial,
-                  boolean clientHideChatHistory) {
+                  boolean clientHideChatHistory,
+                  boolean removeIncludeUnloads,
+                  boolean inboxServerInbox,
+                  boolean clientHudHeights) {
+        this.removeIncludeUnloads = removeIncludeUnloads;
+        this.inboxServerInbox = inboxServerInbox;
+        this.clientHudHeights = clientHudHeights;
         this.clientDismissTutorial = clientDismissTutorial;
         this.clientHideChatHistory = clientHideChatHistory;
         this.inboxLocalJoinOperator = inboxLocalJoinOperator;
@@ -561,5 +595,32 @@ public final class ToolkitConfig {
      */
     public boolean isInboxEnabled() {
         return inboxEnabled;
+    }
+
+    /**
+     * Whether {@code entity_remove} also records an entity whose chunk unloaded. Off by default:
+     * walking into new terrain unloads chunks by the dozen, which would bury the removals a test
+     * is about.
+     */
+    public boolean isRemoveIncludeUnloads() {
+        return removeIncludeUnloads;
+    }
+
+    /**
+     * Whether a dedicated server opens its own inbox at start, which runs requests as the server
+     * with no player. Off by default, for the same reason as the command inbox: it lets files
+     * start bundles, so it is for a development or test server only.
+     */
+    public boolean isInboxServerInbox() {
+        return inboxServerInbox;
+    }
+
+    /**
+     * Whether the client records Forge's HUD heights from game start, until the game closes or
+     * {@code client hud off}. Off by default: the records follow the HUD as it is drawn, which
+     * only a test about the HUD wants.
+     */
+    public boolean isClientHudHeights() {
+        return clientHudHeights;
     }
 }

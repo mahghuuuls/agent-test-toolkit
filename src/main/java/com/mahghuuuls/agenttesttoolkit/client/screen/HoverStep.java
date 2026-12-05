@@ -56,6 +56,8 @@ public final class HoverStep {
     private final String pictureHide;
     private final long pictureStamp;
     private final boolean park;
+    /** Compares what it saw with the expected item and records the match, never failing on it. */
+    private final boolean probe;
     private final ScreenshotTaker screenshots;
     private final String requestKey;
     private final String requestValue;
@@ -73,9 +75,11 @@ public final class HoverStep {
     private int frameWait;
     /** {@code saved}, {@code failed} or {@code notAsked}; null while an asked picture is under way. */
     private String pictureOutcome = "notAsked";
+    /** For a probe that ran its course, whether what it saw matched; null otherwise. */
+    private Boolean matched;
 
     private HoverStep(Pointer pointer, GuiScreen screen, int x, int y, int ticks, String expectedItem, String picture,
-                      String pictureHide, long pictureStamp, boolean park, ScreenshotTaker screenshots,
+                      String pictureHide, long pictureStamp, boolean park, boolean probe, ScreenshotTaker screenshots,
                       String requestKey, String requestValue, Done done) {
         this.pointer = pointer;
         this.screen = screen;
@@ -89,6 +93,7 @@ public final class HoverStep {
         this.pictureHide = pictureHide == null ? "" : pictureHide;
         this.pictureStamp = pictureStamp;
         this.park = park;
+        this.probe = probe;
         this.screenshots = screenshots;
         this.requestKey = requestKey;
         this.requestValue = requestValue;
@@ -102,13 +107,15 @@ public final class HoverStep {
      *
      * @param pictureStamp the number in the picture's file name: the request tick in a world, the
      *                     wall clock at a menu
+     * @param probe        compare what is seen with {@code expectedItem} and record the match, ending
+     *                     {@code done} either way
      * @param requestKey   the request's own field on the record: {@code requestTick} or {@code id}
      * @return the running hover; null when it ended at once
      */
     public static HoverStep start(Minecraft mc, Pointer pointer, GuiScreen screen, int x, int y, int ticks,
                                   String expectedItem, String picture, String pictureHide, long pictureStamp,
-                                  boolean park, ScreenshotTaker screenshots, String requestKey, String requestValue,
-                                  Done done) {
+                                  boolean park, boolean probe, ScreenshotTaker screenshots, String requestKey,
+                                  String requestValue, Done done) {
         if (x < 0 || y < 0 || x >= screen.width || y >= screen.height) {
             Map<String, String> fields = new LinkedHashMap<String, String>();
             fields.put("x", String.valueOf(x));
@@ -118,7 +125,7 @@ public final class HoverStep {
             return null;
         }
         HoverStep hover = new HoverStep(pointer, screen, x, y, ticks, expectedItem, picture, pictureHide, pictureStamp,
-                park, screenshots, requestKey, requestValue, done);
+                park, probe, screenshots, requestKey, requestValue, done);
         hover.holdId = pointer.hold(mc, screen, x, y, false);
         if (hover.holdId == 0) {
             hover.end(mc, "failed", REASON_ROUTE_UNAVAILABLE, pointer.takeFailureName(), false, false);
@@ -180,8 +187,9 @@ public final class HoverStep {
         if (pictureOutcome == null && ++pictureWait < PICTURE_WAIT_TICKS) {
             return;
         }
-        String reason = HoverDecision.decide(expectedItem, seen, seenItem);
-        end(mc, reason == null ? "done" : "failed", reason, HoverDecision.frameDetail(pointer.frames()), true, false);
+        HoverDecision.Verdict verdict = HoverDecision.judge(expectedItem, seen, seenItem, probe);
+        matched = verdict.matched;
+        end(mc, verdict.result, verdict.reason, HoverDecision.frameDetail(pointer.frames()), true, false);
     }
 
     /**
@@ -229,6 +237,7 @@ public final class HoverStep {
         if (!picture.isEmpty()) {
             fields.put("screenshot", picture);
         }
+        HoverDecision.putJudgedFields(fields, probe, matched);
         // The parking point goes on the record only. The report to the server keeps within its
         // field limit by the owner's report rule, which drops tooltip lines past what fits.
         int[] parkedAt = placed ? putEnd(mc, fields, cut) : null;

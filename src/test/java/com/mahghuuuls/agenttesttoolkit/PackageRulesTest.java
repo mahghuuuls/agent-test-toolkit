@@ -75,7 +75,7 @@ class PackageRulesTest {
             "client/screen/HoverDecision.java", "client/screen/ClickRoute.java",
             "client/screen/TypeKeys.java", "client/screen/TypeStep.java", "client/menu/WorldQuit.java",
             "client/menu/ChannelAnswer.java", "client/WorldLeave.java", "client/WaitingSteps.java",
-            "wait/ServerSeenDecision.java"};
+            "wait/ServerSeenDecision.java", "client/HudHeightFilter.java", "client/CameraFields.java"};
 
     /**
      * The roots a source file may import from. Another loader's or mod's classes are reached by

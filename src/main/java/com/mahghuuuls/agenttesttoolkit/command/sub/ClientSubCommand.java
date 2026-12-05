@@ -129,11 +129,11 @@ public final class ClientSubCommand implements SubCommand {
                 + " | tooltip <0-40> [advanced] [shift] [ctrl] [alt] [showTicks=<ticks>]"
                 + " | key <binding> <press|hold <ticks>|release> [raw=true] [keepHold=true] | keys [prefix]"
                 + " | look <yaw> <pitch> [over=<ticks>] | face <selector|uuid|block <x> <y> <z> [face]>"
-                + " | view <first|back|front> | focus <lost|gained> | screen"
+                + " | view <first|back|front> | focus <lost|gained> | camera | hud on|off | screen"
                 + " | click <slot <n> [left|right|shift|key=<1-9>]|button <id|label=<text>>|at <x> <y> [left|right]>"
                 + " [route=queue|direct]"
                 + " | scroll <amount> | tooltip container <slot> [advanced] [shift] [ctrl] [alt]"
-                + " | hover <x> <y> [ticks=<1-200>] [item=<id>|item=none] [park=true] | pointer park|release"
+                + " | hover <x> <y> [ticks=<1-200>] [item=<id>|item=none [probe=true]] [park=true] | pointer park|release"
                 + " | type <text>|key=<backspace|delete|enter|escape|tab|left|right|up|down|home|end> [times=<1-100>]"
                 + " [route=queue|direct] | config <modid>>"
                 + " [expect=<screen class>] [delay=<ticks>] [screenshot=<label>]"
@@ -160,8 +160,14 @@ public final class ClientSubCommand implements SubCommand {
             executeAwait(sender, target, args);
             return;
         }
-        ClientStepRoute route = ClientStepRoute.of(args);
+        ClientStepRoute.Reading reading = ClientStepRoute.read(args);
+        ClientStepRoute route = reading.route;
         if (route == null) {
+            if (reading.detail != null) {
+                // Named, so the writer learns what the words lack rather than reading the whole usage.
+                ToolkitLog.write(ClientStepRoute.refusalRecord(reading));
+                throw new WrongUsageException(ClientStepRoute.refusalText(reading));
+            }
             throw new WrongUsageException("/devtool " + getUsage());
         }
         if (route.message == ClientStepRoute.Message.SCREEN) {

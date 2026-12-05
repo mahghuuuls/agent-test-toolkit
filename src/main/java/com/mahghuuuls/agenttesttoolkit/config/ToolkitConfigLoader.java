@@ -275,6 +275,22 @@ public final class ToolkitConfigLoader {
                             + "'devtool client reconnect' the toolkit itself started. While it waits, "
                             + "requests are kept and run on return; after it, the inbox closes.");
 
+            boolean removeIncludeUnloads = cfg.getBoolean("removeIncludeUnloads", CATEGORY_DIAGNOSTICS,
+                    d.isRemoveIncludeUnloads(),
+                    "Whether entity_remove also records entities whose chunk unloaded. Off by default: "
+                            + "walking into new terrain unloads chunks by the dozen.");
+
+            boolean serverInbox = cfg.getBoolean("serverInbox", CATEGORY_INBOX, d.isInboxServerInbox(),
+                    "Whether a dedicated server opens its own inbox at start, in config/devtool/server-inbox, "
+                            + "which runs requests as the server with no player. Off by default. Read at "
+                            + "server start: change it, then restart the server. Use it on a development "
+                            + "or test server only.");
+
+            boolean hudHeights = cfg.getBoolean("hudHeights", CATEGORY_CLIENT, d.isClientHudHeights(),
+                    "Whether this client records Forge's HUD heights (HUD_HEIGHT) from game start, when "
+                            + "they change. Off by default; 'devtool client hud on|off' turns it on and off "
+                            + "until the game closes.");
+
             ToolkitConfig.Builder builder = ToolkitConfig.builder()
                     .arenaSize(width, height, length)
                     .arenaBlock(block)
@@ -296,7 +312,10 @@ public final class ToolkitConfigLoader {
                     .clientDismissTutorial(dismissTutorial)
                     .clientHideChatHistory(hideChatHistory)
                     .inboxOpenOnLocalJoin(openOnLocalJoin)
-                    .inboxLocalJoinOperator(localJoinOperator);
+                    .inboxLocalJoinOperator(localJoinOperator)
+                    .removeIncludeUnloads(removeIncludeUnloads)
+                    .inboxServerInbox(serverInbox)
+                    .clientHudHeights(hudHeights);
             for (ToolkitConfig.Volume volume : ToolkitConfig.Volume.values()) {
                 builder.clientVolume(volume, volumes[volume.ordinal()]);
             }

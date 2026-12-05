@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * The words of one input step, parsed and bounded: a key binding pressed, held or released, the
  * bindings listed, a click by another route, a turn of the view, the camera view, the window's
- * focus.
+ * focus, where the player looks read, and Forge's HUD heights recorded or not.
  *
  * <p>Pure, and kept beside {@link PlayerActionOptions} for the same reason: the command, the
  * inbox's {@code client} verb and the network message's own check read the same words, and the
@@ -41,10 +41,14 @@ public final class InputOptions {
     public static final String VIEW = "view";
     /** Take the effects of the window losing or regaining focus, without touching the window. */
     public static final String FOCUS = "focus";
+    /** Read where the player looks, without moving anything: a separate word, since {@code view} sets the view. */
+    public static final String CAMERA = "camera";
+    /** Record Forge's HUD heights from now on, or stop: {@code hud on|off}. */
+    public static final String HUD = "hud";
 
     /** The steps, in the order the usage text lists them. */
     public static final List<String> STEPS = Collections.unmodifiableList(
-            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS));
+            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS, CAMERA, HUD));
 
     /** What {@code key} does with its binding. */
     public static final String PRESS = "press";
@@ -74,6 +78,9 @@ public final class InputOptions {
     public static final List<String> VIEWS = Collections.unmodifiableList(Arrays.asList("first", "back", "front"));
     public static final String FOCUS_LOST = "lost";
     public static final String FOCUS_GAINED = "gained";
+    /** {@code hud}'s two words. */
+    public static final String HUD_ON = "on";
+    public static final String HUD_OFF = "off";
 
     /** The word after {@code face} that names a block by its position. */
     public static final String BLOCK = "block";
@@ -205,7 +212,7 @@ public final class InputOptions {
             name = words[1];
             return 2;
         }
-        if (USE.equals(step) || ATTACK.equals(step)) {
+        if (USE.equals(step) || ATTACK.equals(step) || CAMERA.equals(step)) {
             return 1;
         }
         if (HOLD_INPUT.equals(step)) {
@@ -245,6 +252,9 @@ public final class InputOptions {
         if (VIEW.equals(step)) {
             return VIEWS.contains(mode) ? 2 : -1;
         }
+        if (HUD.equals(step)) {
+            return HUD_ON.equals(mode) || HUD_OFF.equals(mode) ? 2 : -1;
+        }
         // focus
         return FOCUS_LOST.equals(mode) || FOCUS_GAINED.equals(mode) ? 2 : -1;
     }
@@ -274,8 +284,9 @@ public final class InputOptions {
 
     /** One {@code key=value} option; false when this step does not take it or the value is wrong. */
     private boolean readOption(String key, String value) {
-        if (KEYS.equals(step)) {
-            // A listing acts on nothing, so it takes no wait and no picture.
+        if (KEYS.equals(step) || CAMERA.equals(step) || HUD.equals(step)) {
+            // A listing or a read acts on nothing, and a recording switch only turns records on or
+            // off, so they take no delay and no picture.
             return false;
         }
         if (OPTION_RAW.equals(key)) {
@@ -373,7 +384,7 @@ public final class InputOptions {
             } else {
                 words.add(name);
             }
-        } else if (VIEW.equals(step) || FOCUS.equals(step)) {
+        } else if (VIEW.equals(step) || FOCUS.equals(step) || HUD.equals(step)) {
             words.add(mode);
         }
         if (raw) {
@@ -426,11 +437,12 @@ public final class InputOptions {
     }
 
     /**
-     * Whether a dead player cannot take this step. Listing the bindings and the camera view
-     * change nothing in the world, so they are sent to a dead player too.
+     * Whether a dead player cannot take this step. Listing the bindings, the camera view, reading
+     * where the player looks and the HUD heights' switch change nothing in the world, so they are
+     * sent to a dead player too.
      */
     public static boolean needsLivingPlayer(String step) {
-        return !(KEYS.equals(step) || VIEW.equals(step));
+        return !(KEYS.equals(step) || VIEW.equals(step) || CAMERA.equals(step) || HUD.equals(step));
     }
 
     public String getStep() {
@@ -442,7 +454,7 @@ public final class InputOptions {
         return name;
     }
 
-    /** {@code press}, {@code hold} or {@code release} for {@code key}; {@code use} or {@code attack} for {@code hold}; the view; {@code lost} or {@code gained}; empty otherwise. */
+    /** {@code press}, {@code hold} or {@code release} for {@code key}; {@code use} or {@code attack} for {@code hold}; the view; {@code lost} or {@code gained}; {@code on} or {@code off} for {@code hud}; empty otherwise. */
     public String getMode() {
         return mode;
     }

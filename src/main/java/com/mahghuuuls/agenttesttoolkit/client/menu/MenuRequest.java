@@ -175,7 +175,13 @@ public final class MenuRequest {
                 // A bundle's wait has no meaning here, and typed as text it would surprise.
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
-            ScreenOptions options = ScreenOptions.parse(stepWords);
+            ScreenOptions.Reading reading = ScreenOptions.read(stepWords);
+            if (reading.detail != null) {
+                // Said in the answer, so the writer learns what the words lack, not only that they are wrong.
+                return new MenuRequest(id, line, verb, Collections.<String>emptyList(), REASON_BAD_ARGUMENTS,
+                        reading.detail);
+            }
+            ScreenOptions options = reading.options;
             if (options == null || options.getDelay() > 0) {
                 // A wait before the step belongs to a server's tick; the channel takes a step when it reads it.
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
@@ -295,7 +301,10 @@ public final class MenuRequest {
         return refusal;
     }
 
-    /** What exactly was wrong with a refused {@code create}, such as {@code unknownMode:survivor}. */
+    /**
+     * What exactly was wrong with a refused {@code create}, such as {@code unknownMode:survivor},
+     * or {@code probeNeedsItem} for a {@code hover} with {@code probe=true} and no {@code item=}.
+     */
     public String getDetail() {
         return detail;
     }

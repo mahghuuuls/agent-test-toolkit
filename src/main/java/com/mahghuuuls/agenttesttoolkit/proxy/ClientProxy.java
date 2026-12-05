@@ -52,9 +52,12 @@ public class ClientProxy extends CommonProxy {
         // And the lifecycle steps of ARC-022, the same way.
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setActionReceiver(executor);
         MinecraftForge.EVENT_BUS.register(executor);
-        // And the small player actions, which wait while a reconnect runs.
+        // And Forge's HUD heights, recorded while the configuration or a client step turns them on.
+        com.mahghuuuls.agenttesttoolkit.client.HudHeights hudHeights = new com.mahghuuuls.agenttesttoolkit.client.HudHeights();
+        MinecraftForge.EVENT_BUS.register(hudHeights);
+        // And the small player actions, which wait while a reconnect runs; their hud step switches the heights.
         com.mahghuuuls.agenttesttoolkit.client.PlayerInput input =
-                new com.mahghuuuls.agenttesttoolkit.client.PlayerInput(executor, taker);
+                new com.mahghuuuls.agenttesttoolkit.client.PlayerInput(executor, taker, hudHeights);
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setPlayerActionReceiver(input);
         // The input and screen steps share the player actions' holds and delay, so the same
         // object takes them.

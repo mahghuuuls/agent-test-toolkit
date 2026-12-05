@@ -204,6 +204,41 @@ public enum EventType {
     /** {@code devtool baubles}: a slot set (or refused) or slots cleared, with the player and slot. */
     BAUBLES,
 
+    /**
+     * At the end of a bundle's world-time wait during which some chunk of the watched area got no
+     * random ticks: {@code randomTicks=off}, why ({@code spectatorsOnly} or {@code noPlayer}), the
+     * area and how much of it. Never fails the bundle. From 1.12.0.
+     */
+    WORLD_TICKS,
+
+    /** {@code devtool hold}: a player held at a position, {@code action=started} or {@code ended} with why. From 1.12.0. */
+    HOLD,
+
+    /** {@code devtool dimension move}: a player moved to another dimension, with the asked and arrived positions. From 1.12.0. */
+    DIMENSION_MOVE,
+
+    /** {@code devtool ride}: a player mounted on an entity or dismounted, with the vehicle. From 1.12.0. */
+    RIDE,
+
+    /**
+     * {@code client camera}, {@code side=CLIENT} and as reported to the server: where the player
+     * looks, read without moving anything (the view, the view entity, the eye and camera
+     * positions, the angles, the crosshair target and its hit point). From 1.12.0.
+     */
+    CAMERA,
+
+    /** An entity removed from a world, with why, in the {@code entity_remove} category. From 1.12.0. */
+    ENTITY_REMOVE,
+
+    /** An entity's join to a world that a listener cancelled, in the {@code entity_join_cancelled} category. From 1.12.0. */
+    ENTITY_JOIN_CANCELLED,
+
+    /**
+     * {@code side=CLIENT}: Forge's HUD column heights ({@code left}, {@code right}) at one HUD
+     * element's start or end, written only when they change for that element and phase. From 1.12.0.
+     */
+    HUD_HEIGHT,
+
     ARENA_CREATE,
     ARENA_RESET,
     ARENA_CLEAR,

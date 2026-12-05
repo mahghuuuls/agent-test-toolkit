@@ -15,8 +15,8 @@ import java.util.Map;
 
 /**
  * Takes the steps of the input message: a key binding pressed, held or released by its name, the
- * bindings listed, a click by another route, a turn of the view, the camera view, and the
- * window's focus emulated. Each goes through the game's own path for that input, so another mod
+ * bindings listed, a click by another route, a turn of the view, the camera view, the window's
+ * focus emulated, where the player looks read, and the HUD heights' records switched. Each goes through the game's own path for that input, so another mod
  * listening there reacts as to a person, and each record names the route it drove. What lasts
  * beyond this tick is handed to {@link HeldInputs}, which also writes its record.
  *
@@ -31,10 +31,12 @@ final class InputSteps {
 
     private final HeldInputs held;
     private final HeldInputs.Records records;
+    private final HudHeights hudHeights;
 
-    InputSteps(HeldInputs held, HeldInputs.Records records) {
+    InputSteps(HeldInputs held, HeldInputs.Records records, HudHeights hudHeights) {
         this.held = held;
         this.records = records;
+        this.hudHeights = hudHeights;
     }
 
     /** @param screenOpen a screen is open, or about to open from an action asked this tick */
@@ -56,6 +58,15 @@ final class InputSteps {
         }
         if (InputOptions.FOCUS.equals(step)) {
             focus(mc, asked, options, screen);
+            return;
+        }
+        if (InputOptions.CAMERA.equals(step)) {
+            // A read: an open screen is part of what it reports, not a refusal.
+            camera(mc, asked, screen);
+            return;
+        }
+        if (InputOptions.HUD.equals(step)) {
+            hud(mc, asked, options, screen);
             return;
         }
         if (InputOptions.KEY.equals(step) && InputOptions.RELEASE.equals(options.getMode())) {
@@ -298,6 +309,31 @@ final class InputSteps {
         fields.put("viewWas", was >= 0 && was < InputOptions.VIEWS.size() ? InputOptions.VIEWS.get(was) : String.valueOf(was));
         fields.put("view", options.getMode());
         records.screenshotAfter(asked, fields);
+        records.finish(mc, asked, "done", null, screen, null, fields);
+    }
+
+    /** Where the player looks, in one {@code CAMERA} record and the step's answer; changes nothing. */
+    private void camera(Minecraft mc, Asked asked, String screen) {
+        Map<String, String> fields;
+        try {
+            fields = CameraRead.read(mc);
+        } catch (RuntimeException failure) {
+            // A modded view entity or target that cannot be read: the read failed, the game goes on.
+            records.finish(mc, asked, "failed", failure.getClass().getSimpleName(), screen, null,
+                    new LinkedHashMap<String, String>());
+            return;
+        }
+        CameraRead.write(fields, screen, asked.requestTick());
+        records.finish(mc, asked, "done", null, screen, null, fields);
+    }
+
+    /** Turns the HUD heights' records on or off until the game closes; the answer says what it was. */
+    private void hud(Minecraft mc, Asked asked, InputOptions options, String screen) {
+        boolean on = InputOptions.HUD_ON.equals(options.getMode());
+        boolean was = hudHeights.set(on);
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        fields.put("hudWas", was ? InputOptions.HUD_ON : InputOptions.HUD_OFF);
+        fields.put("hud", options.getMode());
         records.finish(mc, asked, "done", null, screen, null, fields);
     }
 

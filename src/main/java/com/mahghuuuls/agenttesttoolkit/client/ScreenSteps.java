@@ -653,7 +653,7 @@ public final class ScreenSteps {
         final String screenName = PlayerInput.screenName(open);
         hover = HoverStep.start(mc, pointer, open, options.getX(), options.getY(), options.getTicks(),
                 options.getItem(), options.getScreenshot(), options.getScreenshotHide(), pictureStamp,
-                options.isPark(), screenshots, requestKey, requestValue,
+                options.isPark(), options.isProbe(), screenshots, requestKey, requestValue,
                 (result, reason, out) -> outcome.finish(result, reason, screenName,
                         PlayerInput.screenName(Minecraft.getMinecraft().currentScreen), out));
     }

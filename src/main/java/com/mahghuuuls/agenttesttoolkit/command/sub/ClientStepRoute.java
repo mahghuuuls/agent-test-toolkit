@@ -4,6 +4,8 @@ import com.mahghuuuls.agenttesttoolkit.inbox.ClientWaitOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.InputOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.PlayerActionOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
+import com.mahghuuuls.agenttesttoolkit.logging.EventType;
+import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.net.ClientActionRequest;
 
 import java.util.Locale;
@@ -56,24 +58,55 @@ final class ClientStepRoute {
 
     /** The route of these words, or null when they are no step at all and the usage is due. */
     static ClientStepRoute of(String[] args) {
+        return read(args).route;
+    }
+
+    /** What words typed after {@code client} give: a route, or a refusal and what it can name. */
+    static final class Reading {
+        /** The route; null when the words are no step. */
+        final ClientStepRoute route;
+        /** The step word as read, lower case; empty for no words. */
+        final String step;
+        /** For words that are no step, what they lack when that can be said; null otherwise. */
+        final String detail;
+
+        private Reading(ClientStepRoute route, String step, String detail) {
+            this.route = route;
+            this.step = step;
+            this.detail = detail;
+        }
+    }
+
+    /**
+     * Reads the words once: the route, or why they are refused. The screen step's own reading
+     * says what a refused screen step lacks, as it does for the command inbox and the client
+     * request channel.
+     */
+    static Reading read(String[] args) {
         if (args == null || args.length == 0) {
-            return null;
+            return new Reading(null, "", null);
         }
         String step = args[0].toLowerCase(Locale.ROOT);
         String[] words = args.clone();
         words[0] = step;
         ClientWaitOptions wait = ClientWaitOptions.split(words);
         if (wait == null) {
-            return null;
+            return new Reading(null, step, null);
         }
         words = wait.getWords();
-        ScreenOptions screen = ScreenOptions.parse(words);
+        ScreenOptions.Reading screenReading = ScreenOptions.read(words);
+        ScreenOptions screen = screenReading.options;
         if (screen != null) {
             if (ScreenOptions.TYPE.equals(screen.getStep())) {
                 wait = wait.forTyping(screen.getTypeUnits(), screen.getDelay());
             }
-            return new ClientStepRoute(Message.SCREEN, step, screen, null, null, wait);
+            return new Reading(new ClientStepRoute(Message.SCREEN, step, screen, null, null, wait), step, null);
         }
+        return new Reading(otherRoute(step, words, wait), step, screenReading.detail);
+    }
+
+    /** An input step, a player action or a lifecycle step; null for none of them. */
+    private static ClientStepRoute otherRoute(String step, String[] words, ClientWaitOptions wait) {
         InputOptions input = InputOptions.parse(words);
         if (input != null && input.travelsAsInput()) {
             return new ClientStepRoute(Message.INPUT, step, null, input, null, wait);
@@ -89,6 +122,25 @@ final class ClientStepRoute {
         }
         return ClientActionRequest.isValidStep(step)
                 ? new ClientStepRoute(Message.LIFECYCLE, step, null, null, null, wait) : null;
+    }
+
+    /** The {@code message} of the error record of words refused with a detail. */
+    static final String REFUSED_MESSAGE = "Client step refused: badArguments";
+
+    /**
+     * The error record of words refused with a detail: the detail on its own in {@code detail},
+     * as the command inbox and the client request channel write theirs, and the step in the message.
+     */
+    static LogRecord refusalRecord(Reading reading) {
+        return LogRecord.of(EventType.ERROR).add("message", REFUSED_MESSAGE + " (" + reading.step + ")")
+                .add("detail", reading.detail);
+    }
+
+    /** The typed command's answer to words refused with a detail, worded from that detail. */
+    static String refusalText(Reading reading) {
+        String meaning = ScreenOptions.detailText(reading.detail);
+        return "/devtool client " + reading.step + ": badArguments, detail=" + reading.detail
+                + (meaning == null ? "" : " (" + meaning + ")");
     }
 
     /** Whether the step pauses its bundle for the client's answer, so it needs a bundle run to pause. */

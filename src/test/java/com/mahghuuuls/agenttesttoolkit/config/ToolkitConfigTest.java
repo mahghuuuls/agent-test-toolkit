@@ -197,4 +197,30 @@ class ToolkitConfigTest {
         builder.clientVolume(ToolkitConfig.Volume.WEATHER, 0.9F).build();
         assertEquals(0.2F, first.getClientVolume(ToolkitConfig.Volume.WEATHER));
     }
+
+    @Test
+    @DisplayName("the three keys added in 1.12.0 are off by default, each set on its own, and leave the others alone")
+    void keysOf1120() {
+        ToolkitConfig d = ToolkitConfig.DEFAULTS;
+        assertFalse(d.isRemoveIncludeUnloads(), "diagnostics.removeIncludeUnloads defaults to false");
+        assertFalse(d.isInboxServerInbox(), "inbox.serverInbox defaults to false");
+        assertFalse(d.isClientHudHeights(), "client.hudHeights defaults to false");
+        ToolkitConfig unloads = ToolkitConfig.builder().removeIncludeUnloads(true).build();
+        assertTrue(unloads.isRemoveIncludeUnloads());
+        assertFalse(unloads.isInboxServerInbox());
+        assertFalse(unloads.isClientHudHeights());
+        ToolkitConfig server = ToolkitConfig.builder().inboxServerInbox(true).build();
+        assertTrue(server.isInboxServerInbox());
+        assertFalse(server.isRemoveIncludeUnloads());
+        assertFalse(server.isInboxEnabled(), "the server inbox does not turn the command inbox on");
+        ToolkitConfig hud = ToolkitConfig.builder().clientHudHeights(true).build();
+        assertTrue(hud.isClientHudHeights());
+        assertFalse(hud.isInboxServerInbox());
+        // The builder still carries every older value through the new constructor.
+        ToolkitConfig all = ToolkitConfig.builder().clientHideChatHistory(true).inboxLocalJoinOperator(true)
+                .clientHudHeights(true).build();
+        assertTrue(all.isClientHideChatHistory());
+        assertTrue(all.isInboxLocalJoinOperator());
+        assertTrue(all.isClientHudHeights());
+    }
 }

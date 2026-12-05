@@ -57,22 +57,25 @@ final class ClientRequestGate {
         final String hide;
         /** A screen click names its route, a word only a 1.11.0 client parses. */
         final boolean routeGiven;
+        /** A hover is a probe, a word only a 1.12.0 client parses. */
+        final boolean probeGiven;
 
-        private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven) {
+        private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven) {
             this.name = name;
             this.kind = kind;
             this.logout = logout;
             this.hide = hide == null ? "" : hide;
             this.routeGiven = routeGiven;
+            this.probeGiven = probeGiven;
         }
 
         static Step lifecycle(String name, boolean logout) {
-            return new Step(name, Kind.LIFECYCLE, logout, "", false);
+            return new Step(name, Kind.LIFECYCLE, logout, "", false, false);
         }
 
         /** A player action whose screenshot leaves out this set ({@code screenshotHide}); empty for none. */
         static Step playerAction(String name, String hide) {
-            return new Step(name, Kind.PLAYER_ACTION, false, hide, false);
+            return new Step(name, Kind.PLAYER_ACTION, false, hide, false, false);
         }
 
         /** A player action whose screenshot leaves the chat or the HUD out, or nothing: the 1.8.0 values. */
@@ -81,12 +84,13 @@ final class ClientRequestGate {
         }
 
         static Step newStep(String name) {
-            return new Step(name, Kind.NEW_STEP, false, "", false);
+            return new Step(name, Kind.NEW_STEP, false, "", false, false);
         }
 
         /** A step on the open screen, whose words decide the version it needs. */
         static Step screenStep(ScreenOptions options) {
-            return new Step(options.getStep(), Kind.NEW_STEP, false, "", !options.getRoute().isEmpty());
+            return new Step(options.getStep(), Kind.NEW_STEP, false, "", !options.getRoute().isEmpty(),
+                    options.isProbe());
         }
 
         /** A lifecycle step or a player action, told apart by its name, as the command words are. */
@@ -134,6 +138,13 @@ final class ClientRequestGate {
             java.util.Arrays.asList(ScreenOptions.HOVER, ScreenOptions.POINTER, ScreenOptions.TYPE,
                     ScreenOptions.CONFIG));
 
+    /**
+     * The steps that only a 1.12.0 client parses, refused at once to an older one for the same
+     * reason: reading where the player looks, and switching the HUD heights' records.
+     */
+    static final java.util.List<String> STEPS_FROM_1_12_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList(InputOptions.CAMERA, InputOptions.HUD));
+
     private ClientRequestGate() {
     }
 
@@ -141,13 +152,17 @@ final class ClientRequestGate {
      * The toolkit version a client needs for this step: the input and screen steps need the
      * message only 1.9.0 reads, and a hover, the pointer, typing, a config screen and a click that
      * names its route the words
-     * only 1.11.0 parses; a player action needs 1.7.0, or what its screenshot's {@code hide}
+     * only 1.11.0 parses, and the camera read, the HUD heights' switch and a probe hover the words
+     * only 1.12.0 parses; a player action needs 1.7.0, or what its screenshot's {@code hide}
      * needs when that is more; a reconnect's logout 1.7.0; a quit 1.5.0; any other step the first
      * version.
      */
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
+                if (STEPS_FROM_1_12_0.contains(step.name) || step.probeGiven) {
+                    return ToolkitChannel.VERSION_1_12_0;
+                }
                 return STEPS_FROM_1_11_0.contains(step.name) || step.routeGiven
                         ? ToolkitChannel.VERSION_1_11_0 : ToolkitChannel.VERSION_1_9_0;
             case PLAYER_ACTION:

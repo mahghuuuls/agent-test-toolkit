@@ -78,6 +78,16 @@ public final class ScreenOptions {
     public static final String OPTION_ITEM = "item";
     /** A hover that leaves the pointer parked when it ends. */
     public static final String OPTION_PARK = "park";
+    /**
+     * A hover that compares what it saw with {@code item=} and records the match, but never fails
+     * on it, so a bundle can look at several points and go on.
+     */
+    public static final String OPTION_PROBE = "probe";
+    /**
+     * The {@code detail} of the {@code badArguments} refusal of {@code probe=true} without
+     * {@code item=}: a probe compares with the expected item, so without one it has nothing to say.
+     */
+    public static final String DETAIL_PROBE_NEEDS_ITEM = "probeNeedsItem";
     /** {@code item=none}: the tooltip expected is one without an item, such as a button's hint. */
     public static final String ITEM_NONE = "none";
     /** {@code type key=<name>}: an editing key rather than text. */
@@ -150,6 +160,8 @@ public final class ScreenOptions {
     private String item = "";
     /** For a hover: park the pointer when it ends. */
     private boolean park;
+    /** For a hover: compare and record, never fail on what was seen. */
+    private boolean probe;
     /** For {@code pointer}: {@code park} or {@code release}. */
     private String pointerAction = "";
     /** For {@code type}: the text; empty for an editing key. */
@@ -173,9 +185,56 @@ public final class ScreenOptions {
 
     /**
      * Parses the words after {@code client}. Null when they do not form one screen step,
-     * including a {@code tooltip} without {@code container}, which is the inventory view's.
+     * including a {@code tooltip} without {@code container}, which is the inventory view's, and a
+     * probe without an expected item ({@link #read} names that one).
      */
     public static ScreenOptions parse(String[] words) {
+        return read(words).options;
+    }
+
+    /**
+     * What words read as a screen step give: the step, or the refusal with what it lacks when
+     * that can be said. The one reading of a step's words, so the command, the command inbox and
+     * the client request channel refuse the same words the same way and name the same detail.
+     */
+    public static final class Reading {
+        /** The step; null when the words are refused. */
+        public final ScreenOptions options;
+        /**
+         * For refused words, what they lack when that can be said, such as
+         * {@link #DETAIL_PROBE_NEEDS_ITEM}; null for a plain {@code badArguments} and for a step.
+         */
+        public final String detail;
+
+        private Reading(ScreenOptions options, String detail) {
+            this.options = options;
+            this.detail = detail;
+        }
+    }
+
+    /** Reads the words after {@code client} once: the step, or why it is refused. */
+    public static Reading read(String[] words) {
+        ScreenOptions options = readWords(words);
+        if (options != null && options.probeWithoutItem()) {
+            return new Reading(null, DETAIL_PROBE_NEEDS_ITEM);
+        }
+        return new Reading(options, null);
+    }
+
+    /**
+     * What a refusal's detail means, for a person reading the refusal; null for a detail this
+     * class does not give.
+     */
+    public static String detailText(String detail) {
+        return DETAIL_PROBE_NEEDS_ITEM.equals(detail) ? "probe=true needs item=<id> or item=none" : null;
+    }
+
+    private boolean probeWithoutItem() {
+        return probe && item.isEmpty();
+    }
+
+    /** Every rule of {@link #read} but the probe's need of an item, which {@link #read} adds. */
+    private static ScreenOptions readWords(String[] words) {
         if (words == null || words.length == 0 || !isStep(words[0])) {
             return null;
         }
@@ -483,6 +542,13 @@ public final class ScreenOptions {
             park = true;
             return true;
         }
+        if (OPTION_PROBE.equals(key)) {
+            if (!"true".equals(value)) {
+                return false;
+            }
+            probe = true;
+            return true;
+        }
         return !StepExtras.SCREENSHOT_DELAY.equals(key) && extras.take(key, value) == StepExtras.Take.TAKEN;
     }
 
@@ -503,6 +569,9 @@ public final class ScreenOptions {
             }
             if (park) {
                 words.add(OPTION_PARK + "=true");
+            }
+            if (probe) {
+                words.add(OPTION_PROBE + "=true");
             }
         } else if (TYPE.equals(step)) {
             if (typeKey.isEmpty()) {
@@ -640,6 +709,14 @@ public final class ScreenOptions {
     /** For a hover: whether the pointer is parked when it ends rather than given back. */
     public boolean isPark() {
         return park;
+    }
+
+    /**
+     * For a hover: whether it only compares what it saw with the expected item and records the
+     * match, ending {@code done} either way. Always with an expected item.
+     */
+    public boolean isProbe() {
+        return probe;
     }
 
     /** For {@code pointer}: {@code park} or {@code release}; empty for the other steps. */

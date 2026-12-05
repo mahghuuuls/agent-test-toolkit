@@ -94,8 +94,9 @@ final class HoldRelease {
     }
 
     /**
-     * Which running inputs a step ends. Listing the bindings, setting the camera view and
-     * describing the open screen press nothing, and a hover or the pointer moves only the pointer over
+     * Which running inputs a step ends. Listing the bindings, setting the camera view, reading
+     * where the player looks, switching the HUD heights' records and describing the open screen
+     * press nothing, and a hover or the pointer moves only the pointer over
      * a screen; {@code focus lost} ends everything as a loss of focus; {@code key ... release} ends
      * only its own binding's hold; any other step ends everything as the next action, unless it
      * asks to keep the holds. A step whose words did not parse ends nothing.
@@ -107,6 +108,7 @@ final class HoldRelease {
      */
     static Ending ending(String step, String mode, boolean keepHold, boolean parsed) {
         if (!parsed || InputOptions.KEYS.equals(step) || InputOptions.VIEW.equals(step)
+                || InputOptions.CAMERA.equals(step) || InputOptions.HUD.equals(step)
                 || ScreenOptions.SCREEN.equals(step) || ScreenOptions.HOVER.equals(step)
                 || ScreenOptions.POINTER.equals(step)) {
             return Ending.NONE;

@@ -101,11 +101,12 @@ class LoggingCategoryStateTest {
     }
 
     @Test
-    @DisplayName("the eight categories of the first requirement and item_pickup exist and are addressable by name")
+    @DisplayName("the eight categories of the first requirement, item_pickup, entity_remove and entity_join_cancelled exist and are addressable by name")
     void allRequiredCategoriesExist() {
         String[] required = {
                 "block_place", "block_break", "entity_spawn", "entity_death",
-                "entity_damage", "player_interaction", "entity_interaction", "item_use", "item_pickup"
+                "entity_damage", "player_interaction", "entity_interaction", "item_use", "item_pickup",
+                "entity_remove", "entity_join_cancelled"
         };
         assertEquals(required.length, LoggingCategory.values().length);
         for (String name : required) {

@@ -60,6 +60,16 @@ public final class ClientActionReport implements IMessage {
     static final java.util.List<String> FIELDS_FROM_1_11_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList("fallback", "placed", "tooltip", "picture", "restored", "parked",
                     "chars", "key", "times", "typed", "fieldText", "modid", "closedContainer"));
+    /**
+     * The fields a server reads only from 1.12.0: a probe hover's match and what every hover
+     * watched, where the player looks, and the HUD heights' switch. Left out of a report to an
+     * older server for the same reason. A full camera report stays within {@link #MAX_FIELDS}.
+     */
+    static final java.util.List<String> FIELDS_FROM_1_12_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("probe", "matched", "watched",
+                    "dimension", "viewEntity", "viewEntityUuid", "eyeX", "eyeY", "eyeZ", "cameraX", "cameraY",
+                    "cameraZ", "yaw", "pitch", "fov", "guiHidden", "hitX", "hitY", "hitZ", "distance",
+                    "hud", "hudWas"));
 
     /**
      * The extra fields a client may report. Fixed, so a client can neither overwrite a field the
@@ -69,7 +79,7 @@ public final class ClientActionReport implements IMessage {
 
     /**
      * The fields of a report as a server that said hello with this version reads them: all of them
-     * from 1.11.0, without the ones newer than the server's version before, and without any of the
+     * from 1.12.0, without the ones newer than the server's version before, and without any of the
      * newer ones before any hello. The client's own record keeps every field either way.
      */
     public static java.util.Map<String, String> fieldsFor(String serverVersion, java.util.Map<String, String> fields) {
@@ -79,6 +89,9 @@ public final class ClientActionReport implements IMessage {
         }
         if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_11_0)) {
             out.keySet().removeAll(FIELDS_FROM_1_11_0);
+        }
+        if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_12_0)) {
+            out.keySet().removeAll(FIELDS_FROM_1_12_0);
         }
         return out;
     }
@@ -99,6 +112,7 @@ public final class ClientActionReport implements IMessage {
                     "notches"));
         names.addAll(FIELDS_FROM_1_10_0);
         names.addAll(FIELDS_FROM_1_11_0);
+        names.addAll(FIELDS_FROM_1_12_0);
         // A tooltip's lines, as many as the client reports; its own record has more.
         for (int i = 1; i <= 20; i++) {
             names.add("line" + i);

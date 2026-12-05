@@ -425,6 +425,12 @@ public final class ClientCapabilities {
             record.add(field.getKey(), field.getValue());
         }
         ToolkitLog.write(record);
+        if (com.mahghuuuls.agenttesttoolkit.inbox.InputOptions.CAMERA.equals(report.getStep())
+                && "done".equals(report.getResult())) {
+            // The read as the server heard it, under its own type, so a server log alone, as on a
+            // dedicated server, has where the player looked.
+            ToolkitLog.write(cameraRecord(RecordContext.stamp(LogRecord.of(EventType.CAMERA), player), player, report));
+        }
         if (ClientActionRequest.RECONNECT.equals(report.getStep()) && "done".equals(report.getResult())) {
             // Before the listener: a gate that waits for the return reads this one record, and
             // it must come before the inbox says it resumed.
@@ -438,6 +444,18 @@ public final class ClientCapabilities {
                 ToolkitLog.error("Client report listener failed", player.getName() + ": " + e);
             }
         }
+    }
+
+    /** The server's {@code CAMERA} record of a camera read its client reported: who, the open screen, the read's fields. */
+    private static LogRecord cameraRecord(LogRecord record, EntityPlayerMP player, ClientActionReport report) {
+        SessionStamp.apply(record);
+        record.add("player", player.getName());
+        addIdentity(record, player);
+        record.add("screen", report.getScreen());
+        for (Map.Entry<String, String> field : report.getFields().entrySet()) {
+            record.add(field.getKey(), field.getValue());
+        }
+        return record.add("requestTick", report.getRequestTick());
     }
 
     /**

@@ -63,7 +63,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     private final ClientActionExecutor executor;
     private final ScreenshotTaker screenshots;
     private final HeldInputs held = new HeldInputs(this);
-    private final InputSteps steps = new InputSteps(held, this);
+    private final InputSteps steps;
     private final ScreenSteps screens;
 
     /** Client thread only. The one action waiting out its delay, and the ticks left. */
@@ -88,9 +88,11 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         }
     }
 
-    public PlayerInput(ClientActionExecutor executor, ScreenshotTaker screenshots) {
+    /** @param hudHeights the HUD heights' records, which {@code client hud on|off} switches */
+    public PlayerInput(ClientActionExecutor executor, ScreenshotTaker screenshots, HudHeights hudHeights) {
         this.executor = executor;
         this.screenshots = screenshots;
+        this.steps = new InputSteps(held, this, hudHeights);
         this.screens = new ScreenSteps(this, held, screenshots);
     }
 

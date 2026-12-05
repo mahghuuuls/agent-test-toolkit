@@ -21,7 +21,7 @@ Records go to `latest.log`, alongside Forge output and the output of the mod und
 
 ## Every record type
 
-65 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
+73 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
 
 **Written only when their category is enabled.** These are the observed game events, and they are the only ones you can turn off.
 
@@ -36,6 +36,8 @@ Records go to `latest.log`, alongside Forge output and the output of the mod und
 | `ENTITY_INTERACT` | An entity is right clicked |
 | `ITEM_USE` | An item is used while targeting nothing |
 | `ITEM_PICKUP` | From 1.8.0: a player picks an item up. Carries `player`, `playerId`, `item`, `meta`, `count` (the amount that entered the inventory), `entityId` and the position of the item entity |
+| `ENTITY_REMOVE` | From 1.12.0, with `entity_remove` on: a non-player entity leaves a server world |
+| `ENTITY_JOIN_CANCELLED` | From 1.12.0, with `entity_join_cancelled` on: a listener cancelled a non-player entity's join to a world |
 
 A target's `ENTITY_DAMAGE` comes before its `ENTITY_DEATH`, and before a `LOG_CONFIG` that turns the category off. A hit on the same target that stopped before the damage stage in that tick is still written at the tick end, after the death. Records of different targets may appear out of attack order; each carries its `worldTick`. An instant effect from `/effect` hurts at the target's next update, a tick after the command.
 
@@ -65,6 +67,12 @@ A target's `ENTITY_DAMAGE` comes before its `ENTITY_DEATH`, and before a `LOG_CO
 | `CONFIG_SCREEN` | From 1.11.0, always `side=CLIENT`: `client config` and the channel's `config`, with `modid`, the opened `screen`, `parent`, `showing`, and `closedContainer=true` when an open container was closed first |
 | `OPERATOR_DEATH` | From 1.11.0 (each source an entity type, `minecraft:player` for a player, with `trueSourceUuid` or `immediateSourceUuid`, or `none`; `pos` as `posX`, `posY`, `posZ`; `bundle` and `step` are `none` when no bundle runs; a death a totem prevents writes nothing): the operator of a running bundle, or the session's operator, died, with `player`, `playerUuid`, `pos`, `dimension`, `damageType`, `trueSource`, `immediateSource`, `deathMessage`, `bundle` and `step`; written whatever logging is on |
 | `CLIENT_HELLO` | From 1.11.0: a player's toolkit client said hello, with `player`, `playerUuid`, `connection`, `clientVersion`, `allowActions` |
+| `CAMERA` | From 1.12.0, `side=CLIENT` and as reported to the server: `devtool client camera`, where the player looks, read without moving anything |
+| `HUD_HEIGHT` | From 1.12.0, always `side=CLIENT`: Forge's HUD heights `left` and `right` at an `element`'s `phase`, written when they change, with `client.hudHeights` or after `devtool client hud on` |
+| `WORLD_TICKS` | From 1.12.0: a bundle's world-time wait during which some chunk of the watched area got no random ticks |
+| `HOLD` | From 1.12.0: `devtool hold`, a player held at a position |
+| `DIMENSION_MOVE` | From 1.12.0: `devtool dimension move`, a player moved to another dimension |
+| `RIDE` | From 1.12.0: `devtool ride`, a player mounted or dismounted |
 | `KEY_BINDING` | `devtool client keys` (1.9.0), always `side=CLIENT`, one per key binding listed: `binding`, `category`, `keyCode`, `key` (the key's name), `modifier`, `context`, `requestTick`, and `duplicate=true` when another binding has the same name. See [commands.md](commands.md#input-and-screen-steps-190) |
 | `MENU_STEP` | The client request channel, always `side=CLIENT`. `action` is `claimed`, then `refused` with `reason` and `detail`, or `started`, then `done` or `failed` with `reason`; with `id`, `step` and `request`, and `folder` on `started`, `done` and `failed` of a `create` or an `open`. A `quit` at a menu writes `done` straight after `claimed`; from 1.11.0 a `quit` in a world writes `started`, then `done` with `leftWorld` and `saved` (`true` when the integrated server reports stopped, which the game also says when its save threw; `false` with `detail` when a single-player unload threw; `notApplicable` on a remote server, with `detail` when its unload threw, or when the world was already left; `detail` also names `menu:<exception>` when the title screen threw) once the world is left, or `failed reason=leaveTimeout` when the stages before the unload ran out of time. A reused id writes only `refused` with `id` and `reason=duplicateId`, once per launch, with no `claimed` before it. From 1.8.0 an `inWorld` refusal's `detail` is `paused=<true\|false>`, followed by ` screen=<class>` when a screen is open. From 1.9.0 an `open` writes `action=question` with `question` and `text`, and `action=answered` with `question` and `answer`, and the new requests carry their answer's fields. From 1.10.0 a `failed` with `reason=connectFailed` or `loadFailed` adds the Disconnected screen's `disconnectTitle` and `disconnectMessage` (each left out when it cannot be read) and `waitedMs`. See [commands.md](commands.md#the-client-request-channel) From 1.11.0 `paused=true` on the answers and records of the screen steps run on a screen that pauses single player (`screen`, `hover`, `pointer`, `type`, `click`, `screenshot`). |
 | `BAUBLES` | `devtool baubles`. A set carries `action=set`, `player`, `slot`, `slotType`, `item`, `count`, `meta`, `replaced` when the slot held something, and `outcome` (`set` or `rejected`). A clear carries `action=clear`, `player`, `slots`, `cleared` and `outcome=cleared` |
