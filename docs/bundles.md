@@ -78,10 +78,10 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.client.targetDead` | From 1.10.0, a step with `expect=`: the client reported the expected entity dying or dead |
 | `devtool.client.ambiguousTarget` | From 1.10.0, an `expect=` matches several entities |
 | `devtool.client.expectNeedsNewClient` | From 1.10.0, `face ... expect=` asked of a client older than 1.10.0 |
-| `devtool.client.waitOutsideBundle` | From 1.10.0, `wait=`, `expect=`, `client await` or an `await` of a picture, a client, a record or a log line typed outside a bundle |
+| `devtool.client.waitOutsideBundle` | From 1.10.0, `wait=`, `expect=`, `client await` or an `await` of a picture, a client, a record or a log line typed outside a bundle; from 1.12.0 also `hold ... wait=done` and `dimension move ... wait=arrived` |
 | `devtool.screenshot.noReport` | From 1.10.0, `await screenshot` for a client older than 1.10.0, which does not report its pictures |
-| `devtool.client.noTooltip` | From 1.11.0, a hover with `item=` and `wait=done` saw no tooltip |
-| `devtool.client.wrongItem` | From 1.11.0, a hover with `item=` and `wait=done` saw another item's tooltip |
+| `devtool.client.noTooltip` | From 1.11.0, a hover with `item=` and `wait=done` saw no tooltip. A hover sees only a tooltip drawn through Forge's tooltip drawing (`watched=forgeTooltipEvent`), so this can also mean a tooltip a mod drew its own way. Use `item=` only for an item's tooltip; judge a mod's own control by the picture. With `probe=true` (1.12.0) the hover passes and says `matched=false` instead |
+| `devtool.client.wrongItem` | From 1.11.0, a hover with `item=` and `wait=done` saw another item's tooltip. It judges only a tooltip drawn through Forge's tooltip drawing, as `noTooltip` does. With `probe=true` (1.12.0) the hover passes and says `matched=false` instead |
 | `devtool.client.noPlayer` | From 1.11.0, `client for <player>` names a player who is not online |
 | `devtool.bundle.operatorDied` | From 1.11.0, the bundle stopped, or failed at its start, because its operator died. See [When the operator dies](#when-the-operator-dies) |
 | `devtool.screenshot.failed` | From 1.10.0, a picture waited on with `await screenshot` could not be saved |
@@ -98,7 +98,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.fixture.notLoaded` | A `fixture clear ... strict` found a fixture not loaded (from 1.9.0); its handle is kept |
 | `devtool.save.failed` | `devtool save` could not save a world |
 | `devtool.screenshot.noClient` | The screenshot target's client does not have the toolkit; from 1.8.0, for a screenshot with `hide`, also one older than 1.8.0 |
-| `devtool.client.noClient` | Your own client does not have the toolkit, or has one older than 1.4.0, for a `devtool client` step. For `quit`, also a client that allows actions but is older than 1.5.0; for a player action or a reconnect's `logout`, a client older than 1.7.0, whatever it allows; from 1.8.0, for a player action with `screenshotHide`, a client older than 1.8.0; from 1.9.0, for an input or screen step, a client older than 1.9.0; from 1.11.0, for `hover`, `pointer`, `type`, `config` or a click with `route=`, a client older than 1.11.0; the message names the client's version and the one needed |
+| `devtool.client.noClient` | Your own client does not have the toolkit, or has one older than 1.4.0, for a `devtool client` step. For `quit`, also a client that allows actions but is older than 1.5.0; for a player action or a reconnect's `logout`, a client older than 1.7.0, whatever it allows; from 1.8.0, for a player action with `screenshotHide`, a client older than 1.8.0; from 1.9.0, for an input or screen step, a client older than 1.9.0; from 1.11.0, for `hover`, `pointer`, `type`, `config` or a click with `route=`, a client older than 1.11.0; from 1.12.0, for `camera`, `hud` or a hover with `probe=true`, a client older than 1.12.0; the message names the client's version and the one needed |
 | `devtool.client.notAllowed` | Your client has not allowed client actions |
 | `devtool.client.notDead` | A respawn was asked of a living player |
 | `devtool.client.dead` | A click, hold, drop or tooltip was asked of a dead player (1.7.0); from 1.11.0 also `type` or `config` |
@@ -111,7 +111,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.find.badState` | `devtool find block` asks a state the block cannot have: a property it lacks, a value it cannot take, or a property the world does not store, such as a fence's sides (1.8.0) |
 | `devtool.find.tooLarge` | The `devtool find block` box covers more than 1024 chunks (1.8.0) |
 | `devtool.session.none` | From 1.12.0, `dimension move` or `ride` outside a test session |
-| `devtool.hold.notOnline` | From 1.12.0, `hold` names a player who is not online |
+| `devtool.hold.notOnline` | From 1.12.0, `hold` or `hold release` names a player who is not online |
 | `devtool.hold.riding` | From 1.12.0, `hold` names a riding player |
 | `devtool.hold.dead` | From 1.12.0, `hold` names a dead player |
 | `devtool.hold.active` | From 1.12.0, a `look`, `face` or `ride mount` asked of a held player |
@@ -153,6 +153,12 @@ Putting the delay on the teleport itself would wait first and then teleport, and
 There are 20 ticks per second.
 
 `BUNDLE_END` is written after the last delayed command completes, not when the last command is dispatched.
+
+### Random ticks during a delay (1.12.0)
+
+A delay of 20 ticks or more is a wait on world time, and so are `await record`, `await log server` and `await chunks`. Crops, saplings, leaves and ice change only in chunks that get random ticks. The game gives them to a chunk that is forced, or that a player who is not a spectator watches from less than 128 blocks away, measured horizontally from the chunk's centre. **A spectator does not count.** A test whose only player watches in spectator mode sees nothing grow.
+
+So during these waits the server checks once a second the arena's chunks, or with no arena in the dimension of whoever ran the bundle, the chunk its operator stands in, when the operator is online and in that dimension; otherwise nothing is checked. When some chunk got no random ticks, the wait's end writes one `WORLD_TICKS` record with `reason=spectatorsOnly`, `playersFar` or `noPlayer`. It never fails the bundle and changes nothing; read it before you read a missing growth as a bug. Its fields are in [logging.md](logging.md).
 
 ## Waits
 
@@ -262,7 +268,7 @@ Rules that keep this a lookup and not a language:
 
 ## Result files
 
-A bundle with `"result": true` leaves one JSON file per run: `run/config/devtool/results/<bundle>-<startTick>.json`. It has a `schemaVersion`, the bundle name and hash, the session and operator, start and end ticks, the `BUNDLE_END` counters including `tolerated` (from 1.10.0 also `toleratedBuiltIn` and `toleratedDeclared`), and arrays `assertions`, `failures`, `markers`, `checkpoints`, `awaits`, `toleratedSteps` (one entry per `TOLERATED` record), and `steps` when traced. From 1.6.0 it also says which run it is: `channel` and `caller` from `BUNDLE_START`, `requestId` when an inbox request started the run (or the run it is nested in), and `startedAtMillis` (wall-clock milliseconds, a number) and `world` (the save folder, left out when there is none), noted when the run started. Two runs of a bundle at the same tick share a file name and the later overwrites the earlier; these fields say which run the file is. Every entry is the fields of one log record, copied as strings. Apart from `startedAtMillis`, `world` and the operator bound at the start, which no record of this run carries, nothing in the file is not also in `latest.log`; it exists so tooling can read a run without scraping prose, and the log remains the authority.
+A bundle with `"result": true` leaves one JSON file per run: `run/config/devtool/results/<bundle>-<startTick>.json`. It has a `schemaVersion`, the bundle name and hash, the session and operator, start and end ticks, the `BUNDLE_END` counters including `tolerated` (from 1.10.0 also `toleratedBuiltIn` and `toleratedDeclared`), and arrays `assertions`, `failures`, `markers`, `checkpoints`, `awaits`, `toleratedSteps` (one entry per `TOLERATED` record), and `steps` when traced. From 1.6.0 it also says which run it is: `channel` and `caller` from `BUNDLE_START`, `requestId` when an inbox request started the run (or the run it is nested in), and `startedAtMillis` (wall-clock milliseconds, a number) and `world` (the save folder, left out when there is none), noted when the run started. From 1.12.0 a run the server inbox started also has `inbox=server`, from `BUNDLE_START`, so its `requestId` is read against that inbox's folder; any other run's file has no `inbox`. Two runs of a bundle at the same tick share a file name and the later overwrites the earlier; these fields say which run the file is. Every entry is the fields of one log record, copied as strings. Apart from `startedAtMillis`, `world` and the operator bound at the start, which no record of this run carries, nothing in the file is not also in `latest.log`; it exists so tooling can read a run without scraping prose, and the log remains the authority.
 
 A file that cannot be written is an `ERROR` record and nothing more. It never changes the bundle's outcome.
 
@@ -372,11 +378,11 @@ gamemode creative
 | `console` | The server console |
 | `commandBlock` | A command block or command block minecart |
 | `join` | Join automation, when an operator joins |
-| `inbox` | A request in the command inbox, run as the inbox operator |
+| `inbox` | A request in the command inbox, run as the inbox operator; from 1.12.0 also a request in the server inbox, run as the server, whose `BUNDLE_START` and `BUNDLE_END` add `inbox=server` |
 | `nested` | Another bundle |
 | `other` | A sender none of these describes, such as one wrapped by `/execute` or a function |
 
-`devtool run` refuses a call that does not come from the server thread. RCON runs its commands on its own thread, so RCON cannot start a bundle. Use the console or the inbox. The inbox is described in [commands.md](commands.md#command-inbox).
+`devtool run` refuses a call that does not come from the server thread. RCON runs its commands on its own thread, so RCON cannot start a bundle. Use the console or the inbox. On a dedicated server with no player, from 1.12.0 the server inbox runs bundles as the server; vanilla RCON could not do it anyway, since in 1.12.2 each RCON connection closes its socket after the login, before the command is read. The inbox is described in [commands.md](commands.md#command-inbox).
 
 ## When files are read
 

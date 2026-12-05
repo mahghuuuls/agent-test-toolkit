@@ -1,7 +1,9 @@
 package com.mahghuuuls.agenttesttoolkit.fixture;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -146,7 +148,14 @@ public final class FixtureOwnership {
             if (existingUuid != null && !existingUuid.equals(entityUuid)) {
                 // A tag of a handle the session holds for another entity: a copy, whichever
                 // handle is asked for. Adopting it, or naming it only as another handle, would
-                // hide that two entities now say they are one fixture.
+                // hide that two entities now say they are one fixture. But when the handle asked
+                // for belongs to another entity, no step about the copy could make this claim
+                // succeed, so that is said first.
+                String taker = existing.equals(handle) ? null
+                        : takenBy(entityUuid, cached, cache.get(handle), otherTagged);
+                if (taker != null) {
+                    return new Decision(Kind.HANDLE_TAKEN, Decision.UUID, taker);
+                }
                 return copiedTag(tag, existingUuid, entityUuid);
             }
             if (existing.equals(handle)) {
@@ -182,8 +191,70 @@ public final class FixtureOwnership {
         return new Decision(carriesWanted ? Kind.ADOPT : Kind.CLAIM, Decision.TAG, wanted);
     }
 
+    /**
+     * The entity that holds the requested handle, so that this entity cannot take it, or null: a
+     * cached entity that is confirmed or unloaded, or with nothing cached another living carrier
+     * of its tag, as the later rules of {@link #decide} judge them.
+     */
+    private static String takenBy(String entityUuid, Cached cached, String cachedUuid, String otherTagged) {
+        if (cachedUuid != null && !cachedUuid.equals(entityUuid)
+                && (cached == Cached.CONFIRMED || cached == Cached.UNLOADED)) {
+            return cachedUuid;
+        }
+        if (cachedUuid == null && otherTagged != null && !otherTagged.equals(entityUuid)) {
+            return otherTagged;
+        }
+        return null;
+    }
+
     private static Decision copiedTag(String tag, String cachedUuid, String carrierUuid) {
         return new Decision(Kind.COPIED_TAG, Decision.TAG, tag, Decision.CACHED_UUID, cachedUuid,
                 Decision.CARRIER_UUID, carrierUuid);
+    }
+
+    /**
+     * The steps that let a claim refused for a copied tag succeed, in the state found, each a
+     * command to run in order; the last is the refused claim, made again.
+     *
+     * <p>A release of the copied handle frees it only when one living carrier of its tag is left
+     * ({@link FixtureLookup#isDuplicate}). A claim under another handle needs the copied handle
+     * freed of no one: taking the tag off every carrier but the cached entity is enough, and the
+     * cached fixture keeps its handle. A claim under the copied handle needs that handle free,
+     * which a release does once one carrier is left: the cached entity when it carries the tag
+     * (released), otherwise one copy (forgotten as a mismatch). Taking the tag off the others first
+     * is what makes that release work.
+     *
+     * @param requestedHandle the handle the claim asked for
+     * @param copiedHandle    the handle whose tag was copied
+     * @param cachedUuid      the entity the copied handle names
+     * @param tag             the copied handle's tag
+     * @param livingCarriers  the living loaded carriers of that tag, as the lookup counts them
+     */
+    public static List<String> copiedTagSteps(String requestedHandle, String copiedHandle, String cachedUuid,
+                                              String tag, List<String> livingCarriers) {
+        List<String> steps = new ArrayList<String>();
+        boolean underCopied = copiedHandle.equals(requestedHandle);
+        String kept = null;
+        if (underCopied && !livingCarriers.isEmpty()) {
+            kept = livingCarriers.contains(cachedUuid) ? cachedUuid : livingCarriers.get(0);
+        }
+        // Under the copied handle, carriers come off until a release of it is no longer refused as
+        // a duplicate; under another handle, every carrier but the cached entity comes off.
+        int left = livingCarriers.size();
+        for (String carrier : livingCarriers) {
+            if (carrier.equals(underCopied ? kept : cachedUuid)) {
+                continue;
+            }
+            if (underCopied && !FixtureLookup.isDuplicate(left)) {
+                break;
+            }
+            steps.add("scoreboard players tag " + carrier + " remove " + tag);
+            left--;
+        }
+        if (underCopied) {
+            steps.add("devtool fixture release " + copiedHandle);
+        }
+        steps.add("the claim again");
+        return steps;
     }
 }

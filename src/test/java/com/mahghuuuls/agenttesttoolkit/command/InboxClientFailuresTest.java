@@ -1,12 +1,20 @@
 package com.mahghuuuls.agenttesttoolkit.command;
 
+import com.mahghuuuls.agenttesttoolkit.GameObjects;
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
 import com.mahghuuuls.agenttesttoolkit.net.ClientActionReport;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.text.ITextComponent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,6 +28,49 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class InboxClientFailuresTest {
 
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000042");
+
+    /** A reporting player whose chat is kept, on a server whose log is kept. Built without its constructor. */
+    static final class ListeningPlayer extends EntityPlayerMP {
+        MinecraftServer testServer;
+        List<String> said;
+
+        ListeningPlayer() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public MinecraftServer getServer() {
+            return testServer;
+        }
+
+        @Override
+        public void sendMessage(ITextComponent component) {
+            said.add(component.getUnformattedText());
+        }
+    }
+
+    private static ServerInboxDispatchTest.ListeningServer listeningServer() {
+        ServerInboxDispatchTest.ListeningServer server = GameObjects.allocate(ServerInboxDispatchTest.ListeningServer.class);
+        server.said = new ArrayList<String>();
+        return server;
+    }
+
+    private static ListeningPlayer listeningPlayer(MinecraftServer server) {
+        ListeningPlayer player = GameObjects.allocate(ListeningPlayer.class);
+        GameObjects.set(Entity.class, "entityUniqueID", player, PLAYER);
+        player.testServer = server;
+        player.said = new ArrayList<String>();
+        return player;
+    }
+
+    private static void markRequest(String step, long tick, String token, UUID requester) {
+        QuietScope.enter(QuietScope.REQUEST);
+        try {
+            InboxClientFailures.markIfRequest(PLAYER, step, tick, token, requester, null);
+        } finally {
+            QuietScope.exit();
+        }
+    }
 
     /** A quiet bundle run, as the scope sees one. */
     private static final QuietScope.Run BUNDLE_RUN = new QuietScope.Run() {
@@ -166,5 +217,39 @@ class InboxClientFailuresTest {
         assertNull(text(PLAYER, report("reconnect", "left", "", "", 80L)), "not final");
         assertEquals("[DevToolkit] Inbox request 'client reconnect' failed: realms",
                 text(PLAYER, report("reconnect", "refused", "realms", "", 80L)));
+    }
+
+    @Test
+    @DisplayName("a server inbox step's late failure, through the report listener, is said to the server and not to the reporting player")
+    void serverInboxFailureReachesServer() {
+        ServerInboxDispatchTest.ListeningServer server = listeningServer();
+        ListeningPlayer player = listeningPlayer(server);
+        markRequest("use", 100L, "t8", null);
+        new InboxClientFailures().onReport(player, report("use", "failed", "noTarget", "t8", 100L));
+        assertEquals(Collections.singletonList("[DevToolkit] Inbox request 'client use' failed: noTarget"), server.said);
+        assertEquals(Collections.emptyList(), player.said, "the reporting player is not told of a step the server sent");
+    }
+
+    @Test
+    @DisplayName("the player's own step's late failure, through the report listener, is said to the player and not to the server")
+    void ownFailureReachesPlayer() {
+        ServerInboxDispatchTest.ListeningServer server = listeningServer();
+        ListeningPlayer player = listeningPlayer(server);
+        markRequest("use", 101L, "t9", PLAYER);
+        new InboxClientFailures().onReport(player, report("use", "failed", "noTarget", "t9", 101L));
+        assertEquals(Collections.singletonList("[DevToolkit] Inbox request 'client use' failed: noTarget"), player.said);
+        assertEquals(Collections.emptyList(), server.said);
+    }
+
+    @Test
+    @DisplayName("a server inbox step never sent is said to the server; a typed command no player sent says nothing")
+    void notSentWithNoRequester() {
+        ServerInboxDispatchTest.ListeningServer server = listeningServer();
+        InboxClientFailures.sayNotSent(server, null, true, "client look", "teleportPending");
+        assertEquals(Collections.singletonList("[DevToolkit] Inbox request 'client look' failed: teleportPending"),
+                server.said);
+        server.said.clear();
+        InboxClientFailures.sayNotSent(server, null, false, "client look", "teleportPending");
+        assertEquals(Collections.emptyList(), server.said);
     }
 }

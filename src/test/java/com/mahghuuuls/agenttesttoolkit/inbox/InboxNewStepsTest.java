@@ -38,4 +38,17 @@ class InboxNewStepsTest {
             assertEquals(InboxRequest.REASON_BAD_ARGUMENTS, request.getRefusal(), step);
         }
     }
+
+    @Test
+    @DisplayName("the steps the inbox table lists pass, and hold, dimension and ride are not inbox verbs")
+    void newTableRowsAreAccepted() {
+        for (String step : new String[] {"look 90 0", "camera", "hud on", "hud off", "hover 120 80 item=none ticks=10",
+                "hover 10 10 item=minecraft:stone probe=true", "pointer park", "pointer release",
+                "type key=backspace times=5", "config intrinsicbackpack"}) {
+            assertEquals("devtool client " + step, accepted("client " + step), step);
+        }
+        for (String line : new String[] {"hold key.jump 20", "dimension move @e[c=1] -1", "ride dismount"}) {
+            assertEquals("refused " + InboxRequest.REASON_VERB_NOT_ALLOWED, accepted(line), line);
+        }
+    }
 }

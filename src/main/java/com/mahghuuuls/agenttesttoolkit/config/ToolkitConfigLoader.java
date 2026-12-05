@@ -210,9 +210,9 @@ public final class ToolkitConfigLoader {
 
             boolean spawnItems = cfg.getBoolean("spawnIncludeItems", CATEGORY_DIAGNOSTICS,
                     d.isSpawnIncludingItems(),
-                    "Whether entity_spawn records dropped items and experience orbs. Off by "
-                            + "default: one mob death produces a burst of both, which would "
-                            + "bury the spawn actually being investigated.");
+                    "Whether entity_spawn, entity_remove and entity_join_cancelled record dropped "
+                            + "items and experience orbs. Off by default: one mob death produces a "
+                            + "burst of both, which would bury the spawn actually being investigated.");
 
             boolean inbox = cfg.getBoolean("enabled", CATEGORY_INBOX, d.isInboxEnabled(),
                     "Whether the command inbox may be opened. The inbox lets an agent start "

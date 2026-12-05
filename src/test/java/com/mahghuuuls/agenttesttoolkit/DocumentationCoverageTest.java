@@ -427,4 +427,107 @@ class DocumentationCoverageTest {
         assertTrue(lang.contains("\nkey.categories.agenttesttoolkit=Agent Test Toolkit"), "the category's name");
         assertTrue(agents.contains("Quiet mode keeps out of the chat"), "AGENTS.md says what quiet mode covers");
     }
+
+    /** The text from {@code from} up to the next {@code to} after it, or to the end; fails when {@code from} is missing. */
+    private static String section(String text, String from, String to) {
+        String lf = text.replace("\r\n", "\n");
+        int start = lf.indexOf(from);
+        assertTrue(start >= 0, "found: " + from);
+        int end = to == null ? -1 : lf.indexOf(to, start + from.length());
+        return lf.substring(start, end < 0 ? lf.length() : end);
+    }
+
+    /** The one table row that starts with this cell. */
+    private static String row(String text, String firstCell) {
+        return section(text, "\n| " + firstCell + " |", "\n");
+    }
+
+    @Test
+    @DisplayName("the 1.12.0 manual: the hover scope rule in its three places with its example, random ticks, holds and ladders, RCON, the new keys and fields, and the changelog")
+    void evidenceScopeManualDocumented() throws IOException {
+        String agents = read(new File("AGENTS.md"));
+        String commands = read(new File("docs/commands.md"));
+        String bundles = read(new File("docs/bundles.md"));
+        String logging = read(new File("docs/logging.md"));
+        String readme = read(new File("README.md"));
+
+        // The hover scope rule beside the step, in the record table and by the failure keys.
+        String hover = section(agents, "`client hover <x> <y>", "`client pointer park`");
+        for (String needed : new String[] {"[probe=true]", "`watched=forgeTooltipEvent`", "`tooltip=notObserved` is not \"no tooltip\"",
+                "draws its own tooltip box", "judge the picture", "only for an item's tooltip", "`detail=probeNeedsItem`",
+                "tooltip=drawn item=minecraft:stone line1=Stone", "can end `tooltip=notObserved` while the picture shows"}) {
+            assertTrue(hover.contains(needed), "AGENTS.md's hover step has " + needed);
+        }
+        for (String table : new String[] {agents, logging}) {
+            String hoverRow = row(table, "`HOVER`");
+            assertTrue(hoverRow.contains("`watched") && hoverRow.contains("is not \"no tooltip\""), hoverRow);
+        }
+        String keys = section(agents, "**The toolkit has failure keys of its own**", "That is the whole list");
+        String tooltipKeys = section(keys, "`devtool.client.noTooltip`", "`devtool.client.ambiguousTarget`");
+        assertTrue(tooltipKeys.contains("Forge's tooltip drawing"), "AGENTS.md states the rule by the tooltip keys");
+        for (String key : new String[] {"`devtool.client.noTooltip`", "`devtool.client.wrongItem`"}) {
+            assertTrue(row(bundles, key).contains("Forge's tooltip drawing"), "docs/bundles.md states the rule at " + key);
+        }
+        String commandsHover = section(commands, "- `client hover <x> <y>", "- `client pointer park`");
+        assertTrue(commandsHover.contains("`watched=forgeTooltipEvent`") && commandsHover.contains("judge the picture")
+                && commandsHover.contains("`detail=probeNeedsItem`"), "docs/commands.md's hover step");
+
+        // The whole list of failure keys says what each 1.12.0 step needs of a client.
+        assertTrue(keys.contains("for `camera`, `hud` or a hover with `probe=true`, one older than 1.12.0"), "noClient's 1.12.0 clause");
+        assertTrue(row(bundles, "`devtool.client.noClient`").contains("a client older than 1.12.0"), "noClient's row");
+
+        // Random ticks: the 128-block rule and the spectator, in each manual.
+        for (String[] doc : new String[][] {{"AGENTS.md", agents}, {"docs/commands.md", commands}, {"docs/bundles.md", bundles}}) {
+            assertTrue(doc[1].contains("128 blocks") && doc[1].contains("not a spectator"), doc[0] + " states the random-tick rule");
+        }
+        assertTrue(agents.contains("A spectator never counts") && bundles.contains("A spectator does not count"),
+                "the spectator is said not to count");
+
+        // A hold: block clicks, and sneak on a ladder.
+        String holding = section(agents, "### Holding, dimension moves and riding (from 1.12.0)", "\n### ");
+        String holdingCommands = section(commands, "## Holding, dimension moves and riding (1.12.0)", "\n## ");
+        for (String body : new String[] {holding, holdingCommands}) {
+            assertTrue(body.contains("right clicks on blocks") && body.contains("may do nothing"), "block clicks during a hold");
+            assertTrue(body.contains("ladder") && body.contains("key.sneak hold 1200"), "sneak on a ladder");
+        }
+
+        // The RCON cause next to the server inbox.
+        assertTrue(section(agents, "### The server inbox (from 1.12.0)", "\n## ").contains("RConThreadClient.run"),
+                "AGENTS.md gives the RCON cause by the server inbox");
+        assertTrue(section(commands, "### The server inbox (1.12.0)", "\n## ").contains("RConThreadClient.run"),
+                "docs/commands.md gives the RCON cause by the server inbox");
+
+        // The config keys, the HUD heights' fields and the result file's inbox.
+        for (String key : new String[] {"`client.hudHeights`", "`inbox.serverInbox`", "`diagnostics.removeIncludeUnloads`"}) {
+            assertTrue(section(agents, "\n## Configuration\n", "\n## ").contains("| " + key + " |"), "the config table has " + key);
+        }
+        assertTrue(readme.contains("`inbox.serverInbox`") && readme.contains("`client.hudHeights`"), "README's Configuration");
+        for (String table : new String[] {agents, logging}) {
+            String hud = row(table, "`HUD_HEIGHT`");
+            assertTrue(hud.contains("`suppressed") && hud.contains("`cancelled=true`"), hud);
+        }
+        assertTrue(section(agents, "**Result files.**", "\n- ").contains("`inbox=server`"), "AGENTS.md's result files");
+        assertTrue(section(bundles, "\n## Result files\n", "\n## ").contains("`inbox=server`"), "docs/bundles.md's result files");
+
+        // A copied tag's way out, as the refusal's message gives it.
+        assertTrue(agents.contains("`scoreboard players tag <uuid> remove <tag>`") && agents.contains("to claim, in order:"), "the copiedTag way out");
+
+        // The changelog: 1.12.0 first, the fixture change under Changed, nothing claimed as seen in a game.
+        String changelog = read(new File("CHANGELOG.md"));
+        int current = changelog.indexOf("## 1.12.0");
+        int previous = changelog.indexOf("## 1.11.0");
+        assertTrue(current > 0 && previous > current, "the changelog's 1.12.0 section comes first");
+        String release = changelog.substring(current, previous);
+        int changed = release.indexOf("### Changed");
+        assertTrue(release.indexOf("### Added") > 0 && changed > release.indexOf("### Added"), "Added, then Changed");
+        String changes = section(release, "### Changed", "\n### ");
+        assertTrue(changes.contains("`reason=copiedTag`") && changes.contains("What an existing bundle may see"),
+                "the fixture change is under Changed with what a bundle may see");
+        // The wordings earlier notes used for what was seen in a game: "Seen on Cleanroom", "(on Cleanroom)".
+        String lower = release.toLowerCase(java.util.Locale.ROOT);
+        for (String claim : new String[] {"cleanroom", "seen on", "seen in", "observed on", "observed in", "tested in",
+                "tested on", "in-game", "in game", "verified", "in a running game"}) {
+            assertFalse(lower.contains(claim), "the 1.12.0 notes claim nothing as seen in a running game: " + claim);
+        }
+    }
 }

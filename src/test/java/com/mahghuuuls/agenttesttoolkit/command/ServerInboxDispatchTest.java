@@ -217,4 +217,27 @@ class ServerInboxDispatchTest {
         }
         throw new AssertionError("a server opening was taken as the command inbox's");
     }
+
+    @Test
+    @DisplayName("the server inbox's state never takes a player's opening, and keeps a server opening")
+    void serverInboxNeverHoldsAPlayerOpening() {
+        InboxOpening player = new InboxOpening(DEV, "Dev", 0L, 0L);
+        try {
+            ToolkitState.setServerInboxOpening(player);
+            throw new AssertionError("a player's opening was taken as the server inbox's");
+        } catch (IllegalArgumentException expected) {
+            assertEquals(null, ToolkitState.getServerInboxOpening());
+        }
+        InboxOpening server = InboxOpening.server(5L, 6L, null);
+        ToolkitState.setServerInboxOpening(server);
+        assertEquals(server, ToolkitState.getServerInboxOpening());
+        try {
+            ToolkitState.setServerInboxOpening(player);
+            throw new AssertionError("a player's opening replaced the server's");
+        } catch (IllegalArgumentException expected) {
+            assertEquals(server, ToolkitState.getServerInboxOpening(), "a refused opening changes nothing");
+        }
+        ToolkitState.setServerInboxOpening(null);
+        assertEquals(null, ToolkitState.getServerInboxOpening(), "closing is allowed");
+    }
 }

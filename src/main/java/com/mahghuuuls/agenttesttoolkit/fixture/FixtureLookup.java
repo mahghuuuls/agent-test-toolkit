@@ -138,7 +138,7 @@ public final class FixtureLookup {
         Entity cached = cachedUuid == null ? null : server.getEntityFromUuid(UUID.fromString(cachedUuid));
         List<Entity> living = livingCarriers(handle);
 
-        if (living.size() > 1) {
+        if (isDuplicate(living.size())) {
             StringBuilder uuids = new StringBuilder();
             for (Entity entity : living) {
                 if (uuids.length() > 0) {
@@ -216,6 +216,25 @@ public final class FixtureLookup {
             }
         }
         return first;
+    }
+
+    /**
+     * Whether this many living carriers of one tag make the handle {@code duplicate}: two or more.
+     * A {@code fixture release} or {@code clear} of a duplicate is refused, so a release frees the
+     * handle only when exactly one living carrier is left, the cached entity (released) or a copy
+     * (forgotten, as a mismatch).
+     */
+    public static boolean isDuplicate(int livingCarriers) {
+        return livingCarriers > 1;
+    }
+
+    /** The UUIDs of the living loaded entities carrying this handle's tag, as {@link #resolve} counts them. */
+    public List<String> livingCarrierUuids(String handle) {
+        List<String> uuids = new ArrayList<String>();
+        for (Entity entity : livingCarriers(handle)) {
+            uuids.add(entity.getUniqueID().toString());
+        }
+        return uuids;
     }
 
     private List<Entity> livingCarriers(String handle) {

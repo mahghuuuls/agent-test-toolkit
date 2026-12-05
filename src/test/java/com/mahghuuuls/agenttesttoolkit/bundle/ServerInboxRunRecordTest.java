@@ -86,4 +86,49 @@ class ServerInboxRunRecordTest {
             assertFalse(record.contains("inbox="), record);
         }
     }
+
+    /** The BUNDLE_END of a run cut off by a server stop while its second command waits. */
+    private static String discardedEnd(RunOrigin origin, UUID runsAs) {
+        List<BundleCommand> commands = new ArrayList<BundleCommand>();
+        commands.add(new BundleCommand("say a", 0));
+        commands.add(new BundleCommand("say b", 40));
+        BundleExecution execution = new BundleExecution(new BundleDefinition("d", null, true, false, commands),
+                new CommandDispatcher() {
+                    @Override
+                    public CommandOutcome dispatch(String command) {
+                        return CommandOutcome.success();
+                    }
+                }, CONTEXT);
+        execution.bindOperator(runsAs, false, null);
+        execution.setOrigin(origin);
+        BundleRecorder.recordStart(execution);
+        execution.onTick();
+        execution.advance(new BundleRecorder());
+        assertFalse(execution.isFinished());
+        BundleRecorder.recordDiscarded(execution);
+        String end = null;
+        for (String record : ToolkitLog.capturedForTesting()) {
+            if (record.contains("[BUNDLE_END]")) {
+                assertEquals(null, end, "one end record");
+                end = record;
+            }
+        }
+        assertTrue(end != null && end.contains("discardedOnServerStop=true"), String.valueOf(end));
+        return end;
+    }
+
+    @Test
+    @DisplayName("a server inbox run discarded at a server stop says inbox=server on its end record")
+    void discardedServerInboxRun() {
+        String end = discardedEnd(new RunOrigin("Server", RunOrigin.INBOX, 2, "s2"), null);
+        assertTrue(end.contains("inbox=server"), end);
+    }
+
+    @Test
+    @DisplayName("a command inbox run discarded at a server stop says no inbox")
+    void discardedCommandInboxRun() {
+        String end = discardedEnd(new RunOrigin("Dev", RunOrigin.INBOX, 2, "r2"),
+                UUID.fromString("00000000-0000-0000-0000-0000000000a1"));
+        assertFalse(end.contains("inbox="), end);
+    }
 }

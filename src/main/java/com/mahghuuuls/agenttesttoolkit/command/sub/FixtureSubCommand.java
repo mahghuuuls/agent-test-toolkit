@@ -210,11 +210,29 @@ public final class FixtureSubCommand implements SubCommand {
             record.addEntityPos("carrierPos", carrier.posX, carrier.posY, carrier.posZ);
         }
         ToolkitLog.write(record);
-        ToolkitLog.error("Fixture tag copied onto another entity", "cachedHandle=" + copiedHandle
-                + " cachedUuid=" + cachedUuid + " carrierUuid=" + carrierUuid);
-        throw new CommandException("[DevToolkit] " + carrierUuid + " carries a copy of the tag of handle "
-                + copiedHandle + ", which names " + cachedUuid + ". Release " + copiedHandle
-                + ", then claim the entity you mean.");
+        String found = "cachedHandle=" + copiedHandle + " cachedUuid=" + cachedUuid + " carrierUuid=" + carrierUuid;
+        if (carrier == claimed && !claimed.isEntityAlive()) {
+            // A dying carrier counts as no carrier, so no step about the carriers would reach its
+            // tag, and it could not keep a handle anyway.
+            ToolkitLog.error("Fixture tag copied onto another entity", found + "; the claimed entity is dying");
+            throw new CommandException("[DevToolkit] " + carrierUuid + " carries a copy of the tag of handle "
+                    + copiedHandle + ", which names " + cachedUuid + ", and it is dying: claim a living entity.");
+        }
+        // The way out goes into the log too, so an agent reading only the log or an inbox answer has it.
+        List<String> steps = FixtureOwnership.copiedTagSteps(handle, copiedHandle, cachedUuid, tag,
+                lookup.livingCarrierUuids(copiedHandle));
+        ToolkitLog.error("Fixture tag copied onto another entity", found + "; to claim, in order: "
+                + String.join("; ", steps));
+        throw new CommandException(copiedTagMessage(copiedHandle, cachedUuid, carrierUuid, steps));
+    }
+
+    /**
+     * The refusal's message: what was found, then the steps that let the claim succeed in the
+     * state found, as {@link FixtureOwnership#copiedTagSteps} gives them.
+     */
+    static String copiedTagMessage(String copiedHandle, String cachedUuid, String carrierUuid, List<String> steps) {
+        return "[DevToolkit] " + carrierUuid + " carries a copy of the tag of handle " + copiedHandle
+                + ", which names " + cachedUuid + ". To claim, in order: " + String.join("; ", steps) + ".";
     }
 
     private void list(MinecraftServer server, ICommandSender sender, DiagnosticSession session) {

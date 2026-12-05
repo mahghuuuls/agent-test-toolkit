@@ -71,6 +71,9 @@ class VersionTwelveGateTest {
         Object[] probe = ClientRequestGate.arguments(Refusal.CLIENT_TOO_OLD, "Alex", "1.11.0",
                 gateStep("hover 10 10 item=minecraft:stone probe=true"));
         assertEquals("1.12.0", probe[2]);
+        Object[] hud = ClientRequestGate.arguments(Refusal.CLIENT_TOO_OLD, "Alex", "1.11.0", gateStep("hud off"));
+        assertEquals("Alex (client toolkit 1.11.0, this step needs 1.12.0)", hud[0]);
+        assertEquals("1.12.0", hud[2]);
     }
 
     @Test

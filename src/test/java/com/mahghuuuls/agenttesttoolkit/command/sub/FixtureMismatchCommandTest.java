@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -162,6 +163,7 @@ class FixtureMismatchCommandTest {
 
     private MinecraftServer server;
     private WorldServer world;
+    private final List<Entity> entities = new java.util.ArrayList<Entity>();
     private boolean dimensionListed;
 
     @BeforeEach
@@ -194,6 +196,7 @@ class FixtureMismatchCommandTest {
 
     /** Dimension 0 holding these entities; its chunks are unloaded and it is not listed as loaded. */
     private void worldWith(Entity... entities) {
+        this.entities.addAll(Arrays.asList(entities));
         world = GameObjects.world(0, 100L, entities);
         server = GameObjects.allocate(FakeServer.class);
         GameObjects.set(MinecraftServer.class, "worlds", server, new WorldServer[] {world});
@@ -331,5 +334,180 @@ class FixtureMismatchCommandTest {
         assertTrue(record.contains("reason=copiedTag tag=" + TAG + " cachedHandle=h cachedUuid=" + PIG
                 + " cachedState=stale"), record);
         assertTrue(record.contains("carrierEntity=minecraft:pig"), record);
+    }
+
+    /** Runs a command with a fresh capture, so its own records are read. */
+    private List<String> runFresh(String... args) throws Exception {
+        ToolkitLog.stopCaptureForTesting();
+        ToolkitLog.startCaptureForTesting();
+        return run(args);
+    }
+
+    private Entity entity(UUID uuid) {
+        for (Entity entity : entities) {
+            if (entity.getUniqueID().equals(uuid)) {
+                return entity;
+            }
+        }
+        throw new AssertionError("no entity " + uuid);
+    }
+
+    /**
+     * Makes the claim, which must be refused as a copied tag, then follows the steps its message
+     * gives, as an agent would, and checks the claim then succeeds. The game's tag command is
+     * stood in for by taking the tag off the named entity. Returns the steps.
+     */
+    private List<String> followAdvice(String... claim) throws Exception {
+        CommandException refusal = assertThrows(CommandException.class, () -> runFresh(claim));
+        assertTrue(fixtureRecord(ToolkitLog.capturedForTesting()).contains("reason=copiedTag"));
+        String message = refusal.getMessage();
+        String marker = "To claim, in order: ";
+        int at = message.indexOf(marker);
+        assertTrue(at > 0 && message.endsWith("."), message);
+        List<String> steps = Arrays.asList(message.substring(at + marker.length(), message.length() - 1).split("; "));
+        assertEquals("the claim again", steps.get(steps.size() - 1), message);
+        assertTrue(record(ToolkitLog.capturedForTesting(), "ERROR").contains(String.join("; ", steps)),
+                "the ERROR record carries the same steps");
+        for (String step : steps.subList(0, steps.size() - 1)) {
+            String[] words = step.split(" ");
+            if (step.startsWith("scoreboard players tag ")) {
+                assertEquals(6, words.length, step);
+                assertEquals("remove", words[4], step);
+                assertTrue(entity(UUID.fromString(words[3])).removeTag(words[5]), "the entity carried the tag: " + step);
+            } else if (step.startsWith("devtool fixture release ")) {
+                String release = fixtureRecord(runFresh("release", words[3]));
+                assertFalse(release.contains("outcome=refused"), release);
+            } else {
+                throw new AssertionError("an unknown step: " + step);
+            }
+        }
+        String claimed = fixtureRecord(runFresh(claim));
+        assertTrue(claimed.contains("action=claim handle=" + claim[1] + " uuid=" + claim[2]), claimed);
+        assertFalse(claimed.contains("outcome=refused"), claimed);
+        assertEquals(claim[2], ToolkitState.getFixtureUuid(claim[1]), "the claim took");
+        return steps;
+    }
+
+    private static final UUID THIRD = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private static final UUID COPY2 = UUID.fromString("55555555-5555-5555-5555-555555555555");
+
+    /** The pig, loaded at its place and still carrying the tag, and a copy carrying it too. */
+    private Carrier taggedPigAndCopy(Entity... more) {
+        EntityPig pig = GameObjects.pig(PIG, 10.5, 64.0, 10.5);
+        pig.addTag(TAG);
+        Carrier copy = carrier(COPY);
+        Entity[] all = new Entity[more.length + 2];
+        all[0] = pig;
+        all[1] = copy;
+        System.arraycopy(more, 0, all, 2, more.length);
+        worldWith(all);
+        return copy;
+    }
+
+    @Test
+    @DisplayName("pig tagged, a copy claimed under another handle: untag the copy, then claim; h keeps the pig")
+    void adviceUnderAnotherHandleWithPigTagged() throws Exception {
+        taggedPigAndCopy();
+        List<String> steps = followAdvice("claim", "other", COPY.toString());
+        assertEquals(Arrays.asList("scoreboard players tag " + COPY + " remove " + TAG, "the claim again"), steps);
+        assertEquals(PIG.toString(), ToolkitState.getFixtureUuid("h"), "the pig keeps its handle");
+    }
+
+    @Test
+    @DisplayName("pig tagged, the copy claimed under h: untag the copy, release h, then claim; a plain release is refused as a duplicate")
+    void adviceUnderCopiedHandleWithPigTagged() throws Exception {
+        taggedPigAndCopy();
+        assertTrue(fixtureRecord(runFresh("release", "h")).contains("outcome=refused reason=duplicate"),
+                "a release alone does not work here");
+        List<String> steps = followAdvice("claim", "h", COPY.toString());
+        assertEquals(Arrays.asList("scoreboard players tag " + COPY + " remove " + TAG, "devtool fixture release h",
+                "the claim again"), steps);
+    }
+
+    @Test
+    @DisplayName("pig tagged, a third entity claimed under h: untag the copy, release h, then claim")
+    void adviceForThirdEntityUnderCopiedHandle() throws Exception {
+        taggedPigAndCopy(GameObjects.pig(THIRD, 0.5, 64.0, 0.5));
+        List<String> steps = followAdvice("claim", "h", THIRD.toString());
+        assertEquals(Arrays.asList("scoreboard players tag " + COPY + " remove " + TAG, "devtool fixture release h",
+                "the claim again"), steps);
+    }
+
+    @Test
+    @DisplayName("pig not loaded, one copy claimed under h: release h, then claim")
+    void adviceUnderCopiedHandleWithPigUnloaded() throws Exception {
+        worldWith(carrier(COPY));
+        List<String> steps = followAdvice("claim", "h", COPY.toString());
+        assertEquals(Arrays.asList("devtool fixture release h", "the claim again"), steps);
+    }
+
+    @Test
+    @DisplayName("pig not loaded, one copy claimed under another handle: untag the copy, then claim")
+    void adviceUnderAnotherHandleWithPigUnloaded() throws Exception {
+        worldWith(carrier(COPY));
+        List<String> steps = followAdvice("claim", "other", COPY.toString());
+        assertEquals(Arrays.asList("scoreboard players tag " + COPY + " remove " + TAG, "the claim again"), steps);
+    }
+
+    @Test
+    @DisplayName("pig not loaded, two copies, one claimed under h: untag one copy, release h, then claim; a plain release is refused as a duplicate")
+    void adviceUnderCopiedHandleWithTwoCopies() throws Exception {
+        worldWith(carrier(COPY), carrier(COPY2));
+        assertTrue(fixtureRecord(runFresh("release", "h")).contains("outcome=refused reason=duplicate"),
+                "a release alone does not work here");
+        List<String> steps = followAdvice("claim", "h", COPY.toString());
+        assertEquals(3, steps.size(), steps.toString());
+        assertTrue(steps.get(0).startsWith("scoreboard players tag "), steps.toString());
+        assertEquals("devtool fixture release h", steps.get(1));
+    }
+
+    @Test
+    @DisplayName("pig not loaded, two copies, one claimed under another handle: untag both, then claim")
+    void adviceUnderAnotherHandleWithTwoCopies() throws Exception {
+        worldWith(carrier(COPY), carrier(COPY2));
+        List<String> steps = followAdvice("claim", "other", COPY.toString());
+        assertEquals(Arrays.asList("scoreboard players tag " + COPY + " remove " + TAG,
+                "scoreboard players tag " + COPY2 + " remove " + TAG, "the claim again"), steps);
+    }
+
+    @Test
+    @DisplayName("a dying copy is refused with no steps, under h or another handle: no step could reach its tag")
+    void dyingCopyIsRefusedWithoutSteps() throws Exception {
+        Carrier copy = carrier(COPY);
+        copy.isDead = true;
+        worldWith(copy);
+        for (String handle : new String[] {"h", "other"}) {
+            CommandException refusal = assertThrows(CommandException.class,
+                    () -> runFresh("claim", handle, COPY.toString()));
+            assertTrue(refusal.getMessage().contains("and it is dying: claim a living entity."), refusal.getMessage());
+            assertFalse(refusal.getMessage().contains("To claim"), refusal.getMessage());
+            List<String> records = ToolkitLog.capturedForTesting();
+            assertTrue(fixtureRecord(records).contains("reason=copiedTag"), fixtureRecord(records));
+            String error = record(records, "ERROR");
+            assertTrue(error.contains("carrierUuid=" + COPY + "; the claimed entity is dying"), error);
+        }
+        assertTrue(copy.getTags().contains(TAG), "nothing is untagged by a refusal");
+        assertEquals(PIG.toString(), ToolkitState.getFixtureUuid("h"), "the handle keeps naming the pig");
+        assertNull(ToolkitState.getFixtureUuid("other"));
+    }
+
+    @Test
+    @DisplayName("a copy claimed under a handle a third entity holds is refused as a taken handle, before any copy is named")
+    void takenHandleBeforeCopiedTag() throws Exception {
+        EntityPig third = GameObjects.pig(THIRD, 0.5, 64.0, 0.5);
+        Carrier copy = carrier(COPY);
+        worldWith(third, copy);
+        assertFalse(fixtureRecord(runFresh("claim", "other", THIRD.toString())).contains("outcome=refused"));
+        CommandException refusal = assertThrows(CommandException.class,
+                () -> runFresh("claim", "other", COPY.toString()));
+        assertEquals("[DevToolkit] Handle other already belongs to " + THIRD + " in this session.",
+                refusal.getMessage());
+        List<String> records = ToolkitLog.capturedForTesting();
+        for (String record : records) {
+            assertFalse(record.contains("copiedTag"), record);
+        }
+        assertTrue(record(records, "ERROR").contains("other = " + THIRD), records.toString());
+        assertEquals(THIRD.toString(), ToolkitState.getFixtureUuid("other"));
+        assertTrue(copy.getTags().contains(TAG));
     }
 }

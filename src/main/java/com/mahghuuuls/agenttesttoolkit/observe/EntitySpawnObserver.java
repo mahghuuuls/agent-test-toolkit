@@ -9,7 +9,6 @@ import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.state.SessionStamp;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.item.EntityXPOrb;
@@ -68,10 +67,9 @@ public final class EntitySpawnObserver {
                 LogRecord.of(EventType.ENTITY_SPAWN), RecordContext.snapshot(world));
         SessionStamp.apply(record);
 
-        ResourceLocation id = EntityList.getKey(entity);
         // A player has no entity registry key, so the field is omitted rather than rendered as
         // "null". Players do join through this event, and a login is a real thing to record.
-        record.add("entity", id == null ? null : id.toString());
+        record.add("entity", EntityNames.registryName(entity));
         record.add("entityId", entity.getEntityId());
         if (entity.hasCustomName()) {
             record.add("name", entity.getCustomNameTag());

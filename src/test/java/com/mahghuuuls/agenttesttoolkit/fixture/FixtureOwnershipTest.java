@@ -6,6 +6,7 @@ import com.mahghuuuls.agenttesttoolkit.fixture.FixtureOwnership.Kind;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -13,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What {@code fixture claim} may do, decided by the tag, with the cache naming which entity a
@@ -217,5 +220,91 @@ class FixtureOwnershipTest {
         assertEquals(Kind.ADOPT, decide("s", "a", COPY, tags("devtool.fx.s.a"), Cached.NONE, null, null).kind);
         assertEquals(Kind.OTHER_HANDLE,
                 decide("s", "b", COPY, tags("devtool.fx.s.a"), Cached.NONE, null, null).kind);
+    }
+
+    @Test
+    @DisplayName("a copy claimed under a handle another entity holds is refused as a taken handle, not as a copy")
+    void takenHandleBeforeCopy() {
+        Map<String, String> cache = new HashMap<String, String>();
+        cache.put("a", COW);
+        cache.put("b", PIG);
+        // No step about the copy of a could give COPY the handle b, which the pig holds.
+        Decision confirmed = FixtureOwnership.decide("s", "b", COPY, tags("devtool.fx.s.a"), Cached.CONFIRMED,
+                cache, null);
+        assertEquals(Kind.HANDLE_TAKEN, confirmed.kind);
+        assertEquals(PIG, confirmed.field(Decision.UUID));
+        assertEquals(Kind.HANDLE_TAKEN, FixtureOwnership.decide("s", "b", COPY, tags("devtool.fx.s.a"),
+                Cached.UNLOADED, cache, null).kind);
+        // With nothing cached for b, another living carrier of b's tag holds it.
+        cache.remove("b");
+        Decision carried = FixtureOwnership.decide("s", "b", COPY, tags("devtool.fx.s.a"), Cached.NONE, cache, PIG);
+        assertEquals(Kind.HANDLE_TAKEN, carried.kind);
+        assertEquals(PIG, carried.field(Decision.UUID));
+        // Under the copied handle itself it stays a copy.
+        assertEquals(Kind.COPIED_TAG, FixtureOwnership.decide("s", "a", COPY, tags("devtool.fx.s.a"),
+                Cached.CONFIRMED, cache, COW).kind);
+    }
+
+    private static final String TAG = "devtool.fx.s.a";
+    private static final String COPY2 = "55555555-5555-5555-5555-555555555555";
+
+    private static String untag(String uuid) {
+        return "scoreboard players tag " + uuid + " remove " + TAG;
+    }
+
+    @Test
+    @DisplayName("steps under another handle: untag every carrier but the cached entity, then claim")
+    void stepsUnderAnotherHandle() {
+        assertEquals(Arrays.asList(untag(COPY), "the claim again"),
+                FixtureOwnership.copiedTagSteps("b", "a", COW, TAG, tags(COW, COPY)));
+        assertEquals(Arrays.asList(untag(COPY), untag(COPY2), "the claim again"),
+                FixtureOwnership.copiedTagSteps("b", "a", COW, TAG, tags(COPY, COPY2)));
+    }
+
+    @Test
+    @DisplayName("steps under the copied handle: keep the cached entity if it carries the tag, else the first carrier, untag the rest, release, claim")
+    void stepsUnderCopiedHandle() {
+        assertEquals(Arrays.asList(untag(COPY), "devtool fixture release a", "the claim again"),
+                FixtureOwnership.copiedTagSteps("a", "a", COW, TAG, tags(COPY, COW)));
+        assertEquals(Arrays.asList(untag(COPY2), "devtool fixture release a", "the claim again"),
+                FixtureOwnership.copiedTagSteps("a", "a", COW, TAG, tags(COPY, COPY2)));
+        assertEquals(Arrays.asList("devtool fixture release a", "the claim again"),
+                FixtureOwnership.copiedTagSteps("a", "a", COW, TAG, tags(COPY)));
+    }
+
+    @Test
+    @DisplayName("steps with no living carrier: release under the copied handle, nothing to untag under another")
+    void stepsWithNoCarrier() {
+        assertEquals(Arrays.asList("devtool fixture release a", "the claim again"),
+                FixtureOwnership.copiedTagSteps("a", "a", COW, TAG, Collections.<String>emptyList()));
+        assertEquals(Arrays.asList("the claim again"),
+                FixtureOwnership.copiedTagSteps("b", "a", COW, TAG, Collections.<String>emptyList()));
+    }
+
+    @Test
+    @DisplayName("under the copied handle the steps leave exactly the carriers the lookup no longer calls a duplicate, for 1 to 5 carriers")
+    void stepsLeaveNoDuplicate() {
+        for (int n = 1; n <= 5; n++) {
+            for (boolean cachedCarries : new boolean[] {true, false}) {
+                List<String> carriers = new ArrayList<String>();
+                for (int i = 0; i < n; i++) {
+                    carriers.add(String.format("00000000-0000-0000-0000-%012d", i));
+                }
+                String cachedUuid = cachedCarries ? carriers.get(n - 1) : COW;
+                List<String> left = new ArrayList<String>(carriers);
+                for (String step : FixtureOwnership.copiedTagSteps("a", "a", cachedUuid, TAG, carriers)) {
+                    if (step.startsWith("scoreboard players tag ")) {
+                        left.remove(step.split(" ")[3]);
+                    }
+                }
+                String state = n + " carriers, cached carries " + cachedCarries;
+                // A release refuses a duplicate, so the steps must stop there, and untag no more.
+                assertFalse(FixtureLookup.isDuplicate(left.size()), state);
+                assertTrue(FixtureLookup.isDuplicate(left.size() + 1), state);
+                if (cachedCarries) {
+                    assertEquals(Collections.singletonList(cachedUuid), left, "the cached entity is kept: " + state);
+                }
+            }
+        }
     }
 }

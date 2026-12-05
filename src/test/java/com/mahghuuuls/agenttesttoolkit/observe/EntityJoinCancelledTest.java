@@ -4,11 +4,14 @@ import com.mahghuuuls.agenttesttoolkit.GameObjects;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfig;
 import com.mahghuuuls.agenttesttoolkit.logging.LoggingCategory;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.logging.filter.RadiusFilter;
 import com.mahghuuuls.agenttesttoolkit.state.ToolkitState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.passive.EntityPig;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.fml.common.eventhandler.Event;
@@ -41,6 +44,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EntityJoinCancelledTest {
 
     private static final UUID PIG = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
+    /** An entity no registry knows, so it has no registry id. */
+    static final class Unregistered extends Entity {
+        Unregistered(World world) {
+            super(world);
+        }
+
+        @Override
+        protected void entityInit() {
+        }
+
+        @Override
+        protected void readEntityFromNBT(NBTTagCompound compound) {
+        }
+
+        @Override
+        protected void writeEntityToNBT(NBTTagCompound compound) {
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -162,5 +184,50 @@ class EntityJoinCancelledTest {
     void categoryOff() {
         ToolkitState.disable(LoggingCategory.ENTITY_JOIN_CANCELLED);
         assertTrue(post(GameObjects.pig(PIG, 0, 70, 0), true).isEmpty());
+    }
+
+    @Test
+    @DisplayName("entity_spawn's filter does not decide for this category: with it refusing the place, the cancelled join is still written")
+    void spawnFilterDoesNotApply() {
+        ToolkitState.setFilter(LoggingCategory.ENTITY_SPAWN, new RadiusFilter(0, 1000, 70, 1000, 5));
+        only(post(GameObjects.pig(PIG, 0, 70, 0), true));
+    }
+
+    @Test
+    @DisplayName("this category's own filter decides: refusing the place writes nothing, though entity_spawn's filter admits it")
+    void ownFilterApplies() {
+        ToolkitState.setFilter(LoggingCategory.ENTITY_SPAWN, new RadiusFilter(0, 0, 70, 0, 5));
+        ToolkitState.setFilter(LoggingCategory.ENTITY_JOIN_CANCELLED, new RadiusFilter(0, 1000, 70, 1000, 5));
+        assertTrue(post(GameObjects.pig(PIG, 0, 70, 0), true).isEmpty());
+    }
+
+    /** A join nobody cancelled, handed to the spawn listener with entity_spawn on. */
+    private static List<String> spawn(Entity entity) {
+        ToolkitState.enable(LoggingCategory.ENTITY_SPAWN);
+        new EntitySpawnObserver().onEntityJoin(new EntityJoinWorldEvent(entity, GameObjects.world(0, 1234L, entity)));
+        return ToolkitLog.capturedForTesting();
+    }
+
+    @Test
+    @DisplayName("a spawn names the entity by its registry id, then its id and place, then its UUID and item fields")
+    void spawnNamesRegistryId() {
+        GameObjects.useConfig(ToolkitConfig.builder().spawnIncludingItems(true).build());
+        List<String> records = spawn(GameObjects.item(PIG, new ItemStack(Items.SADDLE), 1.0, 70.0, 2.0));
+        assertEquals(1, records.size(), records.toString());
+        String record = records.get(0);
+        assertTrue(record.contains("[ENTITY_SPAWN]"), record);
+        assertTrue(record.contains("entity=minecraft:item entityId=0 posX=1.00 posY=70.00 posZ=2.00 entityUuid=" + PIG
+                + " item=minecraft:saddle itemCount=1 itemMeta=0"), record);
+    }
+
+    @Test
+    @DisplayName("a spawn of an entity with no registry id leaves the entity field out, never writing null")
+    void spawnWithoutRegistryId() {
+        List<String> records = spawn(GameObjects.entity(Unregistered.class, PIG, "", 1.0, 70.0, 2.0));
+        assertEquals(1, records.size(), records.toString());
+        String record = records.get(0);
+        assertTrue(record.contains("entityId=0 posX=1.00"), record);
+        assertFalse(record.contains("entity=null"), record);
+        assertFalse(record.contains(" entity="), record);
     }
 }

@@ -402,4 +402,21 @@ class BundleResultTest {
             assertTrue(e.getMessage().contains("result"), e.getMessage());
         }
     }
+
+    @Test
+    @DisplayName("a server inbox run's file says inbox=server, copied from its start record; a command inbox run's has no inbox")
+    void fileSaysWhichInbox(@TempDir File dir) throws Exception {
+        BundleExecution server = new BundleExecution(bundle("si", true, "mark A"), DISPATCHER, CONTEXT);
+        server.setOrigin(new com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin("Server",
+                com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin.INBOX, 2, "s-001"));
+        runPrepared(server, new BundleResultCollector(dir, null, 1L, null));
+        assertEquals("server", read(new File(dir, server.getResultFile())).get("inbox").getAsString());
+
+        BundleExecution command = new BundleExecution(bundle("ci", true, "mark A"), DISPATCHER, CONTEXT);
+        command.bindOperator(java.util.UUID.fromString("00000000-0000-0000-0000-0000000000a1"), false, null);
+        command.setOrigin(new com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin("Dev",
+                com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin.INBOX, 2, "c-001"));
+        runPrepared(command, new BundleResultCollector(dir, null, 1L, null));
+        assertFalse(read(new File(dir, command.getResultFile())).has("inbox"));
+    }
 }
