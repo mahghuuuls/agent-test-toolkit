@@ -154,6 +154,15 @@ public final class LogLineWait implements WaitCondition {
         return KIND;
     }
 
+    /**
+     * A server line may come from a random tick, so the world's ticks matter; a client's own log
+     * does not depend on them.
+     */
+    @Override
+    public boolean dependsOnWorldTime() {
+        return SOURCE_SERVER.equals(source);
+    }
+
     /** Ends the server's watch, taking the appender away with the last one, or forgets the client's token. */
     @Override
     public void ended() {

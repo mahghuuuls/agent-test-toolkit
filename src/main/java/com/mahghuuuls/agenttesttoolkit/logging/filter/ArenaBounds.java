@@ -37,6 +37,23 @@ public interface ArenaBounds {
             this.maxZ = maxZ;
         }
 
+        /** The inclusive horizontal block bounds, for a reader that needs the area rather than a containment test. */
+        public int getMinX() {
+            return minX;
+        }
+
+        public int getMinZ() {
+            return minZ;
+        }
+
+        public int getMaxX() {
+            return maxX;
+        }
+
+        public int getMaxZ() {
+            return maxZ;
+        }
+
         /**
          * Whether a continuous position lies inside.
          *

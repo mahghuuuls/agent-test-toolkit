@@ -64,6 +64,7 @@ public final class Inspectors {
         addStack(record, "mainHand", player.getHeldItemMainhand());
         addStack(record, "offHand", player.getHeldItemOffhand());
         addPotionEffects(record, player);
+        Riding.addTo(record, player);
         return record;
     }
 
@@ -97,6 +98,7 @@ public final class Inspectors {
             addLivingState(record, (EntityLivingBase) entity);
             addPotionEffects(record, (EntityLivingBase) entity);
         }
+        Riding.addTo(record, entity);
         return record;
     }
 

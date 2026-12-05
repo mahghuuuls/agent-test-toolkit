@@ -99,6 +99,16 @@ public interface WaitCondition {
     String kind();
 
     /**
+     * Whether what this wait waits for comes from the world changing on its own (a crop growing, a
+     * mod's line caused by a random tick, a chunk generating), so the run watches whether the
+     * world around it gets random ticks while it waits ({@link WorldTickWatch}). A wait on a
+     * client's answer does not depend on world ticks. The default is false.
+     */
+    default boolean dependsOnWorldTime() {
+        return false;
+    }
+
+    /**
      * Told once when a run parks on the condition, with the run's time limit, so a condition that
      * must judge something by the end of that limit (a server that has still not seen a client's
      * result) reads the one limit the run itself keeps. Polls count from this moment. The default

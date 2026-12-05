@@ -8,6 +8,7 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.BundleSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.CapabilitiesSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.CheckpointSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ClientSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.DimensionSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.EntitiesSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.EnvironmentSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.FindSubCommand;
@@ -15,11 +16,13 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.FixtureSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ModsSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.NbtSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.HelpSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.HoldSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.InspectSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.LogSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.MarkSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.InboxSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ReloadSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.RideSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.SaveSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ScreenshotSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.RunSubCommand;
@@ -98,6 +101,9 @@ public final class DevToolCommand extends CommandBase {
         register(new EntitiesSubCommand());
         register(new EnvironmentSubCommand());
         register(new ModsSubCommand());
+        register(new HoldSubCommand());
+        register(new DimensionSubCommand());
+        register(new RideSubCommand());
         // Reads the registry it is being added to, so it reports what the build actually has.
         register(new CapabilitiesSubCommand(subCommands.values()));
         // Help receives the live map view rather than a copy, so it lists every registered

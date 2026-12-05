@@ -160,6 +160,12 @@ public final class RecordWait implements WaitCondition {
         return KIND;
     }
 
+    /** A record a mod writes as the world changes is what this waits for, so the world's ticks matter. */
+    @Override
+    public boolean dependsOnWorldTime() {
+        return true;
+    }
+
     /** Stops listening, however the wait ended. */
     @Override
     public void ended() {

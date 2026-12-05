@@ -475,6 +475,7 @@ public final class ClientSubCommand implements SubCommand {
         String step = route.step;
         BundleExecution run = waitingRun(player, route);
         refuseIfNeeded(player, route.gateStep(false));
+        refuseIfHeld(player, step);
         String helloVersion = access.facts(player, step).helloVersion;
         String expectRefusal = expectRefusal(route, helloVersion);
         if (expectRefusal != null) {
@@ -603,6 +604,7 @@ public final class ClientSubCommand implements SubCommand {
                     throw new CommandException(KEY_NO_PLAYER, player.getName());
                 }
                 refuseIfNeeded(now, out.gateStep());
+                refuseIfHeld(now, out.step);
                 ClientSubCommand.this.send(server, now, now, out, String.valueOf(heldTicks));
             }
 
@@ -828,6 +830,19 @@ public final class ClientSubCommand implements SubCommand {
         ClientRequestGate.Refusal refusal = ClientRequestGate.refusal(step, facts);
         if (refusal != null) {
             refuse(player, step, refusal, facts.helloVersion, facts.allowed);
+        }
+    }
+
+    /**
+     * Refuses a turn of a player the server holds in place ({@code devtool hold}): the hold puts the
+     * view back at the next tick, and each time it does the server ignores the client until it
+     * confirms, so the turn could only be undone or held until it fails. Refused at once instead,
+     * own step or forwarded, before it can reach the teleport hold.
+     */
+    private static void refuseIfHeld(EntityPlayerMP player, String step) throws CommandException {
+        if (isTurn(step) && com.mahghuuuls.agenttesttoolkit.hold.Holds.isHeld(player.getUniqueID())) {
+            ToolkitLog.error("A held player cannot turn (" + step + ")", player.getName());
+            throw new CommandException(com.mahghuuuls.agenttesttoolkit.hold.Holds.KEY_ACTIVE, player.getName());
         }
     }
 

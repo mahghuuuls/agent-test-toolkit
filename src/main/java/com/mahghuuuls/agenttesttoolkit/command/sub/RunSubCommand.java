@@ -134,6 +134,7 @@ public final class RunSubCommand implements SubCommand {
                 new SenderContextSource(sender));
         execution.setCallStack(stack);
         bindOperator(execution, sender, parent);
+        watchWorldTicks(execution, server, sender);
         // A nested run answers to the same inbox request as its parent, so its result file can
         // be matched to that request too.
         String requestId = com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin.requestIdFor(parent != null,
@@ -200,6 +201,20 @@ public final class RunSubCommand implements SubCommand {
     public static void bindOperator(BundleExecution execution, ICommandSender sender, BundleExecution parent) {
         net.minecraft.entity.player.EntityPlayer runsAs = com.mahghuuuls.agenttesttoolkit.command.Senders.asPlayer(sender);
         execution.bindOperator(runsAs == null ? null : runsAs.getUniqueID(), isDead(runsAs), parent);
+    }
+
+    /**
+     * Gives a new run the random-tick watch of its world-time waits: the run's dimension and its
+     * arena, or its operator's chunk, are checked while it waits for the world to change.
+     */
+    public static void watchWorldTicks(BundleExecution execution, MinecraftServer server, ICommandSender sender) {
+        if (server == null) {
+            return;
+        }
+        net.minecraft.entity.player.EntityPlayer player = com.mahghuuuls.agenttesttoolkit.command.Senders.asPlayer(sender);
+        execution.watchWorldTicks(com.mahghuuuls.agenttesttoolkit.wait.RandomTickWatch.factory(server,
+                player == null ? null : player.getUniqueID(), sender,
+                new com.mahghuuuls.agenttesttoolkit.arena.ArenaBoundsSource(server)));
     }
 
     /** A player on the death screen: health at zero, or already removed as dead. False for none. */

@@ -52,8 +52,11 @@ import java.util.UUID;
  * assert entity &lt;uuid&gt; dimension &lt;d&gt;
  * assert entity &lt;uuid&gt; within &lt;r&gt; of &lt;x&gt; &lt;y&gt; &lt;z&gt;
  * assert entity &lt;selector|uuid&gt; health &lt;n&gt;
+ * assert entity &lt;selector|uuid&gt; passengers &lt;n&gt;
+ * assert entity &lt;selector|uuid&gt; passenger &lt;uuid&gt;
  * assert player &lt;name&gt; dimension &lt;d&gt;
  * assert player &lt;name&gt; gamemode &lt;mode&gt;
+ * assert player &lt;name&gt; riding &lt;uuid|none&gt;
  * assert attribute &lt;target&gt; &lt;attribute&gt; value &lt;n&gt;
  * assert attribute &lt;target&gt; &lt;attribute&gt; modifier &lt;uuid|name&gt; [amount &lt;n&gt;]
  * assert nbt entity &lt;selector|uuid|entityId&gt; &lt;path&gt; &lt;value&gt;
@@ -84,8 +87,8 @@ public final class AssertSubCommand implements SubCommand {
     public String getUsage() {
         return "assert <entities count <n> within <r> [type <id>] [name <name>]"
                 + " | entity <uuid> <present|absent [at <x> <y> <z>] | dimension <d> | within <r> of <x> <y> <z>>"
-                + " | entity <selector|uuid> health <n>"
-                + " | player <name> <dimension <d> | gamemode <mode> | health <n>>"
+                + " | entity <selector|uuid> <health <n> | passengers <n> | passenger <uuid>>"
+                + " | player <name> <dimension <d> | gamemode <mode> | health <n> | riding <uuid|none>>"
                 + " | attribute <target> <attribute> <value <n> | modifier <uuid|name> [amount <n>]>"
                 + " | nbt <entity <target> | block <x> <y> <z> | held> <path> <value>>";
     }
@@ -207,6 +210,10 @@ public final class AssertSubCommand implements SubCommand {
         if ("health".equals(args[2].toLowerCase(Locale.ROOT))) {
             // Any living entity, found as the attribute assertions find their target.
             return entityHealth(server, sender, args, record);
+        }
+        if ("passengers".equals(args[2].toLowerCase(Locale.ROOT))
+                || "passenger".equals(args[2].toLowerCase(Locale.ROOT))) {
+            return entityPassengers(server, sender, args, record);
         }
         UUID uuid;
         try {
@@ -404,6 +411,28 @@ public final class AssertSubCommand implements SubCommand {
         return world != null && world.isBlockLoaded(new BlockPos(place[1], place[2], place[3]));
     }
 
+    /**
+     * {@code entity <selector|uuid> passengers <n>} and {@code passenger <uuid>}: who rides exactly
+     * one loaded entity, as the inspection reads it. None or several matches get the resolver's own
+     * refusal, as for the health assertion.
+     */
+    private Assertions.Result entityPassengers(MinecraftServer server, ICommandSender sender, String[] args,
+                                               LogRecord record) throws CommandException {
+        String form = args[2].toLowerCase(Locale.ROOT);
+        if (args.length != 4) {
+            throw new WrongUsageException("/devtool assert entity <selector|uuid> <passengers <n> | passenger <uuid>>");
+        }
+        Entity entity = EntityTarget.requireExactlyOne(server, sender, args[1]);
+        record.add("predicate", "entity." + form);
+        record.add("targetUuid", entity.getUniqueID().toString());
+        record.add("entity", com.mahghuuuls.agenttesttoolkit.inspect.Riding.typeOf(entity));
+        if ("passengers".equals(form)) {
+            return Assertions.count(CommandBase.parseLong(args[3], 0L, Long.MAX_VALUE),
+                    entity.getPassengers().size());
+        }
+        return Assertions.passenger(args[3], com.mahghuuuls.agenttesttoolkit.inspect.Riding.passengerUuids(entity));
+    }
+
     private static final String NBT_USAGE = "/devtool assert nbt <entity <selector|uuid|entityId> | block <x> <y> <z> | held>"
             + " <path> <value>";
 
@@ -542,7 +571,8 @@ public final class AssertSubCommand implements SubCommand {
         return new ModifierArgs(reference.toString(), amount);
     }
 
-    private static final String PLAYER_USAGE = "/devtool assert player <name> <dimension <d>|gamemode <mode>|health <n>>";
+    private static final String PLAYER_USAGE =
+            "/devtool assert player <name> <dimension <d>|gamemode <mode>|health <n>|riding <uuid|none>>";
 
     /** {@code player <name> dimension <d>}, {@code gamemode <mode>} and {@code health <n>}. */
     private Assertions.Result player(MinecraftServer server, String[] args, LogRecord record)
@@ -554,6 +584,14 @@ public final class AssertSubCommand implements SubCommand {
         record.add("player", args[1]);
         String form = args[2].toLowerCase(Locale.ROOT);
         record.add("predicate", "player." + form);
+        if ("riding".equals(form)) {
+            // Offline is its own observation here, never read as riding nothing.
+            if (player != null && player.getRidingEntity() != null) {
+                record.add("vehicle", com.mahghuuuls.agenttesttoolkit.inspect.Riding.typeOf(player.getRidingEntity()));
+            }
+            return Assertions.riding(args[3], player != null,
+                    player == null ? null : com.mahghuuuls.agenttesttoolkit.inspect.Riding.vehicleUuid(player));
+        }
         if (player == null) {
             // The player list is authoritative, so an offline player is a plain mismatch
             // against whatever was declared, with the declared value kept in the record.

@@ -110,6 +110,24 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.find.unknownBlock` | `devtool find block` names no block the game knows (1.8.0) |
 | `devtool.find.badState` | `devtool find block` asks a state the block cannot have: a property it lacks, a value it cannot take, or a property the world does not store, such as a fence's sides (1.8.0) |
 | `devtool.find.tooLarge` | The `devtool find block` box covers more than 1024 chunks (1.8.0) |
+| `devtool.session.none` | From 1.12.0, `dimension move` or `ride` outside a test session |
+| `devtool.hold.notOnline` | From 1.12.0, `hold` names a player who is not online |
+| `devtool.hold.riding` | From 1.12.0, `hold` names a riding player |
+| `devtool.hold.dead` | From 1.12.0, `hold` names a dead player |
+| `devtool.hold.active` | From 1.12.0, a `look`, `face` or `ride mount` asked of a held player |
+| `devtool.hold.ended` | From 1.12.0, a `hold ... wait=done` ended for another reason than `done` |
+| `devtool.dimension.unknown` | From 1.12.0, `dimension move` names no registered dimension |
+| `devtool.dimension.same` | From 1.12.0, the player is already in that dimension |
+| `devtool.dimension.riding` | From 1.12.0, the player rides something or is ridden |
+| `devtool.dimension.dead` | From 1.12.0, the player is dead |
+| `devtool.dimension.positionRequired` | From 1.12.0, a dimension other than 0, the End included, asked without a position |
+| `devtool.dimension.cancelled` | From 1.12.0, a listener kept the player in their dimension |
+| `devtool.ride.otherDimension` | From 1.12.0, the vehicle is in another dimension |
+| `devtool.ride.loop` | From 1.12.0, the mount would make the player ride itself |
+| `devtool.ride.tooFar` | From 1.12.0, the vehicle is more than 16 blocks away |
+| `devtool.ride.full` | From 1.12.0, the vehicle has no room, without `force=true` |
+| `devtool.ride.cancelled` | From 1.12.0, the game or a listener refused the mount |
+| `devtool.ride.notRiding` | From 1.12.0, `ride dismount` of a player who rides nothing |
 
 A screenshot label with a forbidden character fails with a message, not a key, so it cannot be tolerated.
 

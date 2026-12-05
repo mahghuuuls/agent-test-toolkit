@@ -36,6 +36,26 @@ public final class SessionSubCommand implements SubCommand {
 
     private static final List<String> ACTIONS = Arrays.asList("start", "stop", "status", "operator");
 
+    /**
+     * Failure key for a step that moves or mounts a player, asked with no test session active. Such
+     * steps change where a player is, so they run only inside a session someone started on purpose.
+     */
+    public static final String KEY_NONE = "devtool.session.none";
+
+    /**
+     * Refuses a step that needs a test session when none is active; the message names the command
+     * that starts one.
+     *
+     * @param step the step as typed, such as {@code dimension move}
+     */
+    public static void requireTestSession(String step) throws net.minecraft.command.CommandException {
+        if (!com.mahghuuuls.agenttesttoolkit.state.ToolkitState.hasActiveSession()) {
+            com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error("A test session is needed", step);
+            throw new net.minecraft.command.CommandException(KEY_NONE,
+                    step + " runs only in a test session; start one with devtool session start <name>");
+        }
+    }
+
     @Override
     public String getName() {
         return "session";

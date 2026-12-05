@@ -75,7 +75,14 @@ class PackageRulesTest {
             "client/screen/HoverDecision.java", "client/screen/ClickRoute.java",
             "client/screen/TypeKeys.java", "client/screen/TypeStep.java", "client/menu/WorldQuit.java",
             "client/menu/ChannelAnswer.java", "client/WorldLeave.java", "client/WaitingSteps.java",
-            "wait/ServerSeenDecision.java", "client/HudHeightFilter.java", "client/CameraFields.java"};
+            "wait/ServerSeenDecision.java", "client/HudHeightFilter.java", "client/CameraFields.java",
+            "wait/RandomTickRule.java", "hold/HoldDrift.java", "wait/RandomTickTally.java"};
+
+    /**
+     * The only toolkit packages the holds may use, besides their own: the command, the wait and the
+     * mod call into the holds, never the reverse, so a hold's rules stay testable with a fake player.
+     */
+    private static final Set<String> HOLD_MAY_USE = new HashSet<String>(Arrays.asList("hold", "state", "logging"));
 
     /**
      * The roots a source file may import from. Another loader's or mod's classes are reached by
@@ -121,6 +128,7 @@ class PackageRulesTest {
         String unixPath = path.replace('\\', '/');
         boolean client = unixPath.startsWith("client/");
         boolean session = unixPath.startsWith("session/");
+        boolean hold = unixPath.startsWith("hold/");
         Matcher reference = TOOLKIT_REFERENCE.matcher(text);
         while (reference.find()) {
             String pkg = reference.group(1);
@@ -132,12 +140,18 @@ class PackageRulesTest {
             if (session && "inbox".equals(pkg) && !SESSION_MAY_USE_FROM_INBOX.contains(name)) {
                 out.add(unixPath + ": session uses inbox." + name);
             }
+            if (hold && !HOLD_MAY_USE.contains(pkg)) {
+                out.add(unixPath + ": hold uses " + pkg + "." + name);
+            }
         }
         Matcher root = ROOT_REFERENCE.matcher(text);
         while (root.find()) {
             // The build's own constants are shared; the mod class and the rest are not.
             if (client && !"Tags".equals(root.group(1))) {
                 out.add(unixPath + ": client uses " + root.group(1));
+            }
+            if (hold) {
+                out.add(unixPath + ": hold uses " + root.group(1));
             }
         }
         if (Arrays.asList(PURE).contains(unixPath)) {
@@ -175,6 +189,10 @@ class PackageRulesTest {
             }
             if (!allowed) {
                 out.add(unixPath + ": imports " + name);
+            }
+            if (hold && !(name.startsWith("java.") || name.startsWith("net.minecraft.")
+                    || name.startsWith("net.minecraftforge.") || name.startsWith("com.mahghuuuls.agenttesttoolkit."))) {
+                out.add(unixPath + ": hold imports " + name);
             }
         }
         return out;
@@ -325,5 +343,28 @@ class PackageRulesTest {
         assertTrue(violations("wait/ClientReports.java",
                 "import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;").isEmpty(),
                 "the waits listen to the client reports");
+        assertFalse(violations("hold/Holds.java", "import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;").isEmpty(),
+                "the holds do not reach the bundles");
+        assertFalse(violations("hold/HoldTicker.java",
+                "com.mahghuuuls.agenttesttoolkit.command.sub.HoldSubCommand.KEY_RIDING").isEmpty(),
+                "nor the command, written out");
+        assertTrue(violations("hold/Holds.java", "import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;\n"
+                + "import com.mahghuuuls.agenttesttoolkit.logging.filter.ArenaBounds;\n"
+                + "import com.mahghuuuls.agenttesttoolkit.state.SessionStamp;\n"
+                + "import com.mahghuuuls.agenttesttoolkit.hold.HoldDrift;").isEmpty(), "logging, state and its own");
+        assertFalse(violations("hold/Holds.java", "import com.mahghuuuls.agenttesttoolkit.wait.HoldWait;").isEmpty(),
+                "the holds do not reach the waits");
+        assertFalse(violations("hold/Holds.java", "import com.mahghuuuls.agenttesttoolkit.net.TeleportPending;").isEmpty(),
+                "nor any other package");
+        assertFalse(violations("hold/HoldTicker.java", "com.mahghuuuls.agenttesttoolkit.AgentTestToolkitMod.instance")
+                .isEmpty(), "nor the mod class");
+        assertFalse(violations("hold/Holds.java", "import com.google.common.collect.Maps;").isEmpty(),
+                "beyond the toolkit, only Java, Minecraft and Forge");
+        assertTrue(violations("hold/HoldTicker.java", "import net.minecraftforge.fml.common.FMLCommonHandler;")
+                .isEmpty(), "Forge is allowed");
+        assertFalse(violations("wait/RandomTickRule.java", "import net.minecraft.world.WorldServer;").isEmpty(),
+                "the random-tick rule stays pure");
+        assertFalse(violations("hold/HoldDrift.java", "import net.minecraft.entity.player.EntityPlayerMP;").isEmpty(),
+                "the drift rule stays pure");
     }
 }

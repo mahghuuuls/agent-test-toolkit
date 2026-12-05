@@ -117,6 +117,12 @@ public final class ChunkReadiness implements WaitCondition {
         return KIND;
     }
 
+    /** Chunks are loaded and decorated as the world ticks around the player, so the world's ticks matter. */
+    @Override
+    public boolean dependsOnWorldTime() {
+        return true;
+    }
+
     @Override
     public void describe(LogRecord record) {
         record.add("dimension", dimension);

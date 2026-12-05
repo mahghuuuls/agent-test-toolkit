@@ -206,8 +206,8 @@ public enum EventType {
 
     /**
      * At the end of a bundle's world-time wait during which some chunk of the watched area got no
-     * random ticks: {@code randomTicks=off}, why ({@code spectatorsOnly} or {@code noPlayer}), the
-     * area and how much of it. Never fails the bundle. From 1.12.0.
+     * random ticks: {@code randomTicks=off}, why ({@code spectatorsOnly}, {@code playersFar} or
+     * {@code noPlayer}), the area and how much of it. Never fails the bundle. From 1.12.0.
      */
     WORLD_TICKS,
 

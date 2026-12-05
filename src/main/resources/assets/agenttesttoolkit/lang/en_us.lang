@@ -36,6 +36,24 @@ devtool.find.unknownBlock=[DevToolkit] No such block to find: %s
 devtool.find.badState=[DevToolkit] That block cannot have that state: %s
 devtool.find.tooLarge=[DevToolkit] The search box covers %s chunks; the most is 1024
 devtool.fixture.notLoaded=[DevToolkit] Strict clear failed: %s fixture(s) not loaded; their handles are kept
+devtool.session.none=[DevToolkit] No test session: %s
+devtool.hold.notOnline=[DevToolkit] No hold: %s is not online
+devtool.hold.riding=[DevToolkit] No hold: %s is riding something
+devtool.hold.dead=[DevToolkit] No hold: %s is dead
+devtool.hold.active=[DevToolkit] Refused: %s is held in place by devtool hold; release the hold first
+devtool.hold.ended=[DevToolkit] The hold ended early: %s
+devtool.dimension.unknown=[DevToolkit] No move: the dimension is not registered: %s
+devtool.dimension.same=[DevToolkit] No move: already in that dimension: %s
+devtool.dimension.riding=[DevToolkit] No move: the player rides or is ridden: %s
+devtool.dimension.positionRequired=[DevToolkit] No move: that dimension needs a position: %s
+devtool.dimension.dead=[DevToolkit] No move: the player is dead: %s
+devtool.dimension.cancelled=[DevToolkit] A mod cancelled the move: %s
+devtool.ride.cancelled=[DevToolkit] The mount was refused by the game or a mod: %s
+devtool.ride.notRiding=[DevToolkit] No dismount: %s rides nothing
+devtool.ride.tooFar=[DevToolkit] No mount: the vehicle is more than 16 blocks away: %s
+devtool.ride.otherDimension=[DevToolkit] No mount: the vehicle is in another dimension: %s
+devtool.ride.full=[DevToolkit] No mount: the vehicle has no room: %s
+devtool.ride.loop=[DevToolkit] No mount: the player would ride itself: %s
 
 # The toolkit's key binding and its category in the Controls screen. The binding
 # is unbound until the person sets a key, so it takes none a pack already uses.

@@ -84,6 +84,9 @@ public class AgentTestToolkitMod {
         damageObserver = new DamageObserver();
 
         MinecraftForge.EVENT_BUS.register(new SessionTicker());
+        // Holds run at the tick's end, at a higher priority than the bundles, so a bundle waiting
+        // for a hold sees it end in the same tick.
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.hold.HoldTicker());
         // The client steps held for a teleport are checked by the bundle ticker just before the
         // bundles advance, so a step sent in a tick is seen sent by the bundle waiting on it in that
         // same tick; a leaving player's held steps are dropped.
@@ -170,6 +173,10 @@ public class AgentTestToolkitMod {
             @Override
             public void run() {
                 com.mahghuuuls.agenttesttoolkit.wait.OperatorCheckpoints.reset();
+                // A hold is test state too: it ends with the session it ran in.
+                com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
+                        com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SESSION_STOPPED,
+                        com.mahghuuuls.agenttesttoolkit.hold.HoldTicker.GAME);
             }
         });
         // The prompt panels' owner is free of game types; it reaches a player's screen through
@@ -201,6 +208,8 @@ public class AgentTestToolkitMod {
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        // A new world starts with no hold, also after a server that ended without its stop.
+        com.mahghuuuls.agenttesttoolkit.hold.Holds.clear();
         // Files may have changed since the game started, as when an agent edits a bundle while
         // the owner sits at the title screen. Reloading here makes a world run them as they are
         // on disk, without anyone typing devtool reload (REQ-199).
@@ -239,6 +248,10 @@ public class AgentTestToolkitMod {
      */
     @Mod.EventHandler
     public void serverStopping(net.minecraftforge.fml.common.event.FMLServerStoppingEvent event) {
+        // While the players are still listed, so each hold's end is stamped with its world.
+        com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
+                com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SERVER_STOPPING,
+                com.mahghuuuls.agenttesttoolkit.hold.HoldTicker.GAME);
         if (!net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide().isClient()) {
             // A dedicated server takes back the operator rights it gave, while it can still write ops.json.
             com.mahghuuuls.agenttesttoolkit.inbox.LocalJoinOperators.revokeAtStop(

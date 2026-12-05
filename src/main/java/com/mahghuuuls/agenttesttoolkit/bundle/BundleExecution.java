@@ -159,6 +159,15 @@ public final class BundleExecution implements QuietScope.Run {
     private int waitDeadlineTick;
     private int waitTimeoutTicks;
 
+    /** Starts the random-tick watches of this run's world-time waits; null watches nothing. */
+    private WorldTickWatch.Factory worldTickWatches;
+    /** The watch of the world-time wait going on now, a delay or a condition; null otherwise. */
+    private WorldTickWatch watch;
+    /** The elapsed tick the watched wait began at. */
+    private int watchStartedTick;
+    /** The position whose delay a watch was last started for; -1 before any. */
+    private int delayWatchedFor = -1;
+
     /** The chain of bundles that led here. Set for nested executions; see BundleCallStack. */
     private BundleCallStack callStack;
 
@@ -382,8 +391,11 @@ public final class BundleExecution implements QuietScope.Run {
             // than falling through is what keeps BUNDLE_END after the last delayed command
             // instead of before it.
             if (ticksElapsed < dueTick) {
+                watchDelay();
                 return;
             }
+            // A watched delay is over once its step is due; its record comes before the step's.
+            endWatch();
 
             BundleCommand command = commands.get(position);
             int index = position;
@@ -490,6 +502,8 @@ public final class BundleExecution implements QuietScope.Run {
             wait.ended();
             wait = null;
         }
+        // A delay cut short is still a wait that ended.
+        endWatch();
         stopReason = reason;
         if (REASON_SENDER_LOST.equals(reason)) {
             senderLost = true;
@@ -612,6 +626,61 @@ public final class BundleExecution implements QuietScope.Run {
     private void endWait(Listener listener, WaitOutcome outcome, String reason) {
         listener.onWaitEnded(this, waitIndex, waitCommandText, wait,
                 outcome, reason, ticksElapsed - waitStartedTick, waitTimeoutTicks);
+        // After the wait's own record, so the warning reads as a note on the wait just ended.
+        endWatch();
+    }
+
+    /**
+     * Gives this run the watches of its world-time waits. Set by the submitter before the first
+     * advance; a run without one, as in a test, watches nothing.
+     */
+    public void watchWorldTicks(WorldTickWatch.Factory factory) {
+        this.worldTickWatches = factory;
+    }
+
+    /**
+     * Starts the watch of the delay before the step at {@code position}, once, when the delay is
+     * long enough to be checked. The delay began at {@code dueTick} minus its length: at submission
+     * for the first step, else when the step before it, or its wait, ended.
+     */
+    private void watchDelay() {
+        if (watch != null || worldTickWatches == null || position >= commands.size()
+                || delayWatchedFor == position) {
+            return;
+        }
+        // Tried once per delay, so a watch that failed is not started again on every tick.
+        delayWatchedFor = position;
+        int delay = commands.get(position).getDelayTicks();
+        if (delay >= WorldTickWatch.MIN_DELAY_TICKS) {
+            startWatch(position, WorldTickWatch.KIND_DELAY, dueTick - delay);
+        }
+    }
+
+    private void startWatch(int index, String kind, int startedTick) {
+        try {
+            watch = worldTickWatches.start(this, index, kind);
+        } catch (RuntimeException e) {
+            // A warning that cannot be watched must never stop the run it would have warned about.
+            watch = null;
+            com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error("Random tick watch could not start",
+                    bundleName + ": " + e);
+        }
+        watchStartedTick = startedTick;
+    }
+
+    /** Ends the watch going on, if any; it writes its record then when it found something. */
+    private void endWatch() {
+        if (watch == null) {
+            return;
+        }
+        WorldTickWatch ending = watch;
+        watch = null;
+        try {
+            ending.end();
+        } catch (RuntimeException e) {
+            com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error("Random tick watch could not end",
+                    bundleName + ": " + e);
+        }
     }
 
     /**
@@ -627,12 +696,23 @@ public final class BundleExecution implements QuietScope.Run {
             wait.ended();
             wait = null;
         }
+        endWatch();
     }
 
     /** Called once per server tick while this execution is active, for the duration count. Public so a
      * test in another package can drive the clock the way the scheduler does. */
     public void onTick() {
         ticksElapsed++;
+        if (watch != null) {
+            try {
+                watch.tick(ticksElapsed - watchStartedTick);
+            } catch (RuntimeException e) {
+                // Dropped rather than retried every tick: one error, and the run goes on unwatched.
+                com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error("Random tick watch failed",
+                        bundleName + ": " + e);
+                watch = null;
+            }
+        }
     }
 
     /**
@@ -678,6 +758,9 @@ public final class BundleExecution implements QuietScope.Run {
         this.waitTimeoutTicks = timeoutTicks;
         this.waitDeadlineTick = ticksElapsed + timeoutTicks;
         condition.parked(timeoutTicks);
+        if (worldTickWatches != null && watch == null && condition.dependsOnWorldTime()) {
+            startWatch(waitIndex, condition.kind(), ticksElapsed);
+        }
     }
 
     /** Index of the command most recently dispatched, or -1 before the first. */

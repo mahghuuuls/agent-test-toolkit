@@ -71,6 +71,7 @@ public final class JoinAutomation {
                     DevToolCommand.PERMISSION_LEVEL));
             // The joining player is the run's operator, as for a run they type.
             com.mahghuuuls.agenttesttoolkit.command.sub.RunSubCommand.bindOperator(execution, operator, null);
+            com.mahghuuuls.agenttesttoolkit.command.sub.RunSubCommand.watchWorldTicks(execution, operator.server, operator);
             BundleRecorder.recordStart(execution);
             Bundles.scheduler().submit(execution);
         } catch (RuntimeException e) {

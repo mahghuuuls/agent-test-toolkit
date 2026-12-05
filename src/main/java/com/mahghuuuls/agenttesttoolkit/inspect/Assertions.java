@@ -254,6 +254,43 @@ public final class Assertions {
         return new Result(Outcome.UNLOADED, expected, "notFound", "region not loaded");
     }
 
+    /** What a riding assertion observes of a player who is not online. */
+    public static final String OFFLINE = "offline";
+
+    /**
+     * What a player rides against a vehicle's UUID or {@code none}. A player who is not online is
+     * observed {@code offline}, which matches nothing, {@code none} included: an absent player is not
+     * a player on foot. UUIDs are compared without regard to case, as UUIDs are.
+     *
+     * @param online      whether the player is online
+     * @param vehicleUuid the UUID of what the player rides, or {@code none}; read only when online
+     */
+    public static Result riding(String expected, boolean online, String vehicleUuid) {
+        String wanted = expected == null ? null : expected.toLowerCase(java.util.Locale.ROOT);
+        if (!online) {
+            return new Result(Outcome.FAIL, wanted, OFFLINE, "player not online");
+        }
+        String observed = vehicleUuid == null ? "none" : vehicleUuid.toLowerCase(java.util.Locale.ROOT);
+        return new Result(observed.equals(wanted) ? Outcome.PASS : Outcome.FAIL, wanted, observed, null);
+    }
+
+    /**
+     * Whether one UUID is among an entity's passengers.
+     *
+     * @param passengerUuids the passengers' UUIDs, comma separated; empty for none
+     */
+    public static Result passenger(String expected, String passengerUuids) {
+        String wanted = expected == null ? null : expected.toLowerCase(java.util.Locale.ROOT);
+        boolean none = passengerUuids == null || passengerUuids.isEmpty();
+        String observed = none ? "none" : passengerUuids.toLowerCase(java.util.Locale.ROOT);
+        boolean found = false;
+        // With no passengers nothing is found, not even a UUID spelled "none".
+        for (String uuid : none ? new String[0] : observed.split(",")) {
+            found |= uuid.equals(wanted);
+        }
+        return new Result(found ? Outcome.PASS : Outcome.FAIL, wanted, observed, null);
+    }
+
     /** The text as an exact decimal; null when it is not one, such as {@code NaN} or a word. */
     private static java.math.BigDecimal decimal(String text) {
         if (text == null || text.isEmpty()) {
