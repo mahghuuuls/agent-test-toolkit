@@ -251,6 +251,16 @@ Building from source needs a JDK and produces `build/libs/agenttesttoolkit-<vers
 
 The build is reproducible from a given commit. Building the same revision twice produces a byte-identical jar, so a checksum published against a revision can be re-derived rather than taken on trust.
 
+### In your mod's development setup
+
+Put the release jar in your mod's development runtime only. In a project from the CleanroomMC ForgeDevEnv template (RetroFuturaGradle), copy it into `libs/` and add one line to `gradle/scripts/dependencies.gradle`:
+
+```groovy
+runtimeOnly rfg.deobf(files('libs/agenttesttoolkit-<version>.jar'))
+```
+
+`rfg.deobf` remaps the release jar to the development names, so it loads in `runClient` and `runServer`. Do not add it to `implementation` or `compileOnly`, do not pack it into your jar, and do not list it as a dependency of your mod: your mod does not need it to run. Another build setup needs its own runtime-only path with the same remapping. The settings then live in `run/config/devtool/devtool.cfg`.
+
 ## Requirements
 
 Minecraft 1.12.2 with Forge. Everything the toolkit records happens on the server, so that is where it needs to be installed. In singleplayer that means installing it normally. The optional client defaults, the chat history option, screenshots, client actions, the client request channel and the inbox opening at a local join to a dedicated server are the only parts that need it on a client, and they need it installed there too, including on another player's client that a step is sent to. A client without the toolkit can still join a server that has it.
