@@ -148,8 +148,11 @@ public final class ScreenOptions {
     private int x;
     private int y;
     private int amount;
-    /** For a container tooltip: {@code advanced}, then the modifier keys, comma separated. */
-    private String tooltipWords = "";
+    /**
+     * For a container tooltip: {@code advanced}, then the modifier keys; for a hover: the modifier
+     * keys it holds throughout; comma separated, in a fixed order.
+     */
+    private String keyWords = "";
     /** The screen class the step expects to find open; empty for any. */
     private String expect = "";
     /** For a click: {@code queue} or {@code direct}; empty for the client's default. */
@@ -214,6 +217,11 @@ public final class ScreenOptions {
 
     /** Reads the words after {@code client} once: the step, or why it is refused. */
     public static Reading read(String[] words) {
+        // Before the parse, which would only say that the word is not an option.
+        String bareWord = PlayerActionOptions.bareWordDetail(words);
+        if (bareWord != null) {
+            return new Reading(null, bareWord);
+        }
         ScreenOptions options = readWords(words);
         if (options != null && options.probeWithoutItem()) {
             return new Reading(null, DETAIL_PROBE_NEEDS_ITEM);
@@ -226,7 +234,15 @@ public final class ScreenOptions {
      * class does not give.
      */
     public static String detailText(String detail) {
-        return DETAIL_PROBE_NEEDS_ITEM.equals(detail) ? "probe=true needs item=<id> or item=none" : null;
+        if (DETAIL_PROBE_NEEDS_ITEM.equals(detail)) {
+            return "probe=true needs item=<id> or item=none";
+        }
+        String prefix = PlayerActionOptions.DETAIL_BARE_WORD + ":";
+        if (detail != null && detail.startsWith(prefix)) {
+            String key = detail.substring(prefix.length());
+            return "write " + key + " as a bare word, not " + key + "=<value>";
+        }
+        return null;
     }
 
     private boolean probeWithoutItem() {
@@ -284,7 +300,11 @@ public final class ScreenOptions {
             }
             x = Integer.parseInt(words[1]);
             y = Integer.parseInt(words[2]);
-            return x > MAX_POSITION || y > MAX_POSITION ? -1 : 3;
+            if (x > MAX_POSITION || y > MAX_POSITION) {
+                return -1;
+            }
+            // The modifier keys held through the hover, as bare words, as a tooltip takes them.
+            return readKeyWords(words, 3, PlayerActionOptions.MODIFIER_WORDS);
         }
         if (SCROLL.equals(step)) {
             if (words.length < 2 || !SIGNED_NUMBER.matcher(words[1]).matches()) {
@@ -302,22 +322,7 @@ public final class ScreenOptions {
                 return -1;
             }
             slot = Integer.parseInt(words[2]);
-            Set<String> given = new HashSet<String>();
-            int next = 3;
-            while (next < words.length && PlayerActionOptions.TOOLTIP_WORDS.contains(words[next])) {
-                if (!given.add(words[next])) {
-                    return -1;
-                }
-                next++;
-            }
-            StringBuilder out = new StringBuilder();
-            for (String word : PlayerActionOptions.TOOLTIP_WORDS) {
-                if (given.contains(word)) {
-                    out.append(out.length() == 0 ? "" : ",").append(word);
-                }
-            }
-            tooltipWords = out.toString();
-            return next;
+            return readKeyWords(words, 3, PlayerActionOptions.TOOLTIP_WORDS);
         }
         // click
         if (words.length < 2) {
@@ -346,6 +351,30 @@ public final class ScreenOptions {
             return 4;
         }
         return -1;
+    }
+
+    /**
+     * The bare words from {@code from} on that are among {@code allowed}, each at most once, kept
+     * in the order of {@code allowed}; the index of the first word after them, or -1 for a word
+     * given twice.
+     */
+    private int readKeyWords(String[] words, int from, List<String> allowed) {
+        Set<String> given = new HashSet<String>();
+        int next = from;
+        while (next < words.length && allowed.contains(words[next])) {
+            if (!given.add(words[next])) {
+                return -1;
+            }
+            next++;
+        }
+        StringBuilder out = new StringBuilder();
+        for (String word : allowed) {
+            if (given.contains(word)) {
+                out.append(out.length() == 0 ? "" : ",").append(word);
+            }
+        }
+        keyWords = out.toString();
+        return next;
     }
 
     /**
@@ -561,6 +590,9 @@ public final class ScreenOptions {
         } else if (HOVER.equals(step)) {
             words.add(String.valueOf(x));
             words.add(String.valueOf(y));
+            if (!keyWords.isEmpty()) {
+                words.addAll(Arrays.asList(keyWords.split(",")));
+            }
             if (ticks != DEFAULT_HOVER_TICKS) {
                 words.add(OPTION_TICKS + "=" + ticks);
             }
@@ -590,8 +622,8 @@ public final class ScreenOptions {
         } else if (TOOLTIP.equals(step)) {
             words.add(CONTAINER);
             words.add(String.valueOf(slot));
-            if (!tooltipWords.isEmpty()) {
-                words.addAll(Arrays.asList(tooltipWords.split(",")));
+            if (!keyWords.isEmpty()) {
+                words.addAll(Arrays.asList(keyWords.split(",")));
             }
         } else if (CLICK.equals(step)) {
             words.add(target);
@@ -678,12 +710,15 @@ public final class ScreenOptions {
 
     /** For a container tooltip: the advanced (F3+H) form. */
     public boolean isAdvanced() {
-        return PlayerActionOptions.advancedOf(tooltipWords);
+        return PlayerActionOptions.advancedOf(keyWords);
     }
 
-    /** For a container tooltip: the modifier keys, {@code shift,ctrl,alt} in that order; empty for none. */
+    /**
+     * For a container tooltip, the modifier keys read as held while it is built and drawn; for a
+     * hover, the ones held throughout it: {@code shift,ctrl,alt} in that order; empty for none.
+     */
     public String modifierKeys() {
-        return PlayerActionOptions.modifierKeysOf(tooltipWords);
+        return PlayerActionOptions.modifierKeysOf(keyWords);
     }
 
     /** The screen class the step expects to find open; empty for any. */

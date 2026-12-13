@@ -59,23 +59,27 @@ final class ClientRequestGate {
         final boolean routeGiven;
         /** A hover is a probe, a word only a 1.12.0 client parses. */
         final boolean probeGiven;
+        /** A hover holds modifier keys, words only a 1.13.0 client parses. */
+        final boolean hoverKeysGiven;
 
-        private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven) {
+        private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
+                     boolean hoverKeysGiven) {
             this.name = name;
             this.kind = kind;
             this.logout = logout;
             this.hide = hide == null ? "" : hide;
             this.routeGiven = routeGiven;
             this.probeGiven = probeGiven;
+            this.hoverKeysGiven = hoverKeysGiven;
         }
 
         static Step lifecycle(String name, boolean logout) {
-            return new Step(name, Kind.LIFECYCLE, logout, "", false, false);
+            return new Step(name, Kind.LIFECYCLE, logout, "", false, false, false);
         }
 
         /** A player action whose screenshot leaves out this set ({@code screenshotHide}); empty for none. */
         static Step playerAction(String name, String hide) {
-            return new Step(name, Kind.PLAYER_ACTION, false, hide, false, false);
+            return new Step(name, Kind.PLAYER_ACTION, false, hide, false, false, false);
         }
 
         /** A player action whose screenshot leaves the chat or the HUD out, or nothing: the 1.8.0 values. */
@@ -84,13 +88,14 @@ final class ClientRequestGate {
         }
 
         static Step newStep(String name) {
-            return new Step(name, Kind.NEW_STEP, false, "", false, false);
+            return new Step(name, Kind.NEW_STEP, false, "", false, false, false);
         }
 
         /** A step on the open screen, whose words decide the version it needs. */
         static Step screenStep(ScreenOptions options) {
             return new Step(options.getStep(), Kind.NEW_STEP, false, "", !options.getRoute().isEmpty(),
-                    options.isProbe());
+                    options.isProbe(),
+                    ScreenOptions.HOVER.equals(options.getStep()) && !options.modifierKeys().isEmpty());
         }
 
         /** A lifecycle step or a player action, told apart by its name, as the command words are. */
@@ -153,13 +158,16 @@ final class ClientRequestGate {
      * message only 1.9.0 reads, and a hover, the pointer, typing, a config screen and a click that
      * names its route the words
      * only 1.11.0 parses, and the camera read, the HUD heights' switch and a probe hover the words
-     * only 1.12.0 parses; a player action needs 1.7.0, or what its screenshot's {@code hide}
-     * needs when that is more; a reconnect's logout 1.7.0; a quit 1.5.0; any other step the first
-     * version.
+     * only 1.12.0 parses, and a hover holding modifier keys the words only 1.13.0 parses; a player
+     * action needs 1.7.0, or what its screenshot's {@code hide} needs when that is more; a
+     * reconnect's logout 1.7.0; a quit 1.5.0; any other step the first version.
      */
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
+                if (step.hoverKeysGiven) {
+                    return ToolkitChannel.VERSION_1_13_0;
+                }
                 if (STEPS_FROM_1_12_0.contains(step.name) || step.probeGiven) {
                     return ToolkitChannel.VERSION_1_12_0;
                 }

@@ -133,7 +133,7 @@ public final class ClientSubCommand implements SubCommand {
                 + " | click <slot <n> [left|right|shift|key=<1-9>]|button <id|label=<text>>|at <x> <y> [left|right]>"
                 + " [route=queue|direct]"
                 + " | scroll <amount> | tooltip container <slot> [advanced] [shift] [ctrl] [alt]"
-                + " | hover <x> <y> [ticks=<1-200>] [item=<id>|item=none [probe=true]] [park=true] | pointer park|release"
+                + " | hover <x> <y> [shift] [ctrl] [alt] [ticks=<1-200>] [item=<id>|item=none [probe=true]] [park=true] | pointer park|release"
                 + " | type <text>|key=<backspace|delete|enter|escape|tab|left|right|up|down|home|end> [times=<1-100>]"
                 + " [route=queue|direct] | config <modid>>"
                 + " [expect=<screen class>] [delay=<ticks>] [screenshot=<label>]"
@@ -208,6 +208,8 @@ public final class ClientSubCommand implements SubCommand {
         boolean logout;
         boolean logsOut;
         String requestId;
+        /** The bundle run that asked the step, which keeps its picture; null outside a run. */
+        BundleExecution run;
 
         Outgoing(ClientStepTarget target, ClientStepRoute route, long requestTick, String token, String[] expected) {
             this.target = target;
@@ -508,6 +510,7 @@ public final class ClientSubCommand implements SubCommand {
     private void dispatch(MinecraftServer server, ICommandSender sender, Outgoing out, BundleExecution run)
             throws CommandException {
         EntityPlayerMP player = out.target.player;
+        out.run = run;
         boolean turn = out.route.message == ClientStepRoute.Message.INPUT && isTurn(out.step);
         TeleportPending.State teleport = turn ? access.teleport(player) : null;
         markIfRequest(sender, out.target, out.step, out.requestTick, out.token);
@@ -531,16 +534,41 @@ public final class ClientSubCommand implements SubCommand {
      */
     private void send(MinecraftServer server, ICommandSender stamp, EntityPlayerMP player, Outgoing out,
                       String heldForTeleport) throws CommandException {
+        String label = out.route.screenshot();
+        if (!label.isEmpty()) {
+            // Before anything is sent: a second picture of this player, label and tick would share
+            // the first one's file and report.
+            ScreenshotSubCommand.refuseIfAsked(player, label, out.requestTick);
+        }
         switch (out.route.message) {
             case LIFECYCLE:
                 sendLifecycle(stamp, player, out, heldForTeleport);
                 return;
             case PLAYER_ACTION:
                 sendPlayerAction(stamp, player, out, heldForTeleport);
-                return;
+                break;
             default:
                 sendNewStep(server, stamp, player, out, heldForTeleport);
         }
+        keepPicture(player, out);
+    }
+
+    /**
+     * Inside the run that asked it, keeps the picture of a step just sent with {@code screenshot=},
+     * under the step's request tick, which the client's picture carries, so {@code await screenshot}
+     * later in the run can wait for it as for one {@code devtool screenshot} asked. Kept whatever
+     * the client's version: a client too old to report it is then refused at the wait, at once,
+     * with the versions. Nothing is kept for a step that was refused, nor outside a run, nor for a
+     * run that ended while the step was held. Kept with the step's answer key, so an answer saying
+     * the step took no picture fails the wait at once.
+     */
+    private static void keepPicture(EntityPlayerMP player, Outgoing out) {
+        String label = out.route.screenshot();
+        if (out.run == null || out.run.isFinished() || label.isEmpty()) {
+            return;
+        }
+        ClientReports.requestedStepPicture(out.run, player.getUniqueID(), player.getName(), out.target.isForwarded(),
+                out.answerKey(), label, out.requestTick);
     }
 
     /**

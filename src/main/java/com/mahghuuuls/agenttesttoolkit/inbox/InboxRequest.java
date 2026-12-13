@@ -145,13 +145,17 @@ public final class InboxRequest {
             ClientWaitOptions wait = step.length == 0 ? null : ClientWaitOptions.split(step);
             // Read once, so the refusal names what the screen step's own reading found.
             ScreenOptions.Reading screen = wait == null ? null : ScreenOptions.read(wait.getWords());
+            if (screen != null && screen.detail != null) {
+                // Refused with what the words lack before any other step's parser reads them.
+                return new InboxRequest(id, line, verb, null, REASON_BAD_ARGUMENTS, screen.detail);
+            }
             boolean ok = step.length >= 1
                     && (("reconnect".equals(step[0]) && isReconnectArguments(step))
                     || (("respawn".equals(step[0]) || "close".equals(step[0]) || "quit".equals(step[0]))
                             && step.length == 1)
                     || isClientStep(step, wait, screen));
             if (!ok) {
-                return new InboxRequest(id, line, verb, null, REASON_BAD_ARGUMENTS, screen == null ? null : screen.detail);
+                return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
             return new InboxRequest(id, line, verb, "devtool client " + join(args), null, null,
                     named ? args[1] : null);

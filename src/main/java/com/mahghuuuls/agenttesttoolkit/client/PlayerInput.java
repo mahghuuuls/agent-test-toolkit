@@ -407,6 +407,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         // SCREENSHOT record; the report's fields are full for a long tooltip.
         screenshots.takeAfterStep(new ScreenshotRequest(asked.screenshot(), asked.screenshotDelay(), asked.requestTick(),
                 asked.screenshotHide()));
+        asked.pictureQueued();
     }
 
     /** The key an action presses, or null for one that presses none. */
@@ -491,6 +492,10 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
             fields.put("delay", String.valueOf(asked.delay()));
         }
         fields.put("focus", String.valueOf(Display.isActive()));
+        boolean noPicture = asked.noPictureComing(result, fields);
+        if (noPicture) {
+            fields.put("picture", "notAsked");
+        }
         LogRecord record = LogRecord.of(EventType.CLIENT_ACTION)
                 .add("side", "CLIENT")
                 // Only a step sent from another player's command carries a name, so this
@@ -507,10 +512,28 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         record.add("requestTick", asked.requestTick());
         ToolkitLog.write(record);
         if (mc.getConnection() != null) {
-            // Only the fields this server reads: an older one drops a report with a name it does not know.
+            String serverVersion = executor.connectedServerVersion();
             ToolkitChannel.sendToServer(new ClientActionReport(asked.step(), result, reason, screen, showing,
-                    asked.token(), asked.requestTick()).withFields(ClientActionReport.fieldsFor(
-                    executor.connectedServerVersion(), TooltipLines.forReport(fields, ClientActionReport.MAX_FIELDS))));
+                    asked.token(), asked.requestTick()).withFields(reportedFields(fields, noPicture, serverVersion)));
         }
+    }
+
+    /**
+     * The fields of the report to a server that said hello with this version: only those it reads,
+     * since an older one drops a report with a name it does not know, a long tooltip's lines cut to
+     * fit, and the {@code picture=notAsked} this client added to a step that will take no picture
+     * only for a 1.13.0 server or later, which keeps step pictures for its waits.
+     *
+     * @param addedNoPicture this client added {@code picture=notAsked} to the step's fields
+     */
+    static Map<String, String> reportedFields(Map<String, String> fields, boolean addedNoPicture,
+                                              String serverVersion) {
+        Map<String, String> reported = fields;
+        if (addedNoPicture && !ToolkitChannel.reportsStepPictures(serverVersion)) {
+            reported = new LinkedHashMap<String, String>(fields);
+            reported.remove("picture");
+        }
+        return ClientActionReport.fieldsFor(serverVersion,
+                TooltipLines.forReport(reported, ClientActionReport.MAX_FIELDS));
     }
 }

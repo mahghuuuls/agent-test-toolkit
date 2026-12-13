@@ -277,7 +277,8 @@ public final class ToolkitChannel {
 
     /**
      * 1.13.0: a server that reads the report fields of a refused button click and of the game's own
-     * and forced focus, so those fields go only to a server that said hello with this version. The
+     * and forced focus, so those fields go only to a server that said hello with this version, and
+     * that reads a client step's picture report ({@link #reportsStepPictures}). The
      * client words that need a 1.13.0 client are gated on this version by the change that adds each
      * word, so an older client is refused at once with the versions rather than answering
      * {@code badArguments}.
@@ -407,6 +408,17 @@ public final class ToolkitChannel {
      */
     public static boolean readsNoticesAndSendsReports(String helloVersion) {
         return helloVersion != null && atLeast(helloVersion, VERSION_1_10_0);
+    }
+
+    /**
+     * Whether a client or server that said hello with this version reports, or awaits, the picture
+     * a client step takes ({@code screenshot=} on a step, or a hover's last-tick picture); null is
+     * no hello. A 1.13.0 client sends that report only to a 1.13.0 server, so an older server,
+     * which never asked for it, gets no new traffic from it; and a server waits for it only from a
+     * 1.13.0 client, since an older one never sends it.
+     */
+    public static boolean reportsStepPictures(String helloVersion) {
+        return saidAtLeast(helloVersion, VERSION_1_13_0);
     }
 
     /**

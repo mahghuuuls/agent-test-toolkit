@@ -32,6 +32,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /**
@@ -71,6 +72,37 @@ public final class AwaitSubCommand implements SubCommand {
      * toolkit, or one older than 1.11.0, which has no handler for the watch.
      */
     public static final String KEY_NO_CLIENT_REPORT = "devtool.await.noClientReport";
+
+    /** The player a picture was asked of, if online, and the toolkit version their client said hello with. */
+    interface PictureClients {
+        EntityPlayerMP online(MinecraftServer server, UUID player);
+
+        String helloVersion(EntityPlayerMP player);
+    }
+
+    /** The running server's players and the hellos their clients sent. */
+    private static final PictureClients GAME_CLIENTS = new PictureClients() {
+        @Override
+        public EntityPlayerMP online(MinecraftServer server, UUID player) {
+            return server.getPlayerList().getPlayerByUUID(player);
+        }
+
+        @Override
+        public String helloVersion(EntityPlayerMP player) {
+            return ClientCapabilities.helloVersion(player);
+        }
+    };
+
+    private final PictureClients clients;
+
+    public AwaitSubCommand() {
+        this(GAME_CLIENTS);
+    }
+
+    /** For tests: the players and hellos come from the test, not a running server. */
+    AwaitSubCommand(PictureClients clients) {
+        this.clients = clients;
+    }
 
     @Override
     public String getName() {
@@ -186,10 +218,22 @@ public final class AwaitSubCommand implements SubCommand {
     }
 
     /**
+     * The refusal's text when this run asked no picture under the label, naming the two ways a
+     * picture is asked so the writer can tell a misspelt label from a picture asked another way.
+     */
+    static String noPictureText(String label) {
+        return "[DevToolkit] No screenshot labelled " + label + " was requested in this bundle, so there is none"
+                + " to await. The wait tracks the pictures this run asked with devtool screenshot and with a"
+                + " client step's screenshot=.";
+    }
+
+    /**
      * {@code await screenshot <label> [timeoutTicks]}: inside a bundle, parks it until the client
-     * reports the latest picture this run asked under that label. Refused at once when the run
-     * asked none, and with {@code devtool.screenshot.noReport} when the picture's client is too old
-     * to report it, rather than left to time out.
+     * reports the latest picture this run asked under that label, with {@code devtool screenshot}
+     * or a client step's {@code screenshot=}. Refused at once when the run asked none, and with
+     * {@code devtool.screenshot.noReport} when the picture's client is too old to report it
+     * (older than 1.10.0, or for a client step's picture older than 1.13.0), rather than left to
+     * time out.
      */
     private void awaitScreenshot(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
@@ -209,20 +253,26 @@ public final class AwaitSubCommand implements SubCommand {
         ScreenshotWait condition = ScreenshotWait.forLatest(execution, label);
         if (condition == null) {
             ToolkitLog.error("No screenshot to await", label);
-            throw new CommandException("[DevToolkit] No screenshot labelled " + label
-                    + " was requested in this bundle, so there is none to await.");
+            throw new CommandException(noPictureText(label));
         }
-        EntityPlayerMP target = server.getPlayerList().getPlayerByUUID(condition.getPlayer());
+        EntityPlayerMP target = clients.online(server, condition.getPlayer());
         // A player who has left is not judged by version: the logout already marked the picture as
         // never to be reported, so the wait below is cancelled on its first poll, as any wait is.
-        String helloVersion = target == null ? null : ClientCapabilities.helloVersion(target);
-        String refusal = target == null ? null : ScreenshotSubCommand.reportRefusal(helloVersion);
+        String helloVersion = target == null ? null : clients.helloVersion(target);
+        boolean fromStep = condition.isFromStep();
+        String refusal = target == null ? null : ScreenshotSubCommand.reportRefusal(helloVersion, fromStep);
         if (refusal != null) {
-            String who = target.getName();
-            ToolkitLog.error("Screenshot cannot be awaited, the client does not report pictures",
-                    who + " (client toolkit " + (helloVersion == null ? "none" : helloVersion) + ")");
-            throw new CommandException(refusal, who + " (client toolkit " + (helloVersion == null ? "none" : helloVersion)
-                    + ", reporting a picture needs 1.10.0)");
+            String who = target.getName() + " (client toolkit " + (helloVersion == null ? "none" : helloVersion) + ")";
+            if (fromStep) {
+                ToolkitLog.error("Screenshot cannot be awaited, the client does not report a client step's picture",
+                        who);
+                throw new CommandException(refusal,
+                        ScreenshotSubCommand.reportRefusalArguments(target.getName(), helloVersion, true));
+            }
+            // The devtool screenshot refusal exactly as before step pictures could be awaited.
+            ToolkitLog.error("Screenshot cannot be awaited, the client does not report pictures", who);
+            throw new CommandException(refusal, target.getName() + " (client toolkit "
+                    + (helloVersion == null ? "none" : helloVersion) + ", reporting a picture needs 1.10.0)");
         }
         execution.await(condition, timeout);
         Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for screenshot '" + label

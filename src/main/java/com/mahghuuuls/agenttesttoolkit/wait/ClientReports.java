@@ -91,6 +91,16 @@ public final class ClientReports {
         final String playerName;
         /** The picture was asked of another player's client than the run's own player. */
         final boolean ofAnother;
+        /**
+         * Asked by a client step's {@code screenshot=} rather than {@code devtool screenshot}: a
+         * client reports it only from a later version, which the wait's refusal names.
+         */
+        final boolean fromStep;
+        /**
+         * For a client step's picture, the key the step's answers are known by, so an answer saying
+         * the step took no picture settles it as failed; null for {@code devtool screenshot}.
+         */
+        final String stepKey;
         final String label;
         final long requestTick;
         /** Null until the client reports. */
@@ -102,10 +112,12 @@ public final class ClientReports {
         /** The player the picture was asked of left before it was reported. */
         boolean playerLeft;
 
-        Picture(UUID player, String playerName, boolean ofAnother, String label, long requestTick) {
+        Picture(UUID player, String playerName, boolean ofAnother, String stepKey, String label, long requestTick) {
             this.player = player;
             this.playerName = playerName;
             this.ofAnother = ofAnother;
+            this.fromStep = stepKey != null;
+            this.stepKey = stepKey;
             this.label = label;
             this.requestTick = requestTick;
         }
@@ -113,6 +125,11 @@ public final class ClientReports {
         /** The player whose client takes the picture. */
         public UUID getPlayer() {
             return player;
+        }
+
+        /** Whether a client step asked it, rather than {@code devtool screenshot}. */
+        public boolean isFromStep() {
+            return fromStep;
         }
     }
 
@@ -199,10 +216,12 @@ public final class ClientReports {
 
     /**
      * Takes one of the client's answers. An answer to a token nobody kept is ignored: the step was
-     * not in a run, or the run has ended.
+     * not in a run, or the run has ended. An answer saying the step took no picture first settles
+     * the picture it asked, when a run keeps one, as failed.
      */
     static synchronized void reported(UUID player, String token, String result, String reason,
                                       Map<String, String> fields) {
+        settleStepPicture(player, token, result, reason, fields);
         Step step = step(player, token);
         if (step == null) {
             return;
@@ -217,21 +236,89 @@ public final class ClientReports {
         }
     }
 
-    /** Remembers a picture asked in a run, replacing an earlier one with the same label. */
     /**
-     * Remembers a picture asked in a run, replacing an earlier one with the same label.
+     * Remembers a picture {@code devtool screenshot} asked in a run, replacing an earlier one with
+     * the same label.
      *
      * @param ofAnother whether it was asked of another player's client than the run's own player
      */
     public static synchronized void requestedPicture(BundleExecution execution, UUID player, String playerName,
                                                      boolean ofAnother, String label, long requestTick) {
+        keepPicture(execution, new Picture(player, playerName, ofAnother, null, label, requestTick));
+    }
+
+    /**
+     * Remembers a picture a client step asked with {@code screenshot=} in a run, under the step's
+     * request tick, which the client's picture carries, replacing an earlier picture with the same
+     * label from either source: the latest asked under a label is the one awaited. Kept also for a
+     * client too old to report it, so the wait is refused at once with the versions rather than
+     * left to time out.
+     *
+     * @param ofAnother whether the step went to another player's client than the run's own player
+     * @param stepKey   the key the step's answers are known by ({@code ClientCapabilities.answerKey}),
+     *                  so an answer saying it took no picture settles the picture as failed
+     */
+    public static synchronized void requestedStepPicture(BundleExecution execution, UUID player, String playerName,
+                                                         boolean ofAnother, String stepKey, String label,
+                                                         long requestTick) {
+        keepPicture(execution, new Picture(player, playerName, ofAnother, stepKey, label, requestTick));
+    }
+
+    /**
+     * Whether a picture asked of this player under this label and request tick is still kept by a
+     * run: a second one would be written to the same file, and the first report would settle both,
+     * so it is refused before it is asked.
+     */
+    public static synchronized boolean pictureAsked(UUID player, String label, long requestTick) {
+        for (Map<String, Picture> pictures : PICTURES.values()) {
+            Picture picture = pictures.get(label);
+            if (picture != null && picture.player.equals(player) && picture.requestTick == requestTick) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a client step's answer says outright that its picture was not and will not be taken:
+     * {@code picture=notAsked} (a step answered before its picture was handed to the screenshot
+     * taker, a hover cut short before it) or {@code picture=failed}. The result alone never says
+     * so: a key press or a queued click hands its picture over first and may still answer
+     * refused or failed, and that picture is taken and reported all the same.
+     */
+    static boolean tookNoPicture(Map<String, String> fields) {
+        String picture = fields == null ? null : fields.get("picture");
+        return "notAsked".equals(picture) || "failed".equals(picture);
+    }
+
+    /**
+     * Settles as failed the picture kept for the step this answer is to, when the answer says the
+     * step took none, so the wait fails at once rather than timing out; a picture already settled
+     * stays as it is. The reason names the step's result and its reason.
+     */
+    private static void settleStepPicture(UUID player, String stepKey, String result, String reason,
+                                          Map<String, String> fields) {
+        if (stepKey == null || !tookNoPicture(fields)) {
+            return;
+        }
+        for (Map<String, Picture> pictures : PICTURES.values()) {
+            for (Picture picture : pictures.values()) {
+                if (stepKey.equals(picture.stepKey) && picture.player.equals(player) && picture.saved == null) {
+                    picture.saved = Boolean.FALSE;
+                    picture.reason = "step-" + result + (reason == null || reason.isEmpty() ? "" : ":" + reason);
+                }
+            }
+        }
+    }
+
+    private static void keepPicture(BundleExecution execution, Picture picture) {
         watch(execution);
         Map<String, Picture> pictures = PICTURES.get(execution);
         if (pictures == null) {
             pictures = new HashMap<String, Picture>();
             PICTURES.put(execution, pictures);
         }
-        pictures.put(label, new Picture(player, playerName, ofAnother, label, requestTick));
+        pictures.put(picture.label, picture);
     }
 
     /** The latest picture this run asked under this label; null when it asked none. */

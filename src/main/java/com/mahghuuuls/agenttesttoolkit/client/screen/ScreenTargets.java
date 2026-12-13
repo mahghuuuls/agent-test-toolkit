@@ -137,26 +137,78 @@ public final class ScreenTargets {
     }
 
     /**
-     * A button by id (when {@code label} is empty) or by its exact label. Only shown buttons
-     * count, since a hidden one cannot be clicked; of those, more than one match is
-     * {@code ambiguousButton}, none {@code noButton}, and a disabled one {@code buttonDisabled}.
+     * What a button lookup found: the shown button to click or the refusal, as {@link Pick}
+     * gives it, and beside it what matched of any visibility, so a {@code noButton} refusal can
+     * say whether a button by that id or label is there at all.
      */
-    public static Pick<Button> button(List<Button> buttons, int id, String label) {
+    public static final class ButtonPick {
+        /** The one shown, enabled button that matched; null when refused. */
+        public final Button found;
+        public final String refusal;
+        /** The first button that matched, shown or hidden, in the screen's order; null for none. */
+        public final Button firstMatch;
+        /** How many buttons matched, shown or hidden. */
+        public final int matches;
+
+        private ButtonPick(Button found, String refusal, Button firstMatch, int matches) {
+            this.found = found;
+            this.refusal = refusal;
+            this.firstMatch = firstMatch;
+            this.matches = matches;
+        }
+
+        /**
+         * The button's state for a {@code noButton} refusal: {@code present}, and when a button
+         * matched, {@code visible} and {@code enabled} of the first match and {@code matches}.
+         * Empty for any other outcome, whose reason already says what was found.
+         */
+        public java.util.Map<String, String> refusalState() {
+            java.util.Map<String, String> state = new java.util.LinkedHashMap<String, String>();
+            if (!REASON_NO_BUTTON.equals(refusal)) {
+                return state;
+            }
+            state.put("present", String.valueOf(firstMatch != null));
+            if (firstMatch != null) {
+                state.put("visible", String.valueOf(firstMatch.visible));
+                state.put("enabled", String.valueOf(firstMatch.enabled));
+                state.put("matches", String.valueOf(matches));
+            }
+            return state;
+        }
+    }
+
+    /**
+     * A button by id (when {@code label} is empty) or by its exact label. Only shown buttons
+     * count for the click, since a hidden one cannot be clicked; of those, more than one match is
+     * {@code ambiguousButton}, none {@code noButton}, and a disabled one {@code buttonDisabled}.
+     * The first match of any visibility and the count of all matches come beside it.
+     */
+    public static ButtonPick button(List<Button> buttons, int id, String label) {
         boolean byLabel = label != null && !label.isEmpty();
         List<Button> matching = new ArrayList<Button>();
+        Button first = null;
+        int all = 0;
         for (Button button : buttons) {
-            if (button.visible && (byLabel ? label.equals(button.label) : button.id == id)) {
+            if (!(byLabel ? label.equals(button.label) : button.id == id)) {
+                continue;
+            }
+            all++;
+            if (first == null) {
+                first = button;
+            }
+            if (button.visible) {
                 matching.add(button);
             }
         }
         if (matching.isEmpty()) {
-            return Pick.refused(REASON_NO_BUTTON);
+            return new ButtonPick(null, REASON_NO_BUTTON, first, all);
         }
         if (matching.size() > 1) {
-            return Pick.refused(REASON_AMBIGUOUS_BUTTON);
+            return new ButtonPick(null, REASON_AMBIGUOUS_BUTTON, first, all);
         }
         Button one = matching.get(0);
-        return one.enabled ? Pick.of(one) : Pick.<Button>refused(REASON_BUTTON_DISABLED);
+        return one.enabled ? new ButtonPick(one, null, first, all)
+                : new ButtonPick(null, REASON_BUTTON_DISABLED, first, all);
     }
 
     /**

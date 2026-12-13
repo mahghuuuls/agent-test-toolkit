@@ -1,8 +1,11 @@
 package com.mahghuuuls.agenttesttoolkit.client.screen;
 
+import com.mahghuuuls.agenttesttoolkit.client.HeldModifiers;
+import com.mahghuuuls.agenttesttoolkit.client.HoverKeys;
 import com.mahghuuuls.agenttesttoolkit.client.Pointer;
 import com.mahghuuuls.agenttesttoolkit.client.ScreenshotTaker;
 import com.mahghuuuls.agenttesttoolkit.client.TooltipLines;
+import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
@@ -58,6 +61,12 @@ public final class HoverStep {
     private final boolean park;
     /** Compares what it saw with the expected item and records the match, never failing on it. */
     private final boolean probe;
+    /** The picture is a world step's, so a server new enough is told how it went. */
+    private final boolean reportPicture;
+    /** The modifier keys, as written ({@code shift,ctrl,alt}); empty for none. */
+    private final String keyWords;
+    /** Those keys, held from the start to the end or until let go early; null for none. */
+    private final HoverKeys keys;
     private final ScreenshotTaker screenshots;
     private final String requestKey;
     private final String requestValue;
@@ -73,27 +82,30 @@ public final class HoverStep {
     private boolean pictureAsked;
     private int pictureWait;
     private int frameWait;
-    /** {@code saved}, {@code failed} or {@code notAsked}; null while an asked picture is under way. */
+    /** {@code saved} or {@code failed}; also {@code notAsked} until a picture is asked; null while one is under way. */
     private String pictureOutcome = "notAsked";
     /** For a probe that ran its course, whether what it saw matched; null otherwise. */
     private Boolean matched;
 
-    private HoverStep(Pointer pointer, GuiScreen screen, int x, int y, int ticks, String expectedItem, String picture,
-                      String pictureHide, long pictureStamp, boolean park, boolean probe, ScreenshotTaker screenshots,
-                      String requestKey, String requestValue, Done done) {
+    private HoverStep(Pointer pointer, GuiScreen screen, ScreenOptions options, long pictureStamp,
+                      boolean reportPicture, ScreenshotTaker screenshots, String requestKey, String requestValue,
+                      Done done) {
         this.pointer = pointer;
         this.screen = screen;
         this.screenName = screen.getClass().getName();
-        this.x = x;
-        this.y = y;
-        this.ticks = ticks;
+        this.x = options.getX();
+        this.y = options.getY();
+        this.ticks = options.getTicks();
         this.ticksLeft = ticks;
-        this.expectedItem = expectedItem == null ? "" : expectedItem;
-        this.picture = picture == null ? "" : picture;
-        this.pictureHide = pictureHide == null ? "" : pictureHide;
+        this.expectedItem = options.getItem();
+        this.picture = options.getScreenshot();
+        this.pictureHide = options.getScreenshotHide();
         this.pictureStamp = pictureStamp;
-        this.park = park;
-        this.probe = probe;
+        this.park = options.isPark();
+        this.probe = options.isProbe();
+        this.reportPicture = reportPicture;
+        this.keyWords = options.modifierKeys();
+        this.keys = HoverKeys.of(keyWords, screen);
         this.screenshots = screenshots;
         this.requestKey = requestKey;
         this.requestValue = requestValue;
@@ -102,20 +114,28 @@ public final class HoverStep {
 
     /**
      * Starts a hover at a point of the open screen, which the caller has checked is open and is
-     * the expected one. A point outside the screen is refused {@code badArguments} through
-     * {@code done}, and a pointer that cannot be written is ended at once with {@code placed=false}.
+     * the expected one, and whose modifier keys, when it names any, the caller has checked can be
+     * held. A point outside the screen is refused {@code badArguments} through {@code done}, and a
+     * pointer that cannot be written is ended at once with {@code placed=false}.
      *
-     * @param pictureStamp the number in the picture's file name: the request tick in a world, the
-     *                     wall clock at a menu
-     * @param probe        compare what is seen with {@code expectedItem} and record the match, ending
-     *                     {@code done} either way
-     * @param requestKey   the request's own field on the record: {@code requestTick} or {@code id}
+     * @param options       the hover's words: its point, ticks, expected item, probe, park, picture
+     *                      and modifier keys
+     * @param pictureStamp  the number in the picture's file name: the request tick in a world, the
+     *                      wall clock at a menu
+     * @param reportPicture whether the picture is a world step's, which a 1.13.0 server is told of
+     *                      so a bundle can wait for it; false at a menu
+     * @param focused       whether the window has its focus now, and no step took it, which decides
+     *                      whether a later loss of focus lets the modifier keys go
+     * @param focusLosses   how many times {@code client focus lost} has run on this client
+     * @param requestKey    the request's own field on the record: {@code requestTick} or {@code id}
      * @return the running hover; null when it ended at once
      */
-    public static HoverStep start(Minecraft mc, Pointer pointer, GuiScreen screen, int x, int y, int ticks,
-                                  String expectedItem, String picture, String pictureHide, long pictureStamp,
-                                  boolean park, boolean probe, ScreenshotTaker screenshots, String requestKey,
-                                  String requestValue, Done done) {
+    public static HoverStep start(Minecraft mc, Pointer pointer, GuiScreen screen, ScreenOptions options,
+                                  long pictureStamp, boolean reportPicture, ScreenshotTaker screenshots,
+                                  boolean focused, int focusLosses, String requestKey, String requestValue,
+                                  Done done) {
+        int x = options.getX();
+        int y = options.getY();
         if (x < 0 || y < 0 || x >= screen.width || y >= screen.height) {
             Map<String, String> fields = new LinkedHashMap<String, String>();
             fields.put("x", String.valueOf(x));
@@ -124,18 +144,42 @@ public final class HoverStep {
             done.finished("refused", REASON_BAD_ARGUMENTS, fields);
             return null;
         }
-        HoverStep hover = new HoverStep(pointer, screen, x, y, ticks, expectedItem, picture, pictureHide, pictureStamp,
-                park, probe, screenshots, requestKey, requestValue, done);
+        HoverStep hover = new HoverStep(pointer, screen, options, pictureStamp, reportPicture, screenshots,
+                requestKey, requestValue, done);
         hover.holdId = pointer.hold(mc, screen, x, y, false);
         if (hover.holdId == 0) {
             hover.end(mc, "failed", REASON_ROUTE_UNAVAILABLE, pointer.takeFailureName(), false, false);
             return null;
+        }
+        if (hover.keys != null) {
+            hover.keys.hold(focused, focusLosses);
         }
         return hover;
     }
 
     public boolean isEnded() {
         return ended;
+    }
+
+    /**
+     * A client tick or a frame is about to start: the held modifier keys are written again, since
+     * the keyboard library may have refilled its state, or let go for good once the hover's screen
+     * is no longer the open one or focus was lost, by {@link HoverKeys}' rule.
+     *
+     * @param focused     whether the window has its focus, and no step took it
+     * @param focusLosses how many times {@code client focus lost} has run on this client
+     */
+    public void keepKeys(Minecraft mc, boolean focused, int focusLosses) {
+        if (keys != null && !ended) {
+            keys.keep(mc.currentScreen, focused, focusLosses);
+        }
+    }
+
+    /** A screen is about to open over or in place of the hover's: its modifier keys are let go at once. */
+    public void screenOpening(Object opening) {
+        if (keys != null) {
+            keys.screenOpening(opening);
+        }
     }
 
     /**
@@ -206,35 +250,47 @@ public final class HoverStep {
     private void askPicture() {
         pictureAsked = true;
         pictureOutcome = null;
-        screenshots.takeLocal(new ScreenshotRequest(picture, 0, pictureStamp, pictureHide),
-                new ScreenshotTaker.Taken() {
-                    @Override
-                    public void taken(boolean saved, String file, String why) {
-                        if (pictureOutcome == null) {
-                            pictureOutcome = saved ? "saved" : "failed";
-                        }
-                    }
-                });
+        ScreenshotRequest request = new ScreenshotRequest(picture, 0, pictureStamp, pictureHide);
+        ScreenshotTaker.Taken taken = new ScreenshotTaker.Taken() {
+            @Override
+            public void taken(boolean saved, String file, String why) {
+                if (pictureOutcome == null) {
+                    pictureOutcome = saved ? "saved" : "failed";
+                }
+            }
+        };
+        if (reportPicture) {
+            screenshots.takeForStep(request, taken);
+        } else {
+            screenshots.takeLocal(request, taken);
+        }
     }
 
     /**
-     * Gives the pointer back, or parks it when asked; writes the {@code HOVER} record and tells
-     * the owner. A picture still under way when the hover ends is {@code failed} in the record,
-     * since nothing waits for it any more.
+     * Lets the modifier keys go, gives the pointer back, or parks it when asked; writes the
+     * {@code HOVER} record and tells the owner. A picture still under way when the hover ends is
+     * {@code failed} in the record, since nothing waits for it any more; a hover that asked no
+     * picture has no {@code picture} field.
      */
     private void end(Minecraft mc, String result, String reason, String detail, boolean placed, boolean cut) {
         ended = true;
         Map<String, String> fields = new LinkedHashMap<String, String>();
         fields.put("x", String.valueOf(x));
         fields.put("y", String.valueOf(y));
+        if (keys != null) {
+            // What the game read just before the keys are let go: whether the hold reached it.
+            fields.put("keys", keyWords);
+            fields.put("keysSeen", HeldModifiers.seen());
+            keys.release();
+        }
         fields.put("placed", String.valueOf(placed));
         fields.put("tooltip", seen ? "drawn" : "notObserved");
         if (seen) {
             fields.put("item", seenItem);
             fields.putAll(TooltipLines.fields(seenLines));
         }
-        fields.put("picture", pictureOutcome == null ? "failed" : pictureOutcome);
         if (!picture.isEmpty()) {
+            fields.put("picture", pictureOutcome == null ? "failed" : pictureOutcome);
             fields.put("screenshot", picture);
         }
         HoverDecision.putJudgedFields(fields, probe, matched);

@@ -1,11 +1,14 @@
 package com.mahghuuuls.agenttesttoolkit.client.screen;
 
+import com.mahghuuuls.agenttesttoolkit.net.ClientActionReport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -61,6 +64,70 @@ class ScreenTargetsTest {
         assertSame(done, ScreenTargets.button(oneShown, 0, "").found, "a hidden twin does not make it ambiguous");
         assertEquals(ScreenTargets.REASON_NO_BUTTON,
                 ScreenTargets.button(Collections.<ScreenTargets.Button>emptyList(), 0, "").refusal);
+    }
+
+    private static Map<String, String> state(String... pairs) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            out.put(pairs[i], pairs[i + 1]);
+        }
+        return out;
+    }
+
+    @Test
+    @DisplayName("noButton keeps its reason and says whether a button is there: present, and the first match's visible, enabled and the match count")
+    void noButtonState() {
+        ScreenTargets.Button hidden15 = button(15, "Craft", true, false);
+        ScreenTargets.Button done = button(0, "Done", true, true);
+        List<ScreenTargets.Button> screen = Arrays.asList(done, hidden15);
+
+        ScreenTargets.ButtonPick hidden = ScreenTargets.button(screen, 15, "");
+        assertEquals(ScreenTargets.REASON_NO_BUTTON, hidden.refusal, "the reason stays noButton");
+        assertNull(hidden.found);
+        assertSame(hidden15, hidden.firstMatch);
+        assertEquals(state("present", "true", "visible", "false", "enabled", "true", "matches", "1"),
+                hidden.refusalState());
+
+        ScreenTargets.ButtonPick missing = ScreenTargets.button(screen, 99, "");
+        assertEquals(ScreenTargets.REASON_NO_BUTTON, missing.refusal);
+        assertEquals(state("present", "false"), missing.refusalState(), "nothing more when nothing matched");
+
+        ScreenTargets.ButtonPick byLabel = ScreenTargets.button(Arrays.asList(done, button(7, "Craft", false, false),
+                hidden15), 0, "Craft");
+        assertEquals(state("present", "true", "visible", "false", "enabled", "false", "matches", "2"),
+                byLabel.refusalState(), "by label: the first match in the screen's order, and both counted");
+    }
+
+    @Test
+    @DisplayName("a visible disabled button keeps buttonDisabled with no state; a hidden twin before a shown match is counted, not clicked")
+    void otherOutcomesCarryNoState() {
+        ScreenTargets.Button off = button(3, "Off", false, true);
+        ScreenTargets.ButtonPick disabled = ScreenTargets.button(Arrays.asList(off), 3, "");
+        assertEquals(ScreenTargets.REASON_BUTTON_DISABLED, disabled.refusal);
+        assertTrue(disabled.refusalState().isEmpty());
+
+        ScreenTargets.Button hiddenTwin = button(0, "Done", true, false);
+        ScreenTargets.Button shown = button(0, "Done", true, true);
+        ScreenTargets.ButtonPick found = ScreenTargets.button(Arrays.asList(hiddenTwin, shown), 0, "");
+        assertSame(shown, found.found, "the shown one is clicked");
+        assertSame(hiddenTwin, found.firstMatch);
+        assertEquals(2, found.matches);
+        assertTrue(found.refusalState().isEmpty(), "a click that goes ahead carries no refusal state");
+
+        ScreenTargets.ButtonPick ambiguous = ScreenTargets.button(Arrays.asList(shown, button(0, "Done", true, true)),
+                0, "");
+        assertEquals(ScreenTargets.REASON_AMBIGUOUS_BUTTON, ambiguous.refusal);
+        assertTrue(ambiguous.refusalState().isEmpty());
+    }
+
+    @Test
+    @DisplayName("the button state goes to a 1.13.0 server and is left out for an older one")
+    void stateOnlyToNewServers() {
+        Map<String, String> fields = state("target", "button", "button", "15");
+        fields.putAll(ScreenTargets.button(Arrays.asList(button(15, "Craft", true, false)), 15, "").refusalState());
+        assertEquals(fields, ClientActionReport.fieldsFor("1.13.0", fields));
+        assertEquals(state("target", "button", "button", "15"), ClientActionReport.fieldsFor("1.12.0", fields));
+        assertEquals(state("target", "button", "button", "15"), ClientActionReport.fieldsFor(null, fields));
     }
 
     @Test

@@ -40,6 +40,12 @@ public final class ScreenshotSubCommand implements SubCommand {
      * version older than 1.10.0, or none. Refused at once rather than left to time out.
      */
     public static final String KEY_NO_REPORT = "devtool.screenshot.noReport";
+    /**
+     * Failure key for a picture asked of a player under a label and request tick a run already
+     * keeps a picture under, from {@code devtool screenshot} or a client step's {@code screenshot=}:
+     * both would share one file and one report. Refused before anything is sent.
+     */
+    public static final String KEY_LABEL_IN_USE = "devtool.screenshot.labelInUse";
     private static final String HIDE_PREFIX = "hide=";
 
     @Override
@@ -81,11 +87,50 @@ public final class ScreenshotSubCommand implements SubCommand {
     }
 
     /**
-     * The refusal's key when a picture asked of a client that said hello with this version cannot
-     * be waited on, since that client never reports it; null when it can.
+     * The refusal's key when a picture {@code devtool screenshot} asked of a client that said hello
+     * with this version cannot be waited on, since that client never reports it; null when it can.
      */
     static String reportRefusal(String helloVersion) {
-        return ToolkitChannel.readsNoticesAndSendsReports(helloVersion) ? null : KEY_NO_REPORT;
+        return reportRefusal(helloVersion, false);
+    }
+
+    /**
+     * The same for a picture of either source: a client reports a {@code devtool screenshot}
+     * picture from 1.10.0, and a client step's picture from 1.13.0.
+     *
+     * @param fromStep whether a client step's {@code screenshot=} asked the picture
+     */
+    static String reportRefusal(String helloVersion, boolean fromStep) {
+        boolean reports = fromStep ? ToolkitChannel.reportsStepPictures(helloVersion)
+                : ToolkitChannel.readsNoticesAndSendsReports(helloVersion);
+        return reports ? null : KEY_NO_REPORT;
+    }
+
+    /**
+     * That refusal's arguments: the client's version and the one that reports such a picture,
+     * folded into the first argument as every version refusal folds them.
+     */
+    static Object[] reportRefusalArguments(String player, String helloVersion, boolean fromStep) {
+        return fromStep
+                ? ClientRequestGate.versionArguments(player, helloVersion, ToolkitChannel.VERSION_1_13_0,
+                        "reporting a client step's picture")
+                : ClientRequestGate.versionArguments(player, helloVersion, ToolkitChannel.VERSION_1_10_0,
+                        "reporting a picture");
+    }
+
+    /**
+     * Refuses a picture asked of this player under a label and request tick a run still keeps a
+     * picture under: both would be written to the same file, and the first report would settle a
+     * wait on either, so the second is refused before it is asked, with a record and
+     * {@link #KEY_LABEL_IN_USE}, whose text names the player, the label and the tick.
+     */
+    static void refuseIfAsked(EntityPlayerMP target, String label, long requestTick) throws CommandException {
+        if (!ClientReports.pictureAsked(target.getUniqueID(), label, requestTick)) {
+            return;
+        }
+        ToolkitLog.error("Screenshot label already asked in this tick", target.getName() + " label=" + label
+                + " requestTick=" + requestTick);
+        throw new CommandException(KEY_LABEL_IN_USE, target.getName(), label, requestTick);
     }
 
     @Override
@@ -131,6 +176,7 @@ public final class ScreenshotSubCommand implements SubCommand {
         }
 
         long requestTick = target.world.getTotalWorldTime();
+        refuseIfAsked(target, label, requestTick);
         ScreenshotRequest request = new ScreenshotRequest(label, delay, requestTick, hide);
         ToolkitChannel.send(request, target);
 

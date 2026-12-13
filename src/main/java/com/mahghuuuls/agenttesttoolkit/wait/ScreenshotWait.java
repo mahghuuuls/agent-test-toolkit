@@ -5,7 +5,8 @@ import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 
 /**
- * Waits until the client reports the latest picture a run asked under one label: saved passes,
+ * Waits until the client reports the latest picture a run asked under one label, with
+ * {@code devtool screenshot} or a client step's {@code screenshot=}: saved passes,
  * failed fails with {@link #KEY_FAILED}. The request and the report meet in {@link ClientReports},
  * so a report that came before the wait was asked counts as well.
  *
@@ -33,6 +34,11 @@ public final class ScreenshotWait implements WaitCondition {
     /** The player whose client takes the picture waited on. */
     public java.util.UUID getPlayer() {
         return picture.getPlayer();
+    }
+
+    /** Whether a client step asked the picture waited on, rather than {@code devtool screenshot}. */
+    public boolean isFromStep() {
+        return picture.isFromStep();
     }
 
     @Override

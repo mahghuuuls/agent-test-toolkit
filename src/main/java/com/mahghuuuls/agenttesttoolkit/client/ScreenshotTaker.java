@@ -30,10 +30,37 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  *
  * <p>A picture the server asked for with {@code devtool screenshot} is reported back after its
  * record, saved or failed, to a server that said hello with 1.10.0 or later, so a bundle can wait
- * for it. An older server has no handler for the report and would drop the connection on it.
- * Pictures taken after a client step and at a menu are not reported.
+ * for it. An older server has no handler for the report and would drop the connection on it. A
+ * picture a client step took ({@code screenshot=}, or a hover's last-tick picture in a world) is
+ * reported the same way, only to a server that said hello with 1.13.0 or later, which keeps such
+ * pictures for its waits. Pictures taken at a menu are not reported.
  */
 public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
+
+    /** Which server, if any, is told how a capture went. */
+    enum Report {
+        /** Asked on this client at a menu: nobody on a server waits for it. */
+        NONE,
+        /** Asked by the server's screenshot command: told to a 1.10.0 server or later. */
+        COMMAND,
+        /** Taken for a client step: told to a 1.13.0 server or later. */
+        STEP;
+
+        /**
+         * Whether a server that said hello with this version is told: only one that has the
+         * report's handler and keeps such pictures; null is no hello.
+         */
+        boolean goesTo(String serverVersion) {
+            switch (this) {
+                case COMMAND:
+                    return ToolkitChannel.readsNoticesAndSendsReports(serverVersion);
+                case STEP:
+                    return ToolkitChannel.reportsStepPictures(serverVersion);
+                default:
+                    return false;
+            }
+        }
+    }
 
     /**
      * At most this many waiting at once. Any server with the toolkit can send requests, and each
@@ -70,11 +97,11 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         final ScreenshotRequest request;
         /** Asked on this client, at a menu: not tied to a world, so a leave does not end it. */
         final Taken local;
-        /** Asked by the server's screenshot command, so the server is told how it went. */
-        final boolean reported;
+        /** Which server is told how it went. */
+        final Report reported;
         int remaining;
 
-        Pending(ScreenshotRequest request, Taken local, boolean reported) {
+        Pending(ScreenshotRequest request, Taken local, Report reported) {
             this.request = request;
             this.local = local;
             this.reported = reported;
@@ -90,20 +117,41 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     /** A picture the server's screenshot command asked for; its outcome is reported back. */
     @Override
     public void receive(ScreenshotRequest request) {
-        incoming.add(new Pending(request, null, true));
+        incoming.add(new Pending(request, null, Report.COMMAND));
     }
 
-    /** A picture a client step asked for after itself; its record is written, and nothing reported. */
+    /**
+     * A picture a client step asked for after itself, under the step's label and request tick; its
+     * record is written, and a 1.13.0 server is told how it went.
+     */
     public void takeAfterStep(ScreenshotRequest request) {
-        incoming.add(new Pending(request, null, false));
+        incoming.add(new Pending(request, null, Report.STEP));
     }
 
     /**
      * A capture asked on this client itself, where no world need be open, such as at the title
-     * screen. Told to {@code taken} once it is saved or failed.
+     * screen. Told to {@code taken} once it is saved or failed; no server is told.
      */
     public void takeLocal(ScreenshotRequest request, Taken taken) {
-        incoming.add(new Pending(request, taken, false));
+        incoming.add(new Pending(request, taken, Report.NONE));
+    }
+
+    /**
+     * A capture a client step takes itself and waits for, such as a hover's at its last tick, under
+     * the step's label and request tick: told to {@code taken} as {@link #takeLocal} is, and also
+     * to a 1.13.0 server, as {@link #takeAfterStep} is.
+     */
+    public void takeForStep(ScreenshotRequest request, Taken taken) {
+        incoming.add(new Pending(request, taken, Report.STEP));
+    }
+
+    /** For tests: which server each capture asked and not yet taken in will be told of, in order. */
+    List<Report> routesArriving() {
+        List<Report> routes = new ArrayList<Report>();
+        for (Pending p : incoming) {
+            routes.add(p.reported);
+        }
+        return routes;
     }
 
     @SubscribeEvent
@@ -234,14 +282,14 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     }
 
     /**
-     * Tells the server how a picture it asked for went, after the client's record: only for its
-     * screenshot command's requests, and only to a server of this connection at 1.10.0 or later.
-     * The frame's tick is the client world's, as the key steps' ticks are.
+     * Tells the server how a picture it asked for went, after the client's record: for its
+     * screenshot command's requests to a server of this connection at 1.10.0 or later, and for a
+     * client step's picture to one at 1.13.0 or later. The frame's tick is the client world's, as
+     * the key steps' ticks are.
      */
     private void report(Pending p, boolean saved, String file, String reason) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (!p.reported || mc.getConnection() == null
-                || !ToolkitChannel.readsNoticesAndSendsReports(server.connectedServerVersion())) {
+        if (mc.getConnection() == null || !p.reported.goesTo(server.connectedServerVersion())) {
             return;
         }
         long frameTick = mc.world == null ? -1L : mc.world.getTotalWorldTime();

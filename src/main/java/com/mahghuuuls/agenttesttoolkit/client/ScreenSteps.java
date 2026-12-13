@@ -148,7 +148,7 @@ public final class ScreenSteps {
         } else if (ScreenOptions.TOOLTIP.equals(step)) {
             tooltip(mc, asked, options);
         } else if (ScreenOptions.HOVER.equals(step)) {
-            hover(mc, options, asked.requestTick(), "requestTick", stamp, outcome);
+            hover(mc, options, asked.requestTick(), true, "requestTick", stamp, outcome);
         } else if (ScreenOptions.POINTER.equals(step)) {
             pointer(mc, options, "requestTick", stamp, outcome);
         } else if (ScreenOptions.TYPE.equals(step)) {
@@ -185,7 +185,7 @@ public final class ScreenSteps {
         if (ScreenOptions.CLICK.equals(options.getStep())) {
             click(mc, options, outcome);
         } else if (ScreenOptions.HOVER.equals(options.getStep())) {
-            hover(mc, options, System.currentTimeMillis(), "id", requestId, outcome);
+            hover(mc, options, System.currentTimeMillis(), false, "id", requestId, outcome);
         } else if (ScreenOptions.POINTER.equals(options.getStep())) {
             pointer(mc, options, "id", requestId, outcome);
         } else if (ScreenOptions.TYPE.equals(options.getStep())) {
@@ -227,19 +227,34 @@ public final class ScreenSteps {
         if (typing != null) {
             typing.tickStart();
         }
+        if (hover != null) {
+            hover.keepKeys(mc, held.focused(), held.focusLosses());
+        }
     }
 
-    /** A frame starts: the pointer and what a queued click keeps held are written again before the screen draws. */
+    /**
+     * A frame starts: the pointer, what a queued click keeps held and a hover's modifier keys are
+     * written again before the screen draws.
+     */
     void renderStart(Minecraft mc) {
         pointer.renderStart(mc);
         if (click != null) {
             click.renderStart();
         }
+        if (hover != null) {
+            hover.keepKeys(mc, held.focused(), held.focusLosses());
+        }
     }
 
-    /** A screen is about to open: a pointer held over another screen lets go before the game can take the mouse. */
+    /**
+     * A screen is about to open: a pointer held over another screen lets go before the game can
+     * take the mouse, and a hover's modifier keys are let go before the new screen reads a key.
+     */
     void screenOpening(GuiScreen opening) {
         pointer.screenOpening(opening);
+        if (hover != null) {
+            hover.screenOpening(opening);
+        }
     }
 
     /** Once the queued click's record is written, the steps that waited for it are taken in order. */
@@ -463,7 +478,7 @@ public final class ScreenSteps {
             fields.put("mouse", ScreenOptions.KEY.equals(options.getMouse())
                     ? ScreenOptions.KEY + options.getHotbarKey() : options.getMouse());
         } else if (ScreenOptions.BUTTON.equals(options.getTarget())) {
-            ScreenTargets.Pick<ScreenTargets.Button> pick = ScreenTargets.button(info.buttons, options.getButtonId(),
+            ScreenTargets.ButtonPick pick = ScreenTargets.button(info.buttons, options.getButtonId(),
                     options.getLabel());
             if (options.getLabel().isEmpty()) {
                 fields.put("button", String.valueOf(options.getButtonId()));
@@ -476,6 +491,9 @@ public final class ScreenSteps {
                 return;
             }
             if (pick.refusal != null) {
+                // A noButton says whether a hidden button is there; the report to a server older
+                // than 1.13.0 leaves these fields out, as it does every newer field.
+                fields.putAll(pick.refusalState());
                 refuse(mc, outcome, pick.refusal, fields);
                 return;
             }
@@ -632,16 +650,26 @@ public final class ScreenSteps {
     }
 
     /**
-     * Holds the game's pointer at a point of the open screen for its ticks; the hover itself
-     * keeps what is drawn, takes the picture and ends with its own record.
+     * Holds the game's pointer at a point of the open screen for its ticks, with its modifier keys
+     * held throughout when it names any; the hover itself keeps what is drawn, takes the picture
+     * and ends with its own record. Modifier keys this game's key state cannot hold are refused
+     * {@code modifierUnavailable}, as a tooltip's are.
+     *
+     * @param reportPicture whether the picture is a world step's, which a server new enough is told of
      */
-    private void hover(Minecraft mc, ScreenOptions options, long pictureStamp, String requestKey, String requestValue,
-                       final Outcome outcome) {
+    private void hover(Minecraft mc, ScreenOptions options, long pictureStamp, boolean reportPicture,
+                       String requestKey, String requestValue, final Outcome outcome) {
         GuiScreen open = mc.currentScreen;
         Map<String, String> fields = new LinkedHashMap<String, String>();
         String refusal = ScreenTargets.screenRefusal(hierarchy(open), options.getExpect());
         if (refusal != null) {
             outcome.finish("refused", refusal, PlayerInput.screenName(open), null, fields);
+            return;
+        }
+        if (!options.modifierKeys().isEmpty() && !HeldModifiers.available()) {
+            fields.put("keys", options.modifierKeys());
+            outcome.finish("refused", PlayerActionGate.REASON_MODIFIER_UNAVAILABLE, PlayerInput.screenName(open), null,
+                    fields);
             return;
         }
         if (!pointer.available()) {
@@ -651,10 +679,8 @@ public final class ScreenSteps {
         }
         endHover(mc);
         final String screenName = PlayerInput.screenName(open);
-        hover = HoverStep.start(mc, pointer, open, options.getX(), options.getY(), options.getTicks(),
-                options.getItem(), options.getScreenshot(), options.getScreenshotHide(), pictureStamp,
-                options.isPark(), options.isProbe(), screenshots, requestKey, requestValue,
-                (result, reason, out) -> outcome.finish(result, reason, screenName,
+        hover = HoverStep.start(mc, pointer, open, options, pictureStamp, reportPicture, screenshots,
+                held.focused(), held.focusLosses(), requestKey, requestValue, (result, reason, out) -> outcome.finish(result, reason, screenName,
                         PlayerInput.screenName(Minecraft.getMinecraft().currentScreen), out));
     }
 

@@ -32,11 +32,23 @@ public final class PlayerActionOptions {
     /** The word after the tooltip's slot that asks for the advanced (F3+H) tooltip. */
     public static final String ADVANCED = "advanced";
     /**
+     * The modifier keys a step reads as held, each written as a bare word, in the order every
+     * argument keeps them: the tooltips' and the hover's.
+     */
+    public static final List<String> MODIFIER_WORDS = Collections.unmodifiableList(
+            Arrays.asList("shift", "ctrl", "alt"));
+    /**
      * The tooltip's words after its slot, in the order the argument keeps them: the advanced
      * form, then the modifier keys read as held while it is built and drawn.
      */
     public static final List<String> TOOLTIP_WORDS = Collections.unmodifiableList(
-            Arrays.asList(ADVANCED, "shift", "ctrl", "alt"));
+            Arrays.asList(ADVANCED, MODIFIER_WORDS.get(0), MODIFIER_WORDS.get(1), MODIFIER_WORDS.get(2)));
+    /**
+     * The start of the {@code detail} of the {@code badArguments} refusal of a modifier key written
+     * as an option, such as {@code shift=true}; the detail is {@code bareWord:<key>}, naming the
+     * word to write instead.
+     */
+    public static final String DETAIL_BARE_WORD = "bareWord";
     /** The last slot of the player's inventory: 0 to 8 hotbar, 9 to 35 main, 36 to 39 armour, 40 off hand. */
     public static final int MAX_INVENTORY_SLOT = 40;
     /** How long the tooltip view stays open when not told, in ticks: one second. */
@@ -185,6 +197,27 @@ public final class PlayerActionOptions {
             return words.length == 2 && ALL.equals(words[1]) ? new PlayerActionOptions(step, NO_SLOT, ALL, NO_TICKS) : null;
         }
         return words.length == 1 ? new PlayerActionOptions(step, NO_SLOT, "", NO_TICKS) : null;
+    }
+
+    /**
+     * The refusal's detail when the words of a tooltip, a container tooltip or a hover write a
+     * modifier key as an option ({@code shift=true}, {@code ctrl=false}, any value): the key is a
+     * bare word on these steps, and without the detail the writer would see only the usage. Null
+     * for any other words. Read before the words are parsed, so every reader of a step's words
+     * names the same word.
+     */
+    public static String bareWordDetail(String[] words) {
+        if (words == null || words.length == 0
+                || !(TOOLTIP.equals(words[0]) || ScreenOptions.HOVER.equals(words[0]))) {
+            return null;
+        }
+        for (int i = 1; i < words.length; i++) {
+            int eq = words[i].indexOf('=');
+            if (eq > 0 && MODIFIER_WORDS.contains(words[i].substring(0, eq))) {
+                return DETAIL_BARE_WORD + ":" + words[i].substring(0, eq);
+            }
+        }
+        return null;
     }
 
     /** The tooltip's words as one argument, comma separated, in the order of {@link #TOOLTIP_WORDS}. */

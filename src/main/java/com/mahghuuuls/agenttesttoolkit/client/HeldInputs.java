@@ -56,6 +56,12 @@ final class HeldInputs {
     private Turn turn;
     /** {@code client focus lost} took the game's focus, and the game has not taken it back yet. */
     private boolean focusLost;
+    /**
+     * How many times {@code client focus lost} has run, so a step that outlasts it, such as a
+     * hover's modifier keys, can tell that one came since it started even when focus was already
+     * counted as lost then.
+     */
+    private int focusLosses;
 
     /** What a press and a hold share: the binding, its key, and where it is in its life. */
     private abstract static class Input {
@@ -174,6 +180,11 @@ final class HeldInputs {
      */
     boolean focusEmulatedLost() {
         return focusLost;
+    }
+
+    /** How many times {@code client focus lost} has run on this client. */
+    int focusLosses() {
+        return focusLosses;
     }
 
     /**
@@ -313,6 +324,7 @@ final class HeldInputs {
      */
     void loseFocus(Minecraft mc) {
         focusLost = true;
+        focusLosses++;
         for (Hold hold : new ArrayList<Hold>(holds.values())) {
             release(mc, hold, HoldRelease.RELEASED_FOCUS_LOST);
         }

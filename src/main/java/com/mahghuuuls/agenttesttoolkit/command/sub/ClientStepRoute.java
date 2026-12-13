@@ -95,6 +95,11 @@ final class ClientStepRoute {
         }
         words = wait.getWords();
         ScreenOptions.Reading screenReading = ScreenOptions.read(words);
+        if (screenReading.detail != null) {
+            // Refused with what the words lack, before any other message's parser reads them:
+            // a probe without its item, or a modifier key written as an option on a tooltip.
+            return new Reading(null, step, screenReading.detail);
+        }
         ScreenOptions screen = screenReading.options;
         if (screen != null) {
             if (ScreenOptions.TYPE.equals(screen.getStep())) {
@@ -102,7 +107,7 @@ final class ClientStepRoute {
             }
             return new Reading(new ClientStepRoute(Message.SCREEN, step, screen, null, null, wait), step, null);
         }
-        return new Reading(otherRoute(step, words, wait), step, screenReading.detail);
+        return new Reading(otherRoute(step, words, wait), step, null);
     }
 
     /** An input step, a player action or a lifecycle step; null for none of them. */
@@ -172,6 +177,23 @@ final class ClientStepRoute {
             return input.getName();
         }
         return null;
+    }
+
+    /**
+     * The label of the picture the client takes after the step ({@code screenshot=}), or at a
+     * hover's last tick; empty for none, and always for a lifecycle step, which takes none.
+     */
+    String screenshot() {
+        switch (message) {
+            case SCREEN:
+                return screen.getScreenshot();
+            case INPUT:
+                return input.getScreenshot();
+            case PLAYER_ACTION:
+                return action.getScreenshot();
+            default:
+                return "";
+        }
     }
 
     /** The step as the gate judges it; {@code logout} counts only for a lifecycle step. */

@@ -5,7 +5,6 @@ import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenClicker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenTargets;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
-import org.lwjgl.input.Keyboard;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -78,15 +77,13 @@ final class QueuedScreenClick {
     private final Object screen;
     private final long holdId;
     private final boolean numberKey;
-    private final boolean shift;
+    /** Shift, held from the press to the release; null for a click without it. */
+    private final HeldModifiers shift;
     private final Map<String, String> fields;
     private final Done done;
     private final Game game;
     private Stage stage = Stage.WAIT_FRAME;
     private int waited;
-    /** Shift is written as held; and what the keyboard's state said before. */
-    private boolean shiftHeld;
-    private boolean shiftWas;
 
     /** A click whose pointer is already held by {@code holdId}; for {@link #start} and tests. */
     QueuedScreenClick(Pointer pointer, Object screen, long holdId, boolean numberKey, boolean shift,
@@ -95,7 +92,7 @@ final class QueuedScreenClick {
         this.screen = screen;
         this.holdId = holdId;
         this.numberKey = numberKey;
-        this.shift = shift;
+        this.shift = shift ? HeldModifiers.of("shift") : null;
         this.fields = fields;
         this.done = done;
         this.game = game;
@@ -141,9 +138,9 @@ final class QueuedScreenClick {
         if (stage == Stage.READ) {
             return;
         }
-        if (shiftHeld) {
+        if (shift != null) {
             // The keyboard's state was refilled from the real keyboard since the last frame.
-            RawKeys.Choice.write(Keyboard.KEY_LSHIFT, true);
+            shift.rewrite();
         }
         if (stage == Stage.WAIT_FRAME) {
             press();
@@ -175,8 +172,8 @@ final class QueuedScreenClick {
         if (pointer.frames() < 1 && ++waited < MAX_FRAME_WAIT_TICKS) {
             return;
         }
-        if (shift) {
-            holdShift();
+        if (shift != null) {
+            shift.hold();
         }
         if (!game.add(true)) {
             notPressed(numberKey ? ClickRoute.FALLBACK_NO_KEY_QUEUE : ClickRoute.FALLBACK_NO_MOUSE_QUEUE,
@@ -189,8 +186,8 @@ final class QueuedScreenClick {
 
     /** A frame starts: Shift written again, since LWJGL 2 refills the keyboard's state each frame. */
     void renderStart() {
-        if (shiftHeld) {
-            RawKeys.Choice.write(Keyboard.KEY_LSHIFT, true);
+        if (shift != null) {
+            shift.rewrite();
         }
     }
 
@@ -225,20 +222,9 @@ final class QueuedScreenClick {
         return second == null ? first : first + "," + second;
     }
 
-    private void holdShift() {
-        RawKeys keys = RawKeys.Choice.get();
-        if (keys == null) {
-            return;
-        }
-        shiftWas = keys.isDown(Keyboard.KEY_LSHIFT);
-        shiftHeld = true;
-        RawKeys.Choice.write(Keyboard.KEY_LSHIFT, true);
-    }
-
     private void letGoShift() {
-        if (shiftHeld) {
-            shiftHeld = false;
-            RawKeys.Choice.write(Keyboard.KEY_LSHIFT, shiftWas);
+        if (shift != null) {
+            shift.release();
         }
     }
 

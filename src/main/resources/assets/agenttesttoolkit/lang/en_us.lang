@@ -28,6 +28,7 @@ devtool.client.expectNeedsNewClient=[DevToolkit] No face with expect: the client
 devtool.client.waitOutsideBundle=[DevToolkit] No wait: %s asked a client step to wait outside a bundle, where nothing can pause
 devtool.client.noPlayer=[DevToolkit] No client step: %s is not online
 devtool.screenshot.noReport=[DevToolkit] No wait: the picture's client cannot report it: %s
+devtool.screenshot.labelInUse=[DevToolkit] A screenshot labelled %2$s was already asked of %1$s in this tick (requestTick %3$s); a second one would share its file and its report. Use another label, or ask it in a later tick.
 devtool.await.noClientReport=[DevToolkit] No wait: the client cannot watch its log: %s
 devtool.baubles.absent=[DevToolkit] Baubles is not installed: %s
 devtool.baubles.rejected=[DevToolkit] Baubles refused %s

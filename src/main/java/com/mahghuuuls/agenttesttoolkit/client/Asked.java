@@ -33,6 +33,8 @@ final class Asked {
     private String screenshot = "";
     private int screenshotDelay;
     private String screenshotHide = "";
+    /** The step's picture was handed to the screenshot taker, so it will be taken whatever the step answers. */
+    private boolean pictureQueued;
 
     private Asked(PlayerActionRequest action, InputRequest input, ScreenRequest screen, String step, String token,
                   long requestTick, boolean parsed, String forwardedBy) {
@@ -126,6 +128,33 @@ final class Asked {
 
     String screenshotHide() {
         return screenshotHide;
+    }
+
+    /** The step's picture was handed to the screenshot taker. */
+    void pictureQueued() {
+        pictureQueued = true;
+    }
+
+    /**
+     * Whether this answer must say that the picture the step asked will never be taken
+     * ({@code picture=notAsked}), so a server keeping it for a wait can fail the wait at once.
+     */
+    boolean noPictureComing(String result, java.util.Map<String, String> fields) {
+        return noPictureComing(screenshot, pictureQueued, result, fields.containsKey("picture"));
+    }
+
+    /**
+     * The rule: a step that asked a picture, answered refused or failed before its picture was
+     * handed to the screenshot taker, and whose answer does not already say how its picture went
+     * (a hover's does). A picture already handed over is taken anyway, whatever the step answers
+     * afterward, so its own report settles the wait.
+     *
+     * @param label        the step's picture label; empty for none
+     * @param queued       the picture was handed to the screenshot taker
+     * @param pictureField the answer already carries a {@code picture} field
+     */
+    static boolean noPictureComing(String label, boolean queued, String result, boolean pictureField) {
+        return !label.isEmpty() && !queued && !pictureField && ("refused".equals(result) || "failed".equals(result));
     }
 
     /** A running hold of another binding, and a running turn, are left running. */
