@@ -78,7 +78,8 @@ class PackageRulesTest {
             "wait/ServerSeenDecision.java", "client/HudHeightFilter.java", "client/CameraFields.java",
             "wait/RandomTickRule.java", "hold/HoldDrift.java", "wait/RandomTickTally.java",
             "observe/OwnerRule.java", "observe/RemovalReason.java", "observe/SpawnFields.java",
-            "observe/TravelMemory.java", "observe/damage/ImpactMemory.java", "inbox/ServerInboxRules.java"};
+            "observe/TravelMemory.java", "observe/damage/ImpactMemory.java", "inbox/ServerInboxRules.java",
+            "inspect/AttributeLimits.java"};
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -238,7 +239,7 @@ class PackageRulesTest {
         assertEquals(new ArrayList<String>(), found);
         // The paths were read as the rules name them, so the rules were applied at all.
         assertTrue(clientFiles >= 5, "client files reached: " + clientFiles);
-        assertTrue(pureFiles >= 58, "pure files reached: " + pureFiles);
+        assertTrue(pureFiles >= 59, "pure files reached: " + pureFiles);
         assertTrue(new File(MAIN, "inbox/PlayerActionOptions.java").isFile(), "a pure class the list names exists");
     }
 

@@ -84,4 +84,16 @@ class EntityTargetTest {
         assertFalse(InspectSubCommand.isRelative(new String[0]));
         assertTrue(InspectSubCommand.isRelative(new String[]{"~"}));
     }
+
+    @Test
+    @DisplayName("only a selector that matched nothing is already recorded by the resolver")
+    void alreadyRecorded() {
+        // The resolver writes the diagnostics for an empty selector; a caller that wrote its
+        // own record too would log the same failure twice, and one that wrote none for the
+        // other counts would leave the failure out of the log.
+        assertTrue(EntityTarget.alreadyRecorded(EntityTarget.checkCardinality(0), "@e[type=pig]"));
+        assertFalse(EntityTarget.alreadyRecorded(EntityTarget.checkCardinality(2), "@e[type=pig]"));
+        assertFalse(EntityTarget.alreadyRecorded(EntityTarget.checkCardinality(0), "Steve"));
+        assertFalse(EntityTarget.alreadyRecorded(EntityTarget.checkCardinality(3), "Steve"));
+    }
 }

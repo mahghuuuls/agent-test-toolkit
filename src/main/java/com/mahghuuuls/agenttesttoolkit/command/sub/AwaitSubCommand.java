@@ -115,6 +115,9 @@ public final class AwaitSubCommand implements SubCommand {
             awaitLog(server, sender, args);
             return;
         }
+        // Quoted from the words as given, before populated is taken off them below, so every
+        // record of the wait shows what was asked.
+        String command = "devtool " + getName() + " " + String.join(" ", args);
         // populated is the last word when given: loaded is not decorated, and a test that
         // clears an area needs the generator to have finished writing into it.
         boolean populated = args.length > 5 && POPULATED.equals(args[args.length - 1].toLowerCase(Locale.ROOT));
@@ -149,7 +152,6 @@ public final class AwaitSubCommand implements SubCommand {
         ChunkReadiness condition = new ChunkReadiness(server, region, dimension,
                 player == null ? null : player.getUniqueID(), populated);
 
-        String command = "devtool " + getName() + " " + String.join(" ", args);
         BundleExecution execution = Bundles.scheduler().getCurrentExecution();
         RecordContext.Snapshot context = RecordContext.snapshot(sender);
 

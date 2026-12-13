@@ -17,6 +17,7 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.ModsSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.NbtSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.HelpSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.HoldSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.HurtSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.InspectSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.LogSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.MarkSubCommand;
@@ -104,6 +105,7 @@ public final class DevToolCommand extends CommandBase {
         register(new HoldSubCommand());
         register(new DimensionSubCommand());
         register(new RideSubCommand());
+        register(new HurtSubCommand());
         // Reads the registry it is being added to, so it reports what the build actually has.
         register(new CapabilitiesSubCommand(subCommands.values()));
         // Help receives the live map view rather than a copy, so it lists every registered

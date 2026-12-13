@@ -2,15 +2,19 @@ package com.mahghuuuls.agenttesttoolkit.inspect;
 
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
+import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
+import net.minecraft.entity.ai.attributes.IAttribute;
 import net.minecraft.entity.ai.attributes.IAttributeInstance;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Reads a living entity's attributes and their modifiers into plain observations (ARC-020).
@@ -23,6 +27,9 @@ public final class Attributes {
 
     /** Vanilla 1.12.2 operation numbers, by index. */
     private static final String[] OPERATION_NAMES = {"add", "multiplyBase", "multiplyTotal"};
+
+    /** Attribute names whose failed limit probe has already been reported in this launch. */
+    private static final Set<String> UNREADABLE_LIMITS = new HashSet<String>();
 
     private Attributes() {
     }
@@ -58,18 +65,52 @@ public final class Attributes {
         }
     }
 
-    /** One attribute with its modifiers, as observed. */
+    /** One attribute with its modifiers and its limits, as observed. */
     public static final class Attribute {
         private final String name;
         private final double base;
         private final double value;
         private final List<Modifier> modifiers;
+        private final boolean limitsKnown;
+        private final double min;
+        private final double max;
 
+        /**
+         * @param min what the attribute's clamp makes of minus infinity: its lower limit, or minus
+         *            infinity when it has none
+         * @param max what it makes of plus infinity, the same way
+         */
+        public Attribute(String name, double base, double value, List<Modifier> modifiers, double min, double max) {
+            this(name, base, value, modifiers, true, min, max);
+        }
+
+        /** An attribute whose limits could not be read, so its records leave them out. */
         public Attribute(String name, double base, double value, List<Modifier> modifiers) {
+            this(name, base, value, modifiers, false, Double.NaN, Double.NaN);
+        }
+
+        private Attribute(String name, double base, double value, List<Modifier> modifiers, boolean limitsKnown,
+                double min, double max) {
             this.name = name;
             this.base = base;
             this.value = value;
             this.modifiers = Collections.unmodifiableList(new ArrayList<Modifier>(modifiers));
+            this.limitsKnown = limitsKnown;
+            this.min = min;
+            this.max = max;
+        }
+
+        /** False when the attribute's clamp failed on the probe, so min and max mean nothing. */
+        public boolean hasLimits() {
+            return limitsKnown;
+        }
+
+        public double getMin() {
+            return min;
+        }
+
+        public double getMax() {
+            return max;
         }
 
         public String getName() {
@@ -110,7 +151,8 @@ public final class Attributes {
         return instance == null ? null : observe(instance);
     }
 
-    private static Attribute observe(IAttributeInstance instance) {
+    /** Package-private so a test can hand it an attribute whose clamp fails. */
+    static Attribute observe(IAttributeInstance instance) {
         List<Modifier> modifiers = new ArrayList<Modifier>();
         for (AttributeModifier modifier : instance.getModifiers()) {
             modifiers.add(new Modifier(modifier.getID().toString(), modifier.getName(),
@@ -122,8 +164,38 @@ public final class Attributes {
                 return a.getUuid().compareTo(b.getUuid());
             }
         });
-        return new Attribute(instance.getAttribute().getName(), instance.getBaseValue(),
-                instance.getAttributeValue(), modifiers);
+        // The limits through the attribute's own clamp, which every value passes: a cap another
+        // mod raised shows whether it wrote the limit field, patched the clamp, or registered
+        // another attribute under the name. The game keeps the limit fields private.
+        IAttribute attribute = instance.getAttribute();
+        double base = instance.getBaseValue();
+        double value = instance.getAttributeValue();
+        double min;
+        double max;
+        try {
+            min = attribute.clampValue(Double.NEGATIVE_INFINITY);
+            max = attribute.clampValue(Double.POSITIVE_INFINITY);
+        } catch (RuntimeException failed) {
+            // A mod's clamp may not expect an infinite value. The limits are an extra; the base,
+            // value and modifiers an assertion or inspection needs must still come through.
+            reportUnreadableLimits(attribute.getName(), failed);
+            return new Attribute(attribute.getName(), base, value, modifiers);
+        }
+        return new Attribute(attribute.getName(), base, value, modifiers, min, max);
+    }
+
+    /**
+     * One {@code ERROR} per attribute name per launch: the clamp fails the same way on every
+     * inspection, so repeating it would only bury the records around it.
+     */
+    private static void reportUnreadableLimits(String name, RuntimeException cause) {
+        synchronized (UNREADABLE_LIMITS) {
+            if (!UNREADABLE_LIMITS.add(name)) {
+                return;
+            }
+        }
+        ToolkitLog.error("An attribute's limits cannot be read; its ATTRIBUTE records leave min, max and ranged out",
+                name + " " + cause);
     }
 
     /**
@@ -136,13 +208,19 @@ public final class Attributes {
     public static List<LogRecord> records(String target, String uuid, List<Attribute> attributes) {
         List<LogRecord> records = new ArrayList<LogRecord>();
         for (Attribute attribute : attributes) {
-            records.add(LogRecord.of(EventType.ATTRIBUTE)
+            LogRecord record = LogRecord.of(EventType.ATTRIBUTE)
                     .add("target", target)
                     .add("targetUuid", uuid)
                     .add("name", attribute.getName())
                     .addDecimal("base", attribute.getBase())
                     .addDecimal("value", attribute.getValue())
-                    .add("modifiers", attribute.getModifiers().size()));
+                    .add("modifiers", attribute.getModifiers().size());
+            if (attribute.hasLimits()) {
+                record.add("min", AttributeLimits.format(attribute.getMin()))
+                        .add("max", AttributeLimits.format(attribute.getMax()))
+                        .add("ranged", AttributeLimits.ranged(attribute.getMin(), attribute.getMax()));
+            }
+            records.add(record);
             for (Modifier modifier : attribute.getModifiers()) {
                 records.add(LogRecord.of(EventType.ATTRIBUTE_MODIFIER)
                         .add("target", target)

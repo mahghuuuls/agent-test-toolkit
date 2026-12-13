@@ -3,6 +3,9 @@ package com.mahghuuuls.agenttesttoolkit.inspect;
 import com.mahghuuuls.agenttesttoolkit.bundle.CommandOutcome;
 import com.mahghuuuls.agenttesttoolkit.command.CommandOutcomes;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
+import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import net.minecraft.entity.ai.attributes.IAttribute;
+import net.minecraft.entity.ai.attributes.ModifiableAttributeInstance;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,19 +33,33 @@ class AttributesTest {
             new Attributes.Modifier(HELMET, "Armor modifier", 0, 2.0));
 
     @Test
-    @DisplayName("one ATTRIBUTE record, then one ATTRIBUTE_MODIFIER per modifier")
+    @DisplayName("one ATTRIBUTE record with its limits after the fields it always had, then one ATTRIBUTE_MODIFIER per modifier")
     void records() {
         List<LogRecord> records = Attributes.records("minecraft:player", "uuid-1",
-                Collections.singletonList(new Attributes.Attribute("generic.armor", 0.0, 15.0, IRON)));
+                Collections.singletonList(new Attributes.Attribute("generic.armor", 0.0, 15.0, IRON, 0.0, 30.0)));
 
         assertEquals(5, records.size());
         String head = records.get(0).render();
         assertTrue(head.contains("[ATTRIBUTE]"), head);
-        assertTrue(head.contains("name=generic.armor base=0.00 value=15.00 modifiers=4"), head);
+        assertTrue(head.endsWith("target=minecraft:player targetUuid=uuid-1 name=generic.armor base=0.00 value=15.00"
+                + " modifiers=4 min=0.00 max=30.00 ranged=true"), head);
         String first = records.get(1).render();
         assertTrue(first.contains("[ATTRIBUTE_MODIFIER]"), first);
         assertTrue(first.contains("attribute=generic.armor uuid=" + BOOTS), first);
         assertTrue(first.contains("name=\"Armor modifier\" operation=0 operationName=add amount=2.00"), first);
+    }
+
+    @Test
+    @DisplayName("a tiny lower limit is written in full and a missing one as none, with ranged saying whether either is finite")
+    void limits() {
+        String health = Attributes.records("minecraft:pig", "uuid-2", Collections.singletonList(new Attributes.Attribute(
+                "generic.maxHealth", 10.0, 10.0, Collections.<Attributes.Modifier>emptyList(), Float.MIN_VALUE, 1024.0)))
+                .get(0).render();
+        assertTrue(health.endsWith("modifiers=0 min=1.401298464324817E-45 max=1024.00 ranged=true"), health);
+        String open = Attributes.records("minecraft:pig", "uuid-2", Collections.singletonList(new Attributes.Attribute(
+                "mod.open", 1.0, 1.0, Collections.<Attributes.Modifier>emptyList(),
+                Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY))).get(0).render();
+        assertTrue(open.endsWith("modifiers=0 min=none max=none ranged=false"), open);
     }
 
     @Test
@@ -122,6 +139,69 @@ class AttributesTest {
         scanner.close();
         assertTrue(text.contains("\ndevtool.assert.ambiguous=[DevToolkit] "));
         assertTrue(text.contains("\ndevtool.save.failed=[DevToolkit] "));
+    }
+
+    @Test
+    @DisplayName("a clamp that fails on the limit probe leaves min, max and ranged out, with one ERROR per name")
+    void failingClamp() {
+        ToolkitLog.startCaptureForTesting();
+        try {
+            IAttribute fragile = new FragileAttribute("test.fragileLimits");
+            ModifiableAttributeInstance instance = new ModifiableAttributeInstance(null, fragile);
+
+            Attributes.Attribute first = Attributes.observe(instance);
+            assertFalse(first.hasLimits());
+            assertEquals(7.0, first.getValue(), "the value still comes through");
+            assertEquals("[DevToolkit][ATTRIBUTE] target=minecraft:pig targetUuid=uuid-3 name=test.fragileLimits"
+                    + " base=7.00 value=7.00 modifiers=0",
+                    Attributes.records("minecraft:pig", "uuid-3", Collections.singletonList(first)).get(0).render());
+            Attributes.observe(instance);
+
+            List<String> errors = ToolkitLog.capturedForTesting();
+            assertEquals(1, errors.size(), errors.toString());
+            assertTrue(errors.get(0).startsWith("[DevToolkit][ERROR] side=SERVER message=\"An attribute's limits"
+                    + " cannot be read; its ATTRIBUTE records leave min, max and ranged out\" detail=\""
+                    + "test.fragileLimits java.lang.IllegalArgumentException"), errors.get(0));
+        } finally {
+            ToolkitLog.stopCaptureForTesting();
+        }
+    }
+
+    /** An attribute whose clamp takes any finite value but throws on an infinite one. */
+    private static final class FragileAttribute implements IAttribute {
+        private final String name;
+
+        FragileAttribute(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public double clampValue(double value) {
+            if (Double.isInfinite(value)) {
+                throw new IllegalArgumentException("not a finite value");
+            }
+            return value;
+        }
+
+        @Override
+        public double getDefaultValue() {
+            return 7.0;
+        }
+
+        @Override
+        public boolean getShouldWatch() {
+            return false;
+        }
+
+        @Override
+        public IAttribute getParent() {
+            return null;
+        }
     }
 
     @Test

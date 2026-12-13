@@ -3,7 +3,6 @@ package com.mahghuuuls.agenttesttoolkit.inspect;
 import com.mahghuuuls.agenttesttoolkit.logging.EntityNames;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
-import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.command.CommandException;
@@ -22,9 +21,6 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
-import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
-
-import java.lang.reflect.Field;
 
 /**
  * Builds inspection records from current generic game state.
@@ -43,13 +39,19 @@ public final class Inspectors {
 
     /**
      * {@code EntityLivingBase.lastDamage}: the highest damage of the current invulnerability
-     * window. Protected with no getter, so read by its obfuscated name, which the helper maps to
-     * the development name in a development run.
+     * window. Protected with no getter.
      */
-    private static final String LAST_DAMAGE = "field_110153_bc";
+    private static final GameField LAST_DAMAGE = new GameField(EntityLivingBase.class, "field_110153_bc",
+            "An entity's lastDamage cannot be read; entity inspections leave it out");
 
-    private static volatile Field lastDamage;
-    private static volatile boolean lastDamageUnreadable;
+    /**
+     * {@code EntityPlayerMP.respawnInvulnerabilityTicks}: the game's protection after a login or a
+     * respawn. While it is above zero the player refuses every damage source but {@code outOfWorld},
+     * and also lets {@code fall} through on a dedicated server with PvP on. Private with no getter.
+     */
+    private static final GameField SPAWN_PROTECTION = new GameField(EntityPlayerMP.class, "field_147101_bU",
+            "A player's spawn protection cannot be read; player inspections and hurt records leave"
+                    + " spawnProtectionTicks out");
 
     private Inspectors() {
     }
@@ -81,7 +83,31 @@ public final class Inspectors {
         addStack(record, "offHand", player.getHeldItemOffhand());
         addPotionEffects(record, player);
         Riding.addTo(record, player);
+        if (player instanceof EntityPlayerMP) {
+            Integer protection = spawnProtectionTicks((EntityPlayerMP) player);
+            if (protection != null) {
+                record.add("spawnProtectionTicks", protection);
+            }
+        }
         return record;
+    }
+
+    /**
+     * The ticks left of the game's protection after a login or respawn, read before anything acts
+     * on the player; null when the field cannot be read, and the first failure of a launch writes
+     * one {@code ERROR}.
+     */
+    public static Integer spawnProtectionTicks(EntityPlayerMP player) {
+        Integer counter = SPAWN_PROTECTION.readInt(player);
+        return counter == null ? null : ticksLeft(counter);
+    }
+
+    /**
+     * The protection's ticks left from the game's counter. The game counts it down every tick past
+     * zero and keeps going, so a value below zero means the protection is over and is given as 0.
+     */
+    static int ticksLeft(int counter) {
+        return Math.max(0, counter);
     }
 
     public static LogRecord entity(Entity entity) {
@@ -128,50 +154,16 @@ public final class Inspectors {
         record.add("hurtTime", living.hurtTime);
         record.add("maxHurtTime", living.maxHurtTime);
         record.add("hurtResistantTime", living.hurtResistantTime);
-        Field field = lastDamageField();
-        if (field != null) {
-            try {
-                record.addDecimal("lastDamage", field.getFloat(living));
-            } catch (IllegalAccessException | RuntimeException unread) {
-                // Left out rather than guessed; the field was found, so this is not expected,
-                // and it is reported once per launch through the same flag as a missing field.
-                markLastDamageUnreadable(unread);
-            }
+        // Left out rather than guessed when it cannot be read.
+        Float lastDamage = LAST_DAMAGE.readFloat(living);
+        if (lastDamage != null) {
+            record.addDecimal("lastDamage", lastDamage);
         }
         DamageSource last = living.getLastDamageSource();
         if (last != null) {
             record.add("lastDamageType", last.getDamageType());
             EntityNames.add(record, "lastDamageTrueSource", last.getTrueSource());
         }
-    }
-
-    /** The {@code lastDamage} field, or null when it cannot be found; the first failure writes one {@code ERROR}. */
-    private static Field lastDamageField() {
-        Field field = lastDamage;
-        if (field != null || lastDamageUnreadable) {
-            return field;
-        }
-        try {
-            field = ObfuscationReflectionHelper.findField(EntityLivingBase.class, LAST_DAMAGE);
-            lastDamage = field;
-            return field;
-        } catch (RuntimeException e) {
-            markLastDamageUnreadable(e);
-            return null;
-        }
-    }
-
-    /**
-     * Stops further reads of {@code lastDamage} and writes the one {@code ERROR} of this launch,
-     * whether the field could not be found or a found field could not be read.
-     */
-    private static synchronized void markLastDamageUnreadable(Exception cause) {
-        if (lastDamageUnreadable) {
-            return;
-        }
-        lastDamageUnreadable = true;
-        lastDamage = null;
-        ToolkitLog.error("An entity's lastDamage cannot be read; entity inspections leave it out", cause.toString());
     }
 
     /** Refuses an unloaded position, as {@link LoadedPositions#require} does, before reading. */

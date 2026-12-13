@@ -142,7 +142,7 @@ public final class LogRecord {
         return render();
     }
 
-    static String formatDecimal(double value) {
+    public static String formatDecimal(double value) {
         // String.format is locale sensitive and would emit a comma separator in some locales,
         // which would corrupt a machine readable record. Locale.ROOT is not optional here.
         return String.format(java.util.Locale.ROOT, "%.2f", value);

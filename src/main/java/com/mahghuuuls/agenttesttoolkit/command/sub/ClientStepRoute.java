@@ -4,7 +4,7 @@ import com.mahghuuuls.agenttesttoolkit.inbox.ClientWaitOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.InputOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.PlayerActionOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
-import com.mahghuuuls.agenttesttoolkit.logging.EventType;
+import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.net.ClientActionRequest;
 
@@ -132,8 +132,7 @@ final class ClientStepRoute {
      * as the command inbox and the client request channel write theirs, and the step in the message.
      */
     static LogRecord refusalRecord(Reading reading) {
-        return LogRecord.of(EventType.ERROR).add("message", REFUSED_MESSAGE + " (" + reading.step + ")")
-                .add("detail", reading.detail);
+        return ToolkitLog.errorRecord(REFUSED_MESSAGE + " (" + reading.step + ")", reading.detail);
     }
 
     /** The typed command's answer to words refused with a detail, worded from that detail. */

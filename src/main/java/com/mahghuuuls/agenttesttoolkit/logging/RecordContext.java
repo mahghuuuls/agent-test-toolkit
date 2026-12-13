@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.logging;
 
 import net.minecraft.command.ICommandSender;
 import net.minecraft.world.World;
+import net.minecraftforge.fml.common.thread.SidedThreadGroup;
 
 /**
  * Stamps the runtime context fields that every record carries: the logical side and the
@@ -25,7 +26,35 @@ public final class RecordContext {
     public static final String SERVER = "SERVER";
     public static final String CLIENT = "CLIENT";
 
+    /**
+     * Whether this process is a game client, single player included. Set once at mod start from
+     * Forge's own answer; a dedicated server, and a unit test, leave it false.
+     */
+    private static volatile boolean physicalClient;
+
     private RecordContext() {
+    }
+
+    /** Records whether this process is a game client; called once at mod start. */
+    public static void setPhysicalClient(boolean client) {
+        physicalClient = client;
+    }
+
+    /**
+     * The logical side of the calling thread, for a record with no world or sender to ask, such as
+     * an error. Forge starts some threads in a thread group that names a side, and that group
+     * answers first: the server thread, its network threads and every thread they start are the
+     * server's, while single player's "Netty Local Server IO" threads are in the client's group.
+     * Any other thread takes the process's side: on a client it is the client's, and on a dedicated
+     * server every thread is the server's. The process's side is known from mod preInit on, so an
+     * error a client writes from such a thread before then says {@code SERVER}.
+     */
+    public static String currentThreadSide() {
+        ThreadGroup group = Thread.currentThread().getThreadGroup();
+        if (group instanceof SidedThreadGroup) {
+            return ((SidedThreadGroup) group).getSide().isClient() ? CLIENT : SERVER;
+        }
+        return physicalClient ? CLIENT : SERVER;
     }
 
     public static String side(ICommandSender sender) {

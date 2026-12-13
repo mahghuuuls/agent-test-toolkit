@@ -209,6 +209,15 @@ public final class EntityTarget {
     }
 
     /**
+     * Whether the resolver already recorded this match-count failure. A selector that matched
+     * nothing is recorded by {@link #requireExactlyOne} itself, with the diagnostics that explain
+     * it; every other count is left to the caller to record, so it is written once and only once.
+     */
+    public static boolean alreadyRecorded(CardinalityException failure, String selector) {
+        return failure.getMatched() == 0 && selector.startsWith("@");
+    }
+
+    /**
      * Entity IDs are assigned per process and are not unique across dimensions, so every
      * loaded dimension is asked and the first answer wins. The caller records the entity's
      * own dimension, which is what makes the answer unambiguous in the log.

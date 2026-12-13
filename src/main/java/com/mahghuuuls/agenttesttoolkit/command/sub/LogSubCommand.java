@@ -96,9 +96,9 @@ public final class LogSubCommand implements SubCommand {
             // Thrown so a bundle counts it. A mistyped category name is the likeliest error in
             // a real setup bundle, and returning normally would report failed=0 while the
             // category the test depends on was never enabled.
-            ToolkitLog.error("Unknown logging category", first);
-            throw new CommandException("Unknown logging category: " + first
-                    + ". Try /devtool log status");
+            String valid = validCategories();
+            ToolkitLog.write(ToolkitLog.errorRecord("Unknown logging category", first).add("valid", valid));
+            throw new CommandException(unknownCategoryMessage(args[0], valid));
         }
 
         if (args.length < 2) {
@@ -275,6 +275,26 @@ public final class LogSubCommand implements SubCommand {
         }
 
         throw new FilterRejected("Unknown filter '" + kind + "'. Expected arena or radius.");
+    }
+
+    /**
+     * Every category name in the toolkit's order, joined by {@code ", "}. Built from the category
+     * list, so a new category appears in the refusal without anyone remembering to add it.
+     */
+    static String validCategories() {
+        StringBuilder out = new StringBuilder();
+        for (String name : LoggingCategory.allNames()) {
+            out.append(out.length() == 0 ? "" : ", ").append(name);
+        }
+        return out.toString();
+    }
+
+    /**
+     * The refusal of an unknown category: the word as typed and the whole valid list. The list is
+     * given here rather than through {@code log status}, which shows only the enabled categories.
+     */
+    static String unknownCategoryMessage(String typed, String valid) {
+        return "Unknown logging category: " + typed + ". Valid categories: " + valid + ".";
     }
 
     private void status(ICommandSender sender) {

@@ -132,9 +132,19 @@ public final class ToolkitLog {
      * @param detail  optional additional context, omitted when absent
      */
     public static void error(String message, String detail) {
-        write(LogRecord.of(EventType.ERROR)
+        write(errorRecord(message, detail));
+    }
+
+    /**
+     * An {@code ERROR} record not yet written, for a caller that adds fields of its own: {@code side}
+     * first, where every record has it, then the message and the detail. The side is the calling
+     * thread's, because an error has no world or sender to ask.
+     */
+    public static LogRecord errorRecord(String message, String detail) {
+        return LogRecord.of(EventType.ERROR)
+                .add("side", RecordContext.currentThreadSide())
                 .add("message", message)
-                .add("detail", detail));
+                .add("detail", detail);
     }
 
     public static void error(String message) {

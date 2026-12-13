@@ -61,6 +61,10 @@ public class AgentTestToolkitMod {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
+        // First, so an error written from here on by a thread outside the server's says the side
+        // of the process it runs in.
+        com.mahghuuuls.agenttesttoolkit.logging.RecordContext.setPhysicalClient(event.getSide().isClient());
+
         // Both loaders return their problems rather than logging as they go, so that the one
         // startup record can be written first and carry the bundle count. ToolkitStartup owns
         // that ordering and is tested directly.

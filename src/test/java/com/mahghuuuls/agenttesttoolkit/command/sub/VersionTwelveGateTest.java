@@ -126,6 +126,15 @@ class VersionTwelveGateTest {
     }
 
     @Test
+    @DisplayName("the typed command's refusal ERROR leads with side, as every ERROR does")
+    void refusalCarriesSide() {
+        ClientStepRoute.Reading reading = ClientStepRoute.read("hover 10 10 probe=true wait=done".split(" "));
+        LogRecord record = ClientStepRoute.refusalRecord(reading);
+        assertEquals("SERVER", record.getFields().get("side"));
+        assertTrue(record.render().startsWith("[DevToolkit][ERROR] side=SERVER message="), record.render());
+    }
+
+    @Test
     @DisplayName("the typed command's refusal of a probe without item=: an ERROR record with detail=probeNeedsItem alone, and a message from that detail")
     void typedRefusal() {
         ClientStepRoute.Reading reading = ClientStepRoute.read("hover 10 10 probe=true wait=done".split(" "));

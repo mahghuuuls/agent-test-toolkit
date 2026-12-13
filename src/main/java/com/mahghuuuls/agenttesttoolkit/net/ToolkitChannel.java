@@ -275,6 +275,15 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_12_0 = {1, 12, 0};
 
+    /**
+     * 1.13.0: a server that reads the report fields of a refused button click and of the game's own
+     * and forced focus, so those fields go only to a server that said hello with this version. The
+     * client words that need a 1.13.0 client are gated on this version by the change that adds each
+     * word, so an older client is refused at once with the versions rather than answering
+     * {@code badArguments}.
+     */
+    public static final int[] VERSION_1_13_0 = {1, 13, 0};
+
     /** Whether a client or server that said hello with this version is at least that version; null is no hello. */
     public static boolean saidAtLeast(String helloVersion, int[] minimum) {
         return helloVersion != null && atLeast(helloVersion, minimum);

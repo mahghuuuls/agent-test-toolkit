@@ -239,6 +239,19 @@ public enum EventType {
      */
     HUD_HEIGHT,
 
+    /**
+     * {@code devtool hurt}: one hit through the game's own damage call with a named vanilla source,
+     * with the target, the source, the amount, whether the hurt cooldown was reset, whether the game
+     * accepted the hit, and the health before and after. Written whatever logging is on. From 1.13.0.
+     */
+    HURT,
+
+    /**
+     * {@code side=CLIENT}: the forced game focus of {@code client focus gained force=true} ended,
+     * {@code forced=false} with why. From 1.13.0.
+     */
+    FOCUS,
+
     ARENA_CREATE,
     ARENA_RESET,
     ARENA_CLEAR,

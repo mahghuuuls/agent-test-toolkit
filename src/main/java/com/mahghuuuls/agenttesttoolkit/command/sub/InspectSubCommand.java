@@ -62,7 +62,7 @@ public final class InspectSubCommand implements SubCommand {
     @Override
     public String getUsage() {
         return "inspect <player [selector]|entity <selector>|block <x> <y> <z>|chunk [<x> <z>]"
-                + "|container <x> <y> <z>|inventory [selector]|attributes [selector|uuid]>";
+                + "|container <x> <y> <z>|inventory [selector]|attributes [selector|uuid] [attributeName]>";
     }
 
     @Override
@@ -168,9 +168,18 @@ public final class InspectSubCommand implements SubCommand {
                 + records.size() + " record" + (records.size() == 1 ? "" : "s") + ").");
     }
 
-    /** Every attribute and modifier of one living entity: the sender, or the one named. */
+    /**
+     * Every attribute and modifier of one living entity, the sender or the one named, or with a
+     * second word only the attribute of that name and its modifiers. A lone word is the target, as
+     * everywhere else here, so a name needs a target before it ({@code @s} for oneself).
+     */
     private void inspectAttributes(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
+        if (args.length > 2) {
+            // Refused rather than ignored: a third word is a mistake, and reading past it would
+            // write records for something other than what was asked.
+            throw new WrongUsageException("/devtool inspect attributes [selector|uuid] [attributeName]");
+        }
         Entity entity;
         if (args.length == 0) {
             entity = sender.getCommandSenderEntity();
@@ -190,8 +199,22 @@ public final class InspectSubCommand implements SubCommand {
         }
         ResourceLocation id = EntityList.getKey(entity);
         String target = entity instanceof EntityPlayer ? "minecraft:player" : id == null ? "unknown" : id.toString();
-        List<LogRecord> records = Attributes.records(target, entity.getUniqueID().toString(),
-                Attributes.read((EntityLivingBase) entity));
+        List<Attributes.Attribute> attributes;
+        if (args.length == 2) {
+            // The game's own lookup by name, which ignores case; a namespaced name is a plain key.
+            Attributes.Attribute named = Attributes.read((EntityLivingBase) entity, args[1]);
+            if (named == null) {
+                String who = entity instanceof EntityPlayer ? entity.getName() : target + " " + entity.getUniqueID();
+                ToolkitLog.write(ToolkitLog.errorRecord("Unknown attribute", args[1])
+                        .add("target", target)
+                        .add("targetUuid", entity.getUniqueID().toString()));
+                throw new CommandException("[DevToolkit] " + who + " has no attribute named " + args[1] + ".");
+            }
+            attributes = Collections.singletonList(named);
+        } else {
+            attributes = Attributes.read((EntityLivingBase) entity);
+        }
+        List<LogRecord> records = Attributes.records(target, entity.getUniqueID().toString(), attributes);
         for (LogRecord record : records) {
             write(record, sender);
         }
@@ -375,7 +398,7 @@ public final class InspectSubCommand implements SubCommand {
         } catch (EntityTarget.CardinalityException e) {
             // A selector that matched nothing has already been recorded by the resolver, with
             // the diagnostics that explain it. Every other case is recorded here.
-            if (e.getMatched() == 0 && selector.startsWith("@")) {
+            if (EntityTarget.alreadyRecorded(e, selector)) {
                 throw e;
             }
             // Logged with the match count, then rethrown rather than
