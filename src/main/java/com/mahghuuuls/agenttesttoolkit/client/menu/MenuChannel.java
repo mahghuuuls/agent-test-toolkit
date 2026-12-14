@@ -46,6 +46,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenTargets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,6 +69,9 @@ import java.util.Random;
  * classes are referenced, so a dedicated server never loads them.
  */
 public final class MenuChannel {
+
+    /** The button state a {@code noButton} refusal carries, in the world record's order. */
+    private static final String[] BUTTON_STATE = {"present", "visible", "enabled", "matches"};
 
     static final int INTERVAL_TICKS = 10;
     /** How long a step may take: to put the player in the world, or to take its picture. */
@@ -502,7 +506,7 @@ public final class MenuChannel {
                 ChannelAnswer.markPaused(out, paused);
                 if ("refused".equals(result)) {
                     step = null;
-                    refuse(files, request, reason, out.get("detail"), paused);
+                    refuse(files, request, reason, out.get("detail"), paused, buttonState(reason, out));
                     return;
                 }
                 MenuChannel.this.finish(s, "done".equals(result) ? "done" : "failed", reason, out);
@@ -891,6 +895,31 @@ public final class MenuChannel {
 
     /** A refusal; with {@code paused}, of a step taken on the screen that pauses single player. */
     private void refuse(InboxFiles files, MenuRequest request, String reason, String detail, boolean paused) {
+        refuse(files, request, reason, detail, paused, Collections.<String, String>emptyMap());
+    }
+
+    /**
+     * The fields of a screen step's refusal that say why a button click found nothing: whether a
+     * button matched at all and, when one did, whether it was visible and enabled and how many
+     * matched. They are what the same refusal carries in a world, so a click at the title screen
+     * is as easy to diagnose; empty for any other refusal.
+     */
+    static Map<String, String> buttonState(String reason, Map<String, String> fields) {
+        Map<String, String> state = new LinkedHashMap<String, String>();
+        if (!ScreenTargets.REASON_NO_BUTTON.equals(reason)) {
+            return state;
+        }
+        for (String name : BUTTON_STATE) {
+            String value = fields.get(name);
+            if (value != null) {
+                state.put(name, value);
+            }
+        }
+        return state;
+    }
+
+    private void refuse(InboxFiles files, MenuRequest request, String reason, String detail, boolean paused,
+                        Map<String, String> state) {
         LogRecord record = LogRecord.of(EventType.MENU_STEP)
                 .add("side", "CLIENT")
                 .add("action", "refused")
@@ -899,16 +928,28 @@ public final class MenuChannel {
                 .add("request", request.getLine())
                 .add("reason", reason)
                 .add("detail", detail);
+        for (Map.Entry<String, String> e : state.entrySet()) {
+            record.add(e.getKey(), e.getValue());
+        }
         if (paused) {
             record.add("paused", "true");
         }
         ToolkitLog.write(record);
-        refusedResult(request, reason, detail, paused).writeTo(files.getDirectory());
+        refusedResult(request, reason, detail, paused, state).writeTo(files.getDirectory());
     }
 
     /** A refusal's answer file, {@code paused=true} for a step taken on the screen that pauses single player. */
     static MenuResult refusedResult(MenuRequest request, String reason, String detail, boolean paused) {
+        return refusedResult(request, reason, detail, paused, Collections.<String, String>emptyMap());
+    }
+
+    /** A refusal's answer file with a button click's state after its detail (see {@link #buttonState}). */
+    static MenuResult refusedResult(MenuRequest request, String reason, String detail, boolean paused,
+                                    Map<String, String> state) {
         MenuResult result = MenuResult.refused(request, reason).with("detail", detail);
+        for (Map.Entry<String, String> e : state.entrySet()) {
+            result = result.with(e.getKey(), e.getValue());
+        }
         return paused ? result.with("paused", "true") : result;
     }
 

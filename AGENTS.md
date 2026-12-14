@@ -900,6 +900,7 @@ Every claimed request gets exactly one `<id>.result.json`, written under a tempo
 - `reason` when not `done`, `detail` for a `create` refused over its options and, from 1.8.0, for an `inWorld` refusal, `folder` for `create` and `open` on `done` and `failed`
 - from 1.9.0, as each request gives them: `question` and `text` (an `open` that met a question), `screen`, `showing`, `container`, `buttons`, `slots`, `listed`, `file`, `modId`, `name`, `version`, `filter`, `detail`
 - from 1.11.0: for `quit`, `leftWorld`, `saved` and `paused`, and `waitedMs` on a `leaveTimeout`; for `hover`, `pointer`, `click` and `type`, `screen` (the screen open when the step began), `showing` (the screen open after it, when there is one) and the fields of the step's own record, such as `typed` and `fieldText` after a `type`; for `config`, `screen` (the screen it opened over, such as the title screen), `showing` (the config screen, or the screen a mod put in its place), `modid`, and `closedContainer` and `detail` when they apply. A `config` answer has no `parent`: the `CONFIG_SCREEN` record names the config screen's class as `screen` and the screen before it as `parent`
+- from 1.13.0: a `click` refused `noButton` adds `present` and, when a button matched, `visible`, `enabled` and `matches`, as in a world; other refusals carry only `reason`, `detail` and `paused`.
 
 Refusals, answered at once:
 
