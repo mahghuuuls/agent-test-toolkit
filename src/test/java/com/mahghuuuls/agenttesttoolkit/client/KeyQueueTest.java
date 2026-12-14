@@ -121,6 +121,30 @@ class KeyQueueTest {
         }
     }
 
+    /** A stand-in for the queues of Cleanroom 0.7.16 and later, whose key method also takes the SDL modifiers. */
+    public static final class NewerQueues {
+        final List<String> events = new ArrayList<String>();
+
+        void key(int scancode, int symbol, boolean down, boolean repeat, char character, long nanos, short mods) {
+            events.add(scancode + "," + symbol + "," + down + "," + repeat + "," + (int) character + ",mods=" + mods);
+        }
+    }
+
+    @Test
+    @DisplayName("Cleanroom 0.7.16 and later: the key method with the modifier argument is found and called with no modifiers; 0.7.14's form is still found")
+    void cleanroomNewerKeyMethod() throws Exception {
+        java.lang.reflect.Method newer = KeyQueue.Cleanroom.keyMethod(NewerQueues.class);
+        assertEquals(7, newer.getParameterTypes().length);
+        java.lang.reflect.Method older = KeyQueue.Cleanroom.keyMethod(FakeQueues.class);
+        assertEquals(6, older.getParameterTypes().length);
+        NewerQueues queues = new NewerQueues();
+        newer.setAccessible(true);
+        KeyQueue queue = new KeyQueue.Cleanroom(queues, newer, KeyQueueTest.class.getMethod("toSdl", int.class));
+        queue.add(Keyboard.KEY_E, true);
+        queue.addTyped(Keyboard.KEY_E, 'e', false);
+        assertEquals(Arrays.asList("1018,0,true,false,0,mods=0", "1018,0,false,false,101,mods=0"), queues.events);
+    }
+
     /** A stand-in for Cleanroom's scan code table: the game's key code plus 1000. */
     public static int toSdl(int keyCode) {
         return keyCode == Keyboard.KEY_F15 ? 0 : 1000 + keyCode;
@@ -130,8 +154,7 @@ class KeyQueueTest {
     @DisplayName("Cleanroom: a typed key-down carries its scan code and character, as typing with text input on becomes; the key-up none; key 0 is scan code 0")
     void cleanroomTyped() throws Exception {
         FakeQueues queues = new FakeQueues();
-        java.lang.reflect.Method key = FakeQueues.class.getDeclaredMethod("key", int.class, int.class, boolean.class,
-                boolean.class, char.class, long.class);
+        java.lang.reflect.Method key = KeyQueue.Cleanroom.keyMethod(FakeQueues.class);
         KeyQueue queue = new KeyQueue.Cleanroom(queues, key, KeyQueueTest.class.getMethod("toSdl", int.class));
         queue.addTyped(Keyboard.KEY_E, 'e', true);
         queue.addTyped(Keyboard.KEY_E, (char) 0, false);

@@ -112,10 +112,12 @@ interface KeyQueue {
     }
 
     /**
-     * Cleanroom: the package-private {@code key(int, int, boolean, boolean, char, long)} of the
-     * main window's {@code legacy} input queues ({@code com.cleanroommc.client.sdl.LegacyInputQueues}):
-     * the SDL scan code, SDL's key symbol, down, repeat, the character and the time, as the
-     * window's own key handler gives them. The keyboard bridge turns the scan code back into the
+     * Cleanroom: the package-private {@code key} of the main window's {@code legacy} input queues
+     * ({@code com.cleanroommc.client.sdl.LegacyInputQueues}): the SDL scan code, SDL's key symbol,
+     * down, repeat, the character and the time, as the window's own key handler gives them. From
+     * Cleanroom 0.7.16 it also takes SDL's modifier state as a last {@code short}, which is passed
+     * as 0 (nothing in Cleanroom's keyboard bridge reads it; held modifiers are seen through the
+     * raw key state); 0.7.14 has the six-argument form. See {@link #keyMethod}. The keyboard bridge turns the scan code back into the
      * game's key code ({@code Scancodes.toLwjgl}) and reads nothing of the key symbol, so it is 0,
      * as in the window's own release of every key when it loses focus.
      *
@@ -131,12 +133,14 @@ interface KeyQueue {
         private final Object queues;
         private final Method key;
         private final Method toSdl;
+        private final boolean withModifiers;
 
         /** For {@link #find}, and for tests with stand-ins of the queues and the scan code table. */
         Cleanroom(Object queues, Method key, Method toSdl) {
             this.queues = queues;
             this.key = key;
             this.toSdl = toSdl;
+            this.withModifiers = key.getParameterTypes().length == 7;
         }
 
         static Cleanroom find() throws ReflectiveOperationException {
@@ -144,12 +148,26 @@ interface KeyQueue {
             Field legacy = window.getClass().getDeclaredField("legacy");
             legacy.setAccessible(true);
             Object queues = legacy.get(window);
-            Method key = queues.getClass().getDeclaredMethod("key", int.class, int.class, boolean.class,
-                    boolean.class, char.class, long.class);
+            Method key = keyMethod(queues.getClass());
             key.setAccessible(true);
             Class<?> scancodes = Class.forName("com.cleanroommc.lwjgly.rt.Scancodes", false,
                     KeyQueue.class.getClassLoader());
             return new Cleanroom(queues, key, scancodes.getMethod("toSdl", int.class));
+        }
+
+        /**
+         * The queues' {@code key} method. From Cleanroom 0.7.16 it takes the key's SDL modifier
+         * state as a last {@code short}; 0.7.14 has no such argument. The newer form is looked up
+         * first, so both work.
+         */
+        static Method keyMethod(Class<?> queues) throws NoSuchMethodException {
+            try {
+                return queues.getDeclaredMethod("key", int.class, int.class, boolean.class, boolean.class,
+                        char.class, long.class, short.class);
+            } catch (NoSuchMethodException older) {
+                return queues.getDeclaredMethod("key", int.class, int.class, boolean.class, boolean.class,
+                        char.class, long.class);
+            }
         }
 
         /** A key without a scan code in the bridge would reach the game as key 0. */
@@ -170,7 +188,12 @@ interface KeyQueue {
 
         private void invoke(int scancode, boolean down, char character) {
             try {
-                key.invoke(queues, scancode, 0, down, false, character, System.nanoTime());
+                if (withModifiers) {
+                    // No modifier state: a held Shift or Ctrl reaches the game as its own key.
+                    key.invoke(queues, scancode, 0, down, false, character, System.nanoTime(), (short) 0);
+                } else {
+                    key.invoke(queues, scancode, 0, down, false, character, System.nanoTime());
+                }
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException(failure.getClass().getSimpleName(), failure);
             }
