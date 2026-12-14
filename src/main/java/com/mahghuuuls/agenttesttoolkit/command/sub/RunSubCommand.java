@@ -129,12 +129,6 @@ public final class RunSubCommand implements SubCommand {
             stack = parent.getCallStack().push(bundle.getName());
         }
 
-        BundleExecution execution = new BundleExecution(bundle,
-                new ServerCommandDispatcher(server, sender),
-                new SenderContextSource(sender));
-        execution.setCallStack(stack);
-        bindOperator(execution, sender, parent);
-        watchWorldTicks(execution, server, sender);
         // A nested run answers to the same inbox request as its parent, so its result file can
         // be matched to that request too.
         String requestId = com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin.requestIdFor(parent != null,
@@ -142,31 +136,8 @@ public final class RunSubCommand implements SubCommand {
                 com.mahghuuuls.agenttesttoolkit.command.RunChannel.requestId());
         String channel = parent == null ? com.mahghuuuls.agenttesttoolkit.command.RunChannel.of(sender)
                 : com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin.NESTED;
-        execution.setOrigin(new com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin(sender.getName(),
-                channel, com.mahghuuuls.agenttesttoolkit.command.DevToolCommand.PERMISSION_LEVEL, requestId));
-        // Decided before the start record, which says it.
-        execution.setQuiet(quietFor(quietWord, bundle.getQuiet(), parent, channel));
-
-        if (bundle.isResultRequested()) {
-            // Attached before the start record, so the file covers the whole run. The
-            // directory sits beside the configuration, like the bundles themselves, so a
-            // fresh test world does not lose it.
-            java.io.File configDir = com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader.getConfigDirectory();
-            com.mahghuuuls.agenttesttoolkit.state.OperatorBinding operator =
-                    com.mahghuuuls.agenttesttoolkit.state.ToolkitState.getOperator();
-            // The wall-clock start and the save folder say which launch and world the file came
-            // from; two runs of a bundle at the same tick still share its name, the later
-            // overwriting the earlier.
-            execution.attachSink(new com.mahghuuuls.agenttesttoolkit.results.BundleResultCollector(
-                    configDir == null ? null : new java.io.File(configDir, "results"),
-                    operator == null ? null : operator.getName(),
-                    System.currentTimeMillis(), server == null ? null : server.getFolderName()));
-        }
-
-        // Written before the first command dispatches, so events caused by the bundle fall
-        // inside the boundary rather than before it.
-        BundleRecorder.recordStart(execution);
-        Bundles.scheduler().submit(execution);
+        BundleExecution execution = startRun(server, sender, bundle, stack, parent, channel, requestId, quietWord,
+                true);
         if (parent == null) {
             // Taken only once the run is submitted, so a caller that offered a listener, the
             // inbox, can treat "taken" as "this run exists and will end".
@@ -215,6 +186,72 @@ public final class RunSubCommand implements SubCommand {
         execution.watchWorldTicks(com.mahghuuuls.agenttesttoolkit.wait.RandomTickWatch.factory(server,
                 player == null ? null : player.getUniqueID(), sender,
                 new com.mahghuuuls.agenttesttoolkit.arena.ArenaBoundsSource(server)));
+    }
+
+    /**
+     * Starts a top-level run of a bundle built in code rather than loaded from a file: the one-step
+     * run that answers a single inbox request whose client step waits for the client's answer.
+     * It starts through the same steps as a typed top-level run ({@link #startRun}): as this
+     * sender, with its origin from the current run channel and request, its quietness as an
+     * unmarked run of that channel, its start record, and the scheduler; the caller listens for
+     * its end. Deliberately unlike {@code devtool run}: no scenario checkpoint is asked, since the
+     * request is one step the sender could type, not a bundle of the scenario; no result file,
+     * since the inbox answer is the result; and no "Running bundle" reply, since the request runs
+     * quietly. Server thread only.
+     */
+    public static BundleExecution startBuiltRun(MinecraftServer server, ICommandSender sender, BundleDefinition bundle) {
+        return startRun(server, sender, bundle, BundleCallStack.root(bundle.getName()), null,
+                com.mahghuuuls.agenttesttoolkit.command.RunChannel.of(sender),
+                com.mahghuuuls.agenttesttoolkit.command.RunChannel.requestId(), null, false);
+    }
+
+    /**
+     * The start steps every run shares, in their order: the execution as this sender, its call
+     * stack, operator and world-tick watch, its origin and quietness (decided before the start
+     * record, which says them), the result file when asked and allowed, the start record (written
+     * before the first command dispatches, so events caused by the bundle fall inside the
+     * boundary), and the scheduler.
+     *
+     * @param parent     the run that started this one, or null for a top-level run
+     * @param quietWord  the command's {@code quiet=} word, or null
+     * @param resultFile whether a bundle asking for a result file gets one
+     */
+    private static BundleExecution startRun(MinecraftServer server, ICommandSender sender, BundleDefinition bundle,
+                                            BundleCallStack stack, BundleExecution parent, String channel,
+                                            String requestId, Boolean quietWord, boolean resultFile) {
+        BundleExecution execution = new BundleExecution(bundle,
+                new ServerCommandDispatcher(server, sender),
+                new SenderContextSource(sender));
+        execution.setCallStack(stack);
+        bindOperator(execution, sender, parent);
+        watchWorldTicks(execution, server, sender);
+        execution.setOrigin(new com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin(sender.getName(),
+                channel, com.mahghuuuls.agenttesttoolkit.command.DevToolCommand.PERMISSION_LEVEL, requestId));
+        execution.setQuiet(quietFor(quietWord, bundle.getQuiet(), parent, channel));
+        if (resultFile && bundle.isResultRequested()) {
+            attachResultFile(execution, server);
+        }
+        BundleRecorder.recordStart(execution);
+        Bundles.scheduler().submit(execution);
+        return execution;
+    }
+
+    /**
+     * Attaches the result file before the start record, so the file covers the whole run. The
+     * directory sits beside the configuration, like the bundles themselves, so a fresh test world
+     * does not lose it.
+     */
+    private static void attachResultFile(BundleExecution execution, MinecraftServer server) {
+        java.io.File configDir = com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader.getConfigDirectory();
+        com.mahghuuuls.agenttesttoolkit.state.OperatorBinding operator =
+                com.mahghuuuls.agenttesttoolkit.state.ToolkitState.getOperator();
+        // The wall-clock start and the save folder say which launch and world the file came
+        // from; two runs of a bundle at the same tick still share its name, the later
+        // overwriting the earlier.
+        execution.attachSink(new com.mahghuuuls.agenttesttoolkit.results.BundleResultCollector(
+                configDir == null ? null : new java.io.File(configDir, "results"),
+                operator == null ? null : operator.getName(),
+                System.currentTimeMillis(), server == null ? null : server.getFolderName()));
     }
 
     /** A player on the death screen: health at zero, or already removed as dead. False for none. */

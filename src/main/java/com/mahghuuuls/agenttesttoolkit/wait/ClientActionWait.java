@@ -64,6 +64,11 @@ public final class ClientActionWait implements WaitCondition {
         return kept == null ? null : new ClientActionWait(player, token, mode, input, kept);
     }
 
+    /** Whether the step is the screen wait of {@code client await screen}. */
+    private boolean isScreenWait() {
+        return com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions.SCREEN_WAIT.equals(step);
+    }
+
     /** Whether the step went to another player's client than the run's own, so its loss is the target's. */
     boolean isForwarded() {
         return forwarded;
@@ -85,6 +90,10 @@ public final class ClientActionWait implements WaitCondition {
                 seen == null ? null : seen.field("released"),
                 seen == null ? null : seen.field("heldTicks"),
                 expectUuid, reportedUuid, target == null ? null : target.field("alive"));
+        if (isScreenWait()) {
+            decision = ClientWaitDecision.forScreenWait(decision, seen == null ? null : seen.result,
+                    seen == null ? null : seen.reason);
+        }
         switch (decision.getStatus()) {
             case SATISFIED:
                 return Poll.satisfied();
@@ -118,6 +127,10 @@ public final class ClientActionWait implements WaitCondition {
         record.add("mode", mode);
         record.add("input", input);
         record.add("result", seen == null ? "none" : seen.result);
+        if (isScreenWait()) {
+            // The screen the client found, matching or not: what the wait waited for.
+            record.add("screen", seen == null || seen.screen == null ? "none" : seen.screen);
+        }
         if (seen != null) {
             record.add("released", seen.field("released"));
             record.add("heldTicks", seen.field("heldTicks"));

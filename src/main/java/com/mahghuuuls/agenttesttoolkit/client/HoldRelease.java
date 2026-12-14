@@ -94,9 +94,20 @@ final class HoldRelease {
     }
 
     /**
+     * Whether a step, as it arrives, takes the place of an action still waiting out its
+     * {@code delay=}, which is then refused as replaced. Every step does but the screen wait: it
+     * presses nothing and only watches the open screen, so a delayed action asked before it still
+     * acts, and a bundle may wait for the screen that action opens.
+     */
+    static boolean replacesDelayed(String step) {
+        return !ScreenOptions.SCREEN_WAIT.equals(step);
+    }
+
+    /**
      * Which running inputs a step ends. Listing the bindings, setting the camera view, reading
      * where the player looks, switching the HUD heights' records and describing the open screen
-     * press nothing, and a hover or the pointer moves only the pointer over
+     * press nothing, a screen wait only watches the open screen, and a hover or the pointer moves
+     * only the pointer over
      * a screen; {@code focus lost} ends everything as a loss of focus; {@code key ... release} ends
      * only its own binding's hold; any other step ends everything as the next action, unless it
      * asks to keep the holds. A step whose words did not parse ends nothing.
@@ -110,7 +121,7 @@ final class HoldRelease {
         if (!parsed || InputOptions.KEYS.equals(step) || InputOptions.VIEW.equals(step)
                 || InputOptions.CAMERA.equals(step) || InputOptions.HUD.equals(step)
                 || ScreenOptions.SCREEN.equals(step) || ScreenOptions.HOVER.equals(step)
-                || ScreenOptions.POINTER.equals(step)) {
+                || ScreenOptions.POINTER.equals(step) || ScreenOptions.SCREEN_WAIT.equals(step)) {
             return Ending.NONE;
         }
         if (InputOptions.FOCUS.equals(step)) {

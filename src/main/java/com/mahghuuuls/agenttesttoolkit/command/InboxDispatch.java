@@ -1,7 +1,10 @@
 package com.mahghuuuls.agenttesttoolkit.command;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.BundleCommand;
+import com.mahghuuuls.agenttesttoolkit.bundle.BundleDefinition;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.CommandOutcome;
+import com.mahghuuuls.agenttesttoolkit.command.sub.RunSubCommand;
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.bundle.RunOrigin;
@@ -31,8 +34,9 @@ import java.io.File;
  * span of the request, so a bundle it starts says where it came from.
  *
  * <p>Every request gets one result file. A {@code run} is answered when its bundle ends,
- * through a completion listener the run takes as it is submitted; any other verb is answered
- * in the same tick.
+ * through a completion listener the run takes as it is submitted; so is a client step with
+ * {@code wait=started} or {@code wait=done}, which runs as a one-step run so that it waits for
+ * the client's answer as in a bundle; any other verb is answered in the same tick.
  *
  * <p>Any other verb also runs quietly: its replies stay out of the chat, as an inbox-started
  * run's do, because the agent reads the answer file and the person watching the screen does
@@ -102,6 +106,11 @@ public final class InboxDispatch implements InboxRequestHandler {
             return;
         }
 
+        if (request.isWaited()) {
+            dispatchWaited(server, request, pollContext, sender, inbox, line);
+            return;
+        }
+
         final boolean isRun = "run".equals(request.getVerb());
         if (isRun) {
             RunCompletion.offer(new BundleExecution.CompletionListener() {
@@ -158,6 +167,106 @@ public final class InboxDispatch implements InboxRequestHandler {
         } else {
             InboxResult.done(request).writeTo(directory);
         }
+    }
+
+    /**
+     * A client step with {@code wait=started} or {@code wait=done}: run as a one-step run of the
+     * inbox's origin, the path a bundle step takes, so the step waits for the client's answer with
+     * its own token and timeout, and answered when that run ends ({@link #answerWaited}). Started
+     * inside the inbox's run channel, so the run says where it came from and which request it
+     * answers.
+     */
+    private static void dispatchWaited(final MinecraftServer server, final InboxRequest request,
+                                       RecordContext.Snapshot pollContext, final ICommandSender sender,
+                                       Inbox inbox, String line) {
+        final BundleDefinition bundle = waitedBundle(request, line);
+        BundleExecution execution = startWaited(request, pollContext, inbox, inbox.directory(),
+                new RunChannel.Action<BundleExecution>() {
+                    @Override
+                    public BundleExecution run() {
+                        return RunSubCommand.startBuiltRun(server, sender, bundle);
+                    }
+                });
+        if (execution == null) {
+            return;
+        }
+        try {
+            InboxPoller.record(RecordContext.snapshot(sender), "dispatched", request, null, inbox);
+        } catch (RuntimeException e) {
+            // The run answers through its listener; an escape here must not let the poller write
+            // a second answer.
+            ToolkitLog.error("Inbox record could not be written", request.getId() + ": " + e);
+        }
+    }
+
+    /**
+     * Starts a waited request's run inside the inbox's run channel and makes sure it is answered
+     * exactly once: by the listener attached here when the run ends, or here at once, with
+     * {@code commandFailed} and the reason in {@code detail}, when the run could not start (and
+     * then nothing was submitted).
+     *
+     * @param start starts the run and returns it
+     * @return the started run, or null when it did not start and was answered here
+     */
+    static BundleExecution startWaited(final InboxRequest request, RecordContext.Snapshot pollContext, Inbox inbox,
+                                       final File directory, RunChannel.Action<BundleExecution> start) {
+        BundleExecution execution;
+        String failure;
+        try {
+            execution = RunChannel.during(RunOrigin.INBOX, request.getId(), start);
+            failure = execution == null ? "run not started" : null;
+        } catch (CommandException | RuntimeException e) {
+            execution = null;
+            failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        }
+        if (execution == null) {
+            InboxPoller.record(pollContext, "failed", request, failure, inbox);
+            InboxResult.failed(request, InboxResult.REASON_COMMAND_FAILED).with("detail", failure).writeTo(directory);
+            return null;
+        }
+        execution.addCompletionListener(new BundleExecution.CompletionListener() {
+            @Override
+            public void completed(BundleExecution ended, boolean discarded) {
+                answerWaited(request, ended, discarded, directory);
+            }
+        });
+        return execution;
+    }
+
+    /** The name a waited request's one-step run is recorded with: the request's own id. */
+    static String waitedRunName(InboxRequest request) {
+        return "inbox-request-" + request.getId();
+    }
+
+    /**
+     * The one-step run of a waited request: the request's own command line, at once. The run may
+     * go on with its operator dead, since a step such as {@code respawn} is asked of a dead
+     * player, and its own failure, not the operator's death, is what answers the request.
+     */
+    static BundleDefinition waitedBundle(InboxRequest request, String line) {
+        return new BundleDefinition(waitedRunName(request), null, true, false, false, null, true,
+                java.util.Collections.singletonList(new BundleCommand(line, 0)));
+    }
+
+    /**
+     * Writes the result of a waited request from its one-step run: {@code done} when the step and
+     * its wait passed; otherwise {@code failed} with {@code serverStopped}, {@code senderLost} or
+     * {@code commandFailed}, the step's failure key in {@code key} and its detail in
+     * {@code detail}, as the run's first failure names them.
+     */
+    static void answerWaited(InboxRequest request, BundleExecution execution, boolean discarded, File directory) {
+        boolean senderLost = execution.isSenderLost();
+        boolean clean = !discarded && !senderLost && execution.getFailed() == 0;
+        InboxResult result = clean ? InboxResult.done(request)
+                : InboxResult.failed(request, discarded ? InboxResult.REASON_SERVER_STOPPED
+                        : senderLost ? InboxResult.REASON_SENDER_LOST : InboxResult.REASON_COMMAND_FAILED);
+        String firstFailure = execution.getFirstFailure();
+        String detail = execution.getFirstFailureDetail() != null ? execution.getFirstFailureDetail() : firstFailure;
+        result.with("waited", Boolean.TRUE)
+                .with("durationTicks", execution.getDurationTicks())
+                .with("key", clean ? null : execution.getFirstFailureKey())
+                .with("detail", clean ? null : detail)
+                .writeTo(directory);
     }
 
     /**

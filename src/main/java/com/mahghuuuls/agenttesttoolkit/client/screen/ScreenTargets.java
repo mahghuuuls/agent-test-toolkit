@@ -136,6 +136,32 @@ public final class ScreenTargets {
         return null;
     }
 
+    /** Where a screen wait stands after one look at the open screen. */
+    public enum WaitState {
+        /** A matching screen is open: the wait is done. */
+        MATCHED,
+        /** Not yet, and ticks are left. */
+        WAITING,
+        /** No matching screen came within the wait's ticks. */
+        TIMED_OUT
+    }
+
+    /**
+     * A screen wait's state: matched when the open screen (class and superclasses, most specific
+     * first; empty or null for none) is the expected class or a subclass of it, by the rule of
+     * {@code expect=} ({@link #screenRefusal}), or is any screen when none is expected; else timed
+     * out once the ticks waited reach the wait's ticks; else waiting. A match on the last tick
+     * still counts.
+     *
+     * @param waited the client ticks since the wait was taken, 0 when it is taken
+     */
+    public static WaitState screenWait(List<String> hierarchy, String expect, int waited, int ticks) {
+        if (screenRefusal(hierarchy, expect) == null) {
+            return WaitState.MATCHED;
+        }
+        return waited >= ticks ? WaitState.TIMED_OUT : WaitState.WAITING;
+    }
+
     /**
      * What a button lookup found: the shown button to click or the refusal, as {@link Pick}
      * gives it, and beside it what matched of any visibility, so a {@code noButton} refusal can

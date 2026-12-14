@@ -2,6 +2,8 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.command.sub.ClientRequestGate.Facts;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ClientRequestGate.Refusal;
+import com.mahghuuuls.agenttesttoolkit.inbox.ClientWaitOptions;
+import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import org.junit.jupiter.api.DisplayName;
@@ -11,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The 1.13.0 words of the client steps, from what a person types to the gate: a hover holding
@@ -70,6 +73,43 @@ class VersionThirteenGateTest {
             assertNotNull(other.detail, line);
         }
         assertNotNull(ClientStepRoute.of("tooltip 0 shift".split(" ")), "the bare word is a step");
+    }
+
+    @Test
+    @DisplayName("focus gained force=true needs a 1.13.0 client; focus gained without it keeps its version")
+    void forcedFocusNeeds1130() {
+        ClientRequestGate.Step forced = gateStep("focus gained force=true");
+        assertArrayEquals(ToolkitChannel.VERSION_1_13_0, ClientRequestGate.neededVersion(forced));
+        assertEquals(Refusal.CLIENT_TOO_OLD, ClientRequestGate.refusal(forced, client("1.12.0")));
+        assertNull(ClientRequestGate.refusal(forced, client("1.13.0")));
+        ClientRequestGate.Step plain = gateStep("focus gained");
+        assertTrue(!java.util.Arrays.equals(ToolkitChannel.VERSION_1_13_0, ClientRequestGate.neededVersion(plain)),
+                "a plain focus gained keeps its version");
+        assertNull(ClientRequestGate.refusal(plain, client("1.12.0")));
+        assertNull(ClientStepRoute.of("focus lost force=true".split(" ")), "force is only for focus gained");
+        assertNull(ClientStepRoute.of("focus gained force=false".split(" ")), "force takes only true");
+    }
+
+    @Test
+    @DisplayName("the screen wait of await screen needs a 1.13.0 client and is no typed step")
+    void screenWaitNeeds1130() {
+        ClientWaitOptions.ScreenAwait await = ClientWaitOptions.parseScreenAwait(
+                "await screen net.minecraft.client.gui.GuiChat 40".split(" "));
+        ClientStepRoute route = ClientStepRoute.screenWait(await);
+        assertEquals(ScreenOptions.SCREEN_WAIT, route.step);
+        assertEquals(java.util.Arrays.asList("screenWait", "net.minecraft.client.gui.GuiChat", "ticks=40"),
+                route.screen.toWords());
+        assertTrue(route.waits(), "it waits in its bundle");
+        assertEquals(60, route.wait.getWaitTicks(), "the client's ticks and the allowance");
+        ClientRequestGate.Step step = route.gateStep(false);
+        assertArrayEquals(ToolkitChannel.VERSION_1_13_0, ClientRequestGate.neededVersion(step));
+        assertEquals(Refusal.CLIENT_TOO_OLD, ClientRequestGate.refusal(step, client("1.12.0")));
+        assertNull(ClientRequestGate.refusal(step, client("1.13.0")));
+        assertEquals("Alex (client toolkit 1.12.0, this step needs 1.13.0)",
+                ClientRequestGate.arguments(Refusal.CLIENT_TOO_OLD, "Alex", "1.12.0", step)[0]);
+        assertNull(ClientStepRoute.of("screenWait ticks=40".split(" ")), "never typed as a step");
+        assertNull(ClientRequestGate.refusal(step, new Facts(true, false, true, Boolean.TRUE, "1.13.0")),
+                "a dead player may wait for a screen");
     }
 
     @Test

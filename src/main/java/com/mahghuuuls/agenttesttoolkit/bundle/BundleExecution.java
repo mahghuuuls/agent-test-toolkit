@@ -105,6 +105,8 @@ public final class BundleExecution implements QuietScope.Run {
     private String firstFailure;
     /** The first failure's detail when it says more than its key; null otherwise. */
     private String firstFailureDetail;
+    /** The first failure's key, as the failure was recorded; null when it gave none or none failed. */
+    private String firstFailureKey;
 
     private final String bundleName;
     private final String hash;
@@ -288,6 +290,7 @@ public final class BundleExecution implements QuietScope.Run {
             String childName = child.getBundleName();
             String childFailure = child.getFirstFailure();
             String childFailureDetail = child.getFirstFailureDetail();
+            String childFailureKey = child.getFirstFailureKey();
             // A quiet child has already shown its own failure line; a second one here would say
             // the same failure twice.
             boolean childSaidIt = child.isQuiet();
@@ -295,7 +298,7 @@ public final class BundleExecution implements QuietScope.Run {
 
             if (childFailed) {
                 failed++;
-                noteFailure(childFailure != null ? childFailure : "nested bundle reported failures",
+                noteFailure(childFailureKey, childFailure != null ? childFailure : "nested bundle reported failures",
                         childFailureDetail);
                 listener.onCommandFailed(this, position - 1,
                         "devtool run " + childName, "nested bundle reported failures");
@@ -380,7 +383,7 @@ public final class BundleExecution implements QuietScope.Run {
                     listener.onCommandTolerated(this, waitIndex, command, key, CommandOutcome.SOURCE_DECLARED);
                 } else {
                     failed++;
-                    noteFailure(key, detail.equals(key) ? null : detail);
+                    noteFailure(key, key, detail.equals(key) ? null : detail);
                     listener.onCommandFailed(this, waitIndex, command, detail);
                     announceFailure(waitIndex, detail);
                     if (stopOnFailure) {
@@ -435,7 +438,7 @@ public final class BundleExecution implements QuietScope.Run {
                 }
                 failed++;
                 // The record's detail carries the step to run first; the key stays the failure's.
-                noteFailure(e.getKey(), e.getHint() == null ? null : e.getDetail());
+                noteFailure(e.getKey(), e.getKey(), e.getHint() == null ? null : e.getDetail());
                 listener.onCommandFailed(this, index, command.getCommand(), e.getDetail());
                 announceFailure(index, e.getKey());
                 if (stopOnFailure) {
@@ -488,7 +491,7 @@ public final class BundleExecution implements QuietScope.Run {
             }
 
             failed++;
-            noteFailure(outcome.getDetail());
+            noteFailure(outcome.getFailureKey(), outcome.getDetail(), null);
             listener.onCommandFailed(this, index, text, outcome.getDetail());
             announceFailure(index, outcome.getDetail());
 
@@ -529,7 +532,7 @@ public final class BundleExecution implements QuietScope.Run {
             senderLost = true;
         } else {
             failed++;
-            noteFailure(KEY_OPERATOR_DIED);
+            noteFailure(KEY_OPERATOR_DIED, KEY_OPERATOR_DIED, null);
             announceFailure(getLastDispatchedIndex(), KEY_OPERATOR_DIED);
         }
         stoppedEarly = true;
@@ -590,14 +593,12 @@ public final class BundleExecution implements QuietScope.Run {
                 detail);
     }
 
-    private void noteFailure(String detail) {
-        noteFailure(detail, null);
-    }
-
-    private void noteFailure(String detail, String fullDetail) {
+    /** @param key the failure's key, kept as data; null when it gave none */
+    private void noteFailure(String key, String detail, String fullDetail) {
         if (firstFailure == null) {
             firstFailure = detail;
             firstFailureDetail = fullDetail;
+            firstFailureKey = key;
         }
     }
 
@@ -612,6 +613,16 @@ public final class BundleExecution implements QuietScope.Run {
      */
     public String getFirstFailureDetail() {
         return firstFailureDetail;
+    }
+
+    /**
+     * The first failure's key, set where the failure was recorded: a wait's key (such as
+     * {@code devtool.wait.timeout}), a command's translation key, a placeholder's key, the
+     * operator's death, or a nested run's own first key. Null when none failed or the failure
+     * gave no key, as a command that threw.
+     */
+    public String getFirstFailureKey() {
+        return firstFailureKey;
     }
 
     /** Registers a listener told once when this execution ends. */

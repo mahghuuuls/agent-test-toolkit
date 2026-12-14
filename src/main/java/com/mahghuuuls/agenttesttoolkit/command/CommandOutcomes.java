@@ -134,7 +134,7 @@ public final class CommandOutcomes {
             return CommandOutcome.tolerated(translationKey, builtInNote(translationKey),
                     CommandOutcome.SOURCE_BUILT_IN);
         }
-        return CommandOutcome.failure(describe(translationKey));
+        return CommandOutcome.failure(describe(translationKey), translationKey);
     }
 
     /** The note says what was absent: no one matched, nothing was in the inventory, no effect was on. */

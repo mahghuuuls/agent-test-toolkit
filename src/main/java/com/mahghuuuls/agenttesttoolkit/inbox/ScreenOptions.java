@@ -42,6 +42,18 @@ public final class ScreenOptions {
             Arrays.asList(SCREEN, CLICK, SCROLL, TOOLTIP, HOVER, POINTER, TYPE, CONFIG));
 
     /**
+     * Wait until a screen is open that is a class, or any screen: the word the server sends for
+     * {@code client await screen}, which owns its bounds and its wait. Not among {@link #STEPS}
+     * and never read from typed words ({@link #read}): only the network message carries it
+     * ({@link #parse}).
+     */
+    public static final String SCREEN_WAIT = "screenWait";
+    /** A screen wait's ticks when not told: ten seconds. */
+    public static final int DEFAULT_SCREEN_WAIT_TICKS = 200;
+    /** The longest screen wait, in client ticks: ten minutes. */
+    public static final int MAX_SCREEN_WAIT_TICKS = 12000;
+
+    /**
      * The editing keys {@code type key=} names, in the order the usage text lists them. The one
      * list of their names: the client's table of their key codes covers exactly these.
      */
@@ -125,6 +137,8 @@ public final class ScreenOptions {
             "[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
     /** 1 to 999 without leading zeros; the bound is checked after. */
     private static final Pattern HOVER_TICKS = Pattern.compile("[1-9][0-9]{0,2}");
+    /** 1 to 99999 without leading zeros; {@link #isScreenWaitTicks} checks the bound after. */
+    private static final Pattern SCREEN_WAIT_TICKS = Pattern.compile("[1-9][0-9]{0,4}");
     /** A registry id as the game writes it: a namespace, a colon, a path. */
     private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     /** 1 to 999 without leading zeros; the bound is checked after. */
@@ -157,7 +171,7 @@ public final class ScreenOptions {
     private String expect = "";
     /** For a click: {@code queue} or {@code direct}; empty for the client's default. */
     private String route = "";
-    /** For a hover: its ticks. */
+    /** For a hover or a screen wait: its ticks. */
     private int ticks = DEFAULT_HOVER_TICKS;
     /** For a hover: the expected tooltip item, {@code none}, or empty for no expectation. */
     private String item = "";
@@ -181,18 +195,57 @@ public final class ScreenOptions {
         this.step = step;
     }
 
-    /** True for a word that may start a screen step; {@code tooltip} is one only with {@code container}. */
+    /**
+     * True for a word that may start a screen step as the network message carries it, the screen
+     * wait included; {@code tooltip} is one only with {@code container}.
+     */
     public static boolean isStep(String word) {
-        return word != null && STEPS.contains(word);
+        return word != null && (STEPS.contains(word) || SCREEN_WAIT.equals(word));
     }
 
     /**
-     * Parses the words after {@code client}. Null when they do not form one screen step,
-     * including a {@code tooltip} without {@code container}, which is the inventory view's, and a
-     * probe without an expected item ({@link #read} names that one).
+     * Parses the words of a screen message, as the server sends them: null when they do not form
+     * one screen step, including a {@code tooltip} without {@code container}, which is the
+     * inventory view's, and a probe without an expected item ({@link #read} names that one). The
+     * screen wait is read here too, since only the server sends it.
      */
     public static ScreenOptions parse(String[] words) {
+        if (words != null && words.length > 0 && SCREEN_WAIT.equals(words[0])) {
+            return readWords(words);
+        }
         return read(words).options;
+    }
+
+    /**
+     * The screen wait {@code client await screen} sends: until a screen is open that is this class
+     * or a subclass, or any screen for an empty class, for at most these client ticks. Null when
+     * the class is not a class name or the ticks are out of bounds.
+     *
+     * @param screenClass the full class name; empty for any screen
+     */
+    public static ScreenOptions screenWait(String screenClass, int ticks) {
+        if (screenClass == null || ticks < 1 || ticks > MAX_SCREEN_WAIT_TICKS
+                || (!screenClass.isEmpty() && !isClassName(screenClass))) {
+            return null;
+        }
+        ScreenOptions options = new ScreenOptions(SCREEN_WAIT);
+        options.expect = screenClass;
+        options.ticks = ticks;
+        return options;
+    }
+
+    /**
+     * A screen wait's ticks as written: 1 to {@link #MAX_SCREEN_WAIT_TICKS}, without leading zeros.
+     * The one owner of the word and its bound, for the message and for {@code client await screen}.
+     */
+    public static boolean isScreenWaitTicks(String word) {
+        return word != null && SCREEN_WAIT_TICKS.matcher(word).matches()
+                && Integer.parseInt(word) <= MAX_SCREEN_WAIT_TICKS;
+    }
+
+    /** A full class name as {@code expect=} takes it: dotted Java names, at most {@link #MAX_CLASS_NAME} characters. */
+    public static boolean isClassName(String value) {
+        return value != null && value.length() <= MAX_CLASS_NAME && CLASS_NAME.matcher(value).matches();
     }
 
     /**
@@ -217,6 +270,10 @@ public final class ScreenOptions {
 
     /** Reads the words after {@code client} once: the step, or why it is refused. */
     public static Reading read(String[] words) {
+        if (words != null && words.length > 0 && SCREEN_WAIT.equals(words[0])) {
+            // Typed words never name the server's own screen wait; client await screen does.
+            return new Reading(null, null);
+        }
         // Before the parse, which would only say that the word is not an option.
         String bareWord = PlayerActionOptions.bareWordDetail(words);
         if (bareWord != null) {
@@ -275,6 +332,17 @@ public final class ScreenOptions {
 
     private int readPositional(String[] words) {
         if (SCREEN.equals(step)) {
+            return 1;
+        }
+        if (SCREEN_WAIT.equals(step)) {
+            ticks = DEFAULT_SCREEN_WAIT_TICKS;
+            if (words.length > 1 && words[1].indexOf('=') < 0) {
+                if (!isClassName(words[1])) {
+                    return -1;
+                }
+                expect = words[1];
+                return 2;
+            }
             return 1;
         }
         if (TYPE.equals(step)) {
@@ -509,6 +577,14 @@ public final class ScreenOptions {
     }
 
     private boolean readOption(String key, String value) {
+        if (SCREEN_WAIT.equals(step)) {
+            // Only its ticks: a wait acts on nothing, so it takes no delay and no picture.
+            if (!OPTION_TICKS.equals(key) || !isScreenWaitTicks(value)) {
+                return false;
+            }
+            ticks = Integer.parseInt(value);
+            return true;
+        }
         if (SCREEN.equals(step)) {
             // Describing the screen acts on nothing, so it takes no wait and no picture.
             return false;
@@ -585,6 +661,15 @@ public final class ScreenOptions {
     public List<String> toWords() {
         List<String> words = new ArrayList<String>();
         words.add(step);
+        if (SCREEN_WAIT.equals(step)) {
+            // The class as a bare word and the ticks always written, so the client never reads
+            // another default for them.
+            if (!expect.isEmpty()) {
+                words.add(expect);
+            }
+            words.add(OPTION_TICKS + "=" + ticks);
+            return words;
+        }
         if (POINTER.equals(step)) {
             words.add(pointerAction);
         } else if (HOVER.equals(step)) {
@@ -659,7 +744,7 @@ public final class ScreenOptions {
      * change nothing in the world, and the death screen is a screen like any other for them.
      */
     public static boolean needsLivingPlayer(String step) {
-        return !SCREEN.equals(step) && !HOVER.equals(step) && !POINTER.equals(step);
+        return !SCREEN.equals(step) && !HOVER.equals(step) && !POINTER.equals(step) && !SCREEN_WAIT.equals(step);
     }
 
     public String getStep() {
@@ -731,7 +816,7 @@ public final class ScreenOptions {
         return route;
     }
 
-    /** For a hover: its length in client ticks. */
+    /** For a hover or a screen wait: its length in client ticks. */
     public int getTicks() {
         return ticks;
     }

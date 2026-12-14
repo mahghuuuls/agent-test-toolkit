@@ -79,7 +79,8 @@ class PackageRulesTest {
             "wait/RandomTickRule.java", "hold/HoldDrift.java", "wait/RandomTickTally.java",
             "observe/OwnerRule.java", "observe/RemovalReason.java", "observe/SpawnFields.java",
             "observe/TravelMemory.java", "observe/damage/ImpactMemory.java", "inbox/ServerInboxRules.java",
-            "inspect/AttributeLimits.java"};
+            "inspect/AttributeLimits.java", "client/menu/JoinEnded.java", "wait/ClientReadiness.java",
+            "client/ForcedFocusRule.java", "client/screen/ScreenWait.java"};
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -124,6 +125,14 @@ class PackageRulesTest {
     /** The input steps' backends: the pointer, the two queues, and the keyboard's key state. */
     private static final Set<String> INPUT_LIBRARY_OWNERS = new HashSet<String>(Arrays.asList(
             "client/Pointer.java", "client/KeyQueue.java", "client/MouseQueue.java", "client/RawKeys.java"));
+
+    /**
+     * A write of the game's own focus field. One owner, the forced focus, so its flag and the
+     * field cannot disagree and no other code moves the game's focus behind the window's back;
+     * the {@code focus lost} step goes through the game's own call instead.
+     */
+    private static final Pattern GAME_FOCUS_WRITE = Pattern.compile("\\binGameHasFocus\\s*=(?!=)");
+    private static final String GAME_FOCUS_OWNER = "client/ForcedFocus.java";
 
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
@@ -179,6 +188,9 @@ class PackageRulesTest {
         }
         if (!INPUT_LIBRARY_OWNERS.contains(unixPath) && INPUT_LIBRARY_STATE.matcher(code).find()) {
             out.add(unixPath + ": reaches an input library's own state outside its backend");
+        }
+        if (!GAME_FOCUS_OWNER.equals(unixPath) && GAME_FOCUS_WRITE.matcher(code).find()) {
+            out.add(unixPath + ": writes the game's focus outside " + GAME_FOCUS_OWNER);
         }
         if (!BRIDGE_ACCESS.equals(unixPath) && BRIDGE_LOOKUP.matcher(code).find()) {
             out.add(unixPath + ": asks Integrations for the Baubles bridge instead of " + BRIDGE_ACCESS);
@@ -239,7 +251,7 @@ class PackageRulesTest {
         assertEquals(new ArrayList<String>(), found);
         // The paths were read as the rules name them, so the rules were applied at all.
         assertTrue(clientFiles >= 5, "client files reached: " + clientFiles);
-        assertTrue(pureFiles >= 59, "pure files reached: " + pureFiles);
+        assertTrue(pureFiles >= 63, "pure files reached: " + pureFiles);
         assertTrue(new File(MAIN, "inbox/PlayerActionOptions.java").isFile(), "a pure class the list names exists");
     }
 
@@ -377,5 +389,17 @@ class PackageRulesTest {
                 "the spawn fields are built from plain values");
         assertFalse(violations("fixture/FixtureOwnership.java", "import net.minecraft.entity.Entity;").isEmpty(),
                 "the fixture decision, the copied-tag cases with it, stays pure");
+        assertFalse(violations("client/menu/JoinEnded.java", "import net.minecraft.client.Minecraft;").isEmpty(),
+                "the join's end stays pure");
+        assertFalse(violations("wait/ClientReadiness.java", "import net.minecraft.entity.player.EntityPlayerMP;")
+                .isEmpty(), "the client's readiness stays pure");
+        assertFalse(violations("client/ForcedFocusRule.java", "import net.minecraft.client.Minecraft;").isEmpty(),
+                "the forced focus rule stays pure");
+        assertFalse(violations("client/InputSteps.java", "mc.inGameHasFocus = true;").isEmpty(),
+                "only the forced focus writes the game's focus");
+        assertTrue(violations("client/ForcedFocus.java", "mc.inGameHasFocus = true;").isEmpty(),
+                "the forced focus may");
+        assertTrue(violations("client/PlayerInput.java", "boolean f = mc.inGameHasFocus == true;").isEmpty(),
+                "reading it is no write");
     }
 }

@@ -63,6 +63,8 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     private final ClientActionExecutor executor;
     private final ScreenshotTaker screenshots;
     private final HeldInputs held = new HeldInputs(this);
+    /** The test-only forced game focus, whose state every record carries in {@code forcedFocus}. */
+    private final ForcedFocus forcedFocus = new ForcedFocus();
     private final InputSteps steps;
     private final ScreenSteps screens;
 
@@ -92,7 +94,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     public PlayerInput(ClientActionExecutor executor, ScreenshotTaker screenshots, HudHeights hudHeights) {
         this.executor = executor;
         this.screenshots = screenshots;
-        this.steps = new InputSteps(held, this, hudHeights);
+        this.steps = new InputSteps(held, this, hudHeights, forcedFocus);
         this.screens = new ScreenSteps(this, held, screenshots);
     }
 
@@ -121,6 +123,8 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     public void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
         if (event.phase == TickEvent.Phase.START) {
+            // First: a forced focus that ends now leaves the game's focus as the holds then read it.
+            forcedFocus.tickStart(mc);
             screens.tickStart(mc);
             held.tickStart(mc);
             return;
@@ -154,8 +158,9 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         }
         Asked asked;
         while ((asked = incoming.poll()) != null) {
-            if (waiting != null) {
-                // A newer action of any kind takes the waiting one's place.
+            if (waiting != null && HoldRelease.replacesDelayed(asked.step())) {
+                // A newer action of any kind takes the waiting one's place; a screen wait, which
+                // acts on nothing, leaves it to act.
                 finish(mc, waiting, "refused", REASON_REPLACED, screenName(mc.currentScreen), null,
                         new LinkedHashMap<String, String>());
                 waiting = null;
@@ -198,12 +203,15 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
 
     /**
      * A screen about to open, after every other listener chose it: the game's pointer lets go of
-     * another screen before the game can take the mouse for play. Heard also when cancelled, and
-     * then ignored: a cancelled opening leaves the open screen, so the pointer stays on it.
+     * another screen before the game can take the mouse for play, and a forced focus ends before
+     * the game opens the screen, so the game finds no focus to give up and leaves the real cursor
+     * where it is. Heard also when cancelled, and then ignored: a cancelled opening leaves the open
+     * screen, so the pointer stays on it.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public void onScreenOpening(net.minecraftforge.client.event.GuiOpenEvent event) {
         if (!event.isCanceled()) {
+            forcedFocus.screenOpening(Minecraft.getMinecraft(), event.getGui());
             screens.screenOpening(event.getGui());
         }
     }
@@ -492,6 +500,11 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
             fields.put("delay", String.valueOf(asked.delay()));
         }
         fields.put("focus", String.valueOf(Display.isActive()));
+        // Beside the window's focus: the game's own, which a mod reading its keys only while the
+        // game has focus goes by, and whether the toolkit forced it. Reported only to a 1.13.0
+        // server, which reads them.
+        fields.put("gameFocus", String.valueOf(mc.inGameHasFocus));
+        fields.put("forcedFocus", String.valueOf(forcedFocus.isForced()));
         boolean noPicture = asked.noPictureComing(result, fields);
         if (noPicture) {
             fields.put("picture", "notAsked");
@@ -533,7 +546,9 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
             reported = new LinkedHashMap<String, String>(fields);
             reported.remove("picture");
         }
-        return ClientActionReport.fieldsFor(serverVersion,
-                TooltipLines.forReport(reported, ClientActionReport.MAX_FIELDS));
+        // The fields this server does not read come out before a long tooltip's lines are cut to
+        // fit, so an older server keeps every line it was sent before the newer fields existed.
+        return TooltipLines.forReport(ClientActionReport.fieldsFor(serverVersion, reported),
+                ClientActionReport.MAX_FIELDS);
     }
 }

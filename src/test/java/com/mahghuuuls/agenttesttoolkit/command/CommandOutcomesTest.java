@@ -24,6 +24,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CommandOutcomesTest {
 
     @Test
+    @DisplayName("a failure keeps its translation key as data, beside the words that describe it")
+    void failureKeepsKey() {
+        CommandOutcome failed = CommandOutcomes.classify(0, "devtool.client.noClient", null, "devtool", new String[0]);
+        assertFalse(failed.succeeded());
+        assertEquals("devtool.client.noClient", failed.getFailureKey());
+        assertEquals("no such command",
+                CommandOutcomes.classify(0, CommandOutcomes.KEY_COMMAND_NOT_FOUND, null, "x", new String[0]).getDetail());
+        assertEquals(CommandOutcomes.KEY_COMMAND_NOT_FOUND,
+                CommandOutcomes.classify(0, CommandOutcomes.KEY_COMMAND_NOT_FOUND, null, "x", new String[0]).getFailureKey(),
+                "the key survives the words being rewritten");
+        assertEquals(null, CommandOutcome.success().getFailureKey());
+    }
+
+    @Test
     @DisplayName("any successful execution is a success")
     void positiveCountSucceeds() {
         assertTrue(CommandOutcomes.classify(1, null).succeeded());

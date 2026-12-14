@@ -35,15 +35,18 @@ public final class ClientReports {
     /** At most this many steps are remembered per player; the oldest are forgotten first. */
     public static final int MAX_STEPS = 64;
 
-    /** One answer from the client: its result, its reason, and its fields. */
+    /** One answer from the client: its result, its reason, the screen open as it answered, and its fields. */
     static final class Report {
         final String result;
         final String reason;
+        /** The open screen's class as the client answered, {@code none} for no screen; null when not said. */
+        final String screen;
         final Map<String, String> fields;
 
-        Report(String result, String reason, Map<String, String> fields) {
+        Report(String result, String reason, String screen, Map<String, String> fields) {
             this.result = result;
             this.reason = reason == null || reason.isEmpty() ? null : reason;
+            this.screen = screen == null || screen.isEmpty() ? null : screen;
             this.fields = fields == null ? Collections.<String, String>emptyMap()
                     : Collections.unmodifiableMap(new LinkedHashMap<String, String>(fields));
         }
@@ -155,7 +158,7 @@ public final class ClientReports {
                 // step its step and request tick, since those answers carry no token.
                 reported(player.getUniqueID(), ClientCapabilities.answerKey(report.getStep(),
                         report.getRequestTick(), report.getToken()), report.getResult(), report.getReason(),
-                        report.getFields());
+                        report.getScreen(), report.getFields());
             }
         });
     }
@@ -221,12 +224,18 @@ public final class ClientReports {
      */
     static synchronized void reported(UUID player, String token, String result, String reason,
                                       Map<String, String> fields) {
+        reported(player, token, result, reason, null, fields);
+    }
+
+    /** As above, with the open screen's class the client answered with, which a screen wait's record names. */
+    static synchronized void reported(UUID player, String token, String result, String reason, String screen,
+                                      Map<String, String> fields) {
         settleStepPicture(player, token, result, reason, fields);
         Step step = step(player, token);
         if (step == null) {
             return;
         }
-        Report report = new Report(result, reason, fields);
+        Report report = new Report(result, reason, screen, fields);
         if (step.first == null) {
             step.first = report;
         }

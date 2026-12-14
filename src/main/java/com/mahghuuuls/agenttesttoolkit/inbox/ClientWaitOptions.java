@@ -69,6 +69,8 @@ public final class ClientWaitOptions {
     private final String expect;
     /** {@code waitTicks=} was given, so no step's own default replaces it. */
     private boolean ticksGiven;
+    /** {@code wait=} was written, not only implied by {@code expect=}. */
+    private boolean waitGiven;
 
     private ClientWaitOptions(String[] words, String wait, int waitTicks, String expect) {
         this.words = words;
@@ -143,6 +145,7 @@ public final class ClientWaitOptions {
         ClientWaitOptions options = new ClientWaitOptions(kept.toArray(new String[0]), wait,
                 ticks == null ? DEFAULT_WAIT_TICKS : Integer.parseInt(ticks), expect);
         options.ticksGiven = ticks != null;
+        options.waitGiven = seen.contains(OPTION_WAIT);
         return options;
     }
 
@@ -157,7 +160,102 @@ public final class ClientWaitOptions {
             return this;
         }
         int ticks = Math.min(MAX_WAIT_TICKS, Math.max(DEFAULT_WAIT_TICKS, units + delay + TYPE_WAIT_MARGIN));
-        return new ClientWaitOptions(words, wait, ticks, expect);
+        ClientWaitOptions typing = new ClientWaitOptions(words, wait, ticks, expect);
+        typing.waitGiven = waitGiven;
+        return typing;
+    }
+
+    /**
+     * Whether these options make a single inbox request wait for the client's answer: an explicit
+     * {@code wait=started} or {@code wait=done} on a step that takes it in a bundle. Such a request
+     * is answered when its wait ends; any other is answered at dispatch, as before, so a request
+     * with only {@code expect=} or {@code wait=server} is still refused outside a bundle.
+     */
+    public boolean waitsForInboxAnswer() {
+        return waitGiven && (STARTED.equals(wait) || DONE.equals(wait));
+    }
+
+    /** The word after {@code await} that makes it the screen wait, read before the hold form. */
+    public static final String SCREEN = "screen";
+    /**
+     * Ticks a run gives a screen wait beyond the client's own, so the client's answer, its
+     * timeout included, reaches the server before the run gives up: the same room a run gives a
+     * hold beyond its ticks.
+     */
+    public static final int SCREEN_WAIT_ALLOWANCE_TICKS = 20;
+
+    /** The words of {@code client await screen [class] [timeoutTicks]}. */
+    public static final class ScreenAwait {
+        private final String screenClass;
+        private final int ticks;
+
+        ScreenAwait(String screenClass, int ticks) {
+            this.screenClass = screenClass;
+            this.ticks = ticks;
+        }
+
+        /** The full class name the open screen must be or extend; empty for any screen. */
+        public String getScreenClass() {
+            return screenClass;
+        }
+
+        /** The client ticks the wait lasts. */
+        public int getTicks() {
+            return ticks;
+        }
+    }
+
+    /**
+     * Whether these words, the step first in lower case, are {@code await screen ...}: read
+     * before {@link #parseAwait}, so {@code screen} is never taken as a key binding's name.
+     */
+    public static boolean isScreenAwait(String[] words) {
+        return words != null && words.length >= 2 && AWAIT.equals(words[0]) && SCREEN.equals(words[1]);
+    }
+
+    /**
+     * Parses {@code await screen [class] [timeoutTicks]}: a full class name (the screen or a
+     * superclass of it), then ticks from 1 to {@link ScreenOptions#MAX_SCREEN_WAIT_TICKS}, both
+     * optional, {@link ScreenOptions#DEFAULT_SCREEN_WAIT_TICKS} by default. Null when wrong.
+     */
+    public static ScreenAwait parseScreenAwait(String[] words) {
+        if (!isScreenAwait(words) || words.length > 4) {
+            return null;
+        }
+        String screenClass = "";
+        int ticks = ScreenOptions.DEFAULT_SCREEN_WAIT_TICKS;
+        int next = 2;
+        // A class name never starts with a digit, so a word is the class or else the ticks.
+        if (next < words.length && ScreenOptions.isClassName(words[next])) {
+            screenClass = words[next];
+            next++;
+        }
+        if (next < words.length) {
+            if (!ScreenOptions.isScreenWaitTicks(words[next])) {
+                return null;
+            }
+            ticks = Integer.parseInt(words[next]);
+            next++;
+        }
+        return next == words.length ? new ScreenAwait(screenClass, ticks) : null;
+    }
+
+    /** The run's time limit for a screen wait of this many client ticks: those and the allowance. */
+    public static int screenAwaitTimeout(int ticks) {
+        return ticks + SCREEN_WAIT_ALLOWANCE_TICKS;
+    }
+
+    /**
+     * The options of the screen wait's own step: it waits for the client's final answer, for the
+     * given ticks, which may be longer than {@link #MAX_WAIT_TICKS} since the screen wait's
+     * bounds are its own.
+     *
+     * @param words the screen wait's words as the client reads them
+     */
+    public static ClientWaitOptions forScreenWait(String[] words, int waitTicks) {
+        ClientWaitOptions options = new ClientWaitOptions(words.clone(), DONE, waitTicks, "");
+        options.ticksGiven = true;
+        return options;
     }
 
     /** Whether the step these words start takes {@code wait}: every acting step but a key's release and focus. */

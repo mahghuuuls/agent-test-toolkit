@@ -54,7 +54,7 @@ final class ChannelAnswer {
     /**
      * @param step          the request's step
      * @param stepUnderWay  one of the channel's own steps is under way (a {@code connect}, {@code open} or
-     *                      {@code create} until the player is in the world, among others)
+     *                      {@code create} until the join has ended and no joining screen is open, among others)
      * @param leaveUnderWay the toolkit is leaving the world: a reconnect, a {@code client quit}, or a
      *                      channel quit
      * @param worldOpen     a world is open

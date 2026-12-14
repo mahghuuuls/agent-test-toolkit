@@ -129,6 +129,19 @@ final class ClientStepRoute {
                 ? new ClientStepRoute(Message.LIFECYCLE, step, null, null, null, wait) : null;
     }
 
+    /**
+     * The route of {@code client await screen}: the screen message's screen wait, which the client
+     * answers {@code done} once a matching screen is open or {@code failed} when its ticks run out,
+     * and which waits in its bundle for that answer up to the client's ticks and an allowance
+     * ({@link ClientWaitOptions#screenAwaitTimeout}), so the client's own answer comes first.
+     */
+    static ClientStepRoute screenWait(ClientWaitOptions.ScreenAwait await) {
+        ScreenOptions screen = ScreenOptions.screenWait(await.getScreenClass(), await.getTicks());
+        String[] words = screen.toWords().toArray(new String[0]);
+        return new ClientStepRoute(Message.SCREEN, ScreenOptions.SCREEN_WAIT, screen, null, null,
+                ClientWaitOptions.forScreenWait(words, ClientWaitOptions.screenAwaitTimeout(await.getTicks())));
+    }
+
     /** The {@code message} of the error record of words refused with a detail. */
     static final String REFUSED_MESSAGE = "Client step refused: badArguments";
 
@@ -202,7 +215,7 @@ final class ClientStepRoute {
             case SCREEN:
                 return ClientRequestGate.Step.screenStep(screen);
             case INPUT:
-                return ClientRequestGate.Step.newStep(step);
+                return ClientRequestGate.Step.inputStep(input);
             case PLAYER_ACTION:
                 return ClientRequestGate.Step.playerAction(step, action.getScreenshotHide());
             default:

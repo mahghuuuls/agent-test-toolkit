@@ -61,9 +61,16 @@ final class ClientRequestGate {
         final boolean probeGiven;
         /** A hover holds modifier keys, words only a 1.13.0 client parses. */
         final boolean hoverKeysGiven;
+        /** A {@code focus gained} forces the game's focus ({@code force=true}), a word only a 1.13.0 client parses. */
+        final boolean forceGiven;
 
         private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
                      boolean hoverKeysGiven) {
+            this(name, kind, logout, hide, routeGiven, probeGiven, hoverKeysGiven, false);
+        }
+
+        private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
+                     boolean hoverKeysGiven, boolean forceGiven) {
             this.name = name;
             this.kind = kind;
             this.logout = logout;
@@ -71,6 +78,7 @@ final class ClientRequestGate {
             this.routeGiven = routeGiven;
             this.probeGiven = probeGiven;
             this.hoverKeysGiven = hoverKeysGiven;
+            this.forceGiven = forceGiven;
         }
 
         static Step lifecycle(String name, boolean logout) {
@@ -89,6 +97,11 @@ final class ClientRequestGate {
 
         static Step newStep(String name) {
             return new Step(name, Kind.NEW_STEP, false, "", false, false, false);
+        }
+
+        /** An input step, whose words decide the version it needs: {@code force=true} on {@code focus gained}. */
+        static Step inputStep(InputOptions options) {
+            return new Step(options.getStep(), Kind.NEW_STEP, false, "", false, false, false, options.isForce());
         }
 
         /** A step on the open screen, whose words decide the version it needs. */
@@ -150,6 +163,13 @@ final class ClientRequestGate {
     static final java.util.List<String> STEPS_FROM_1_12_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList(InputOptions.CAMERA, InputOptions.HUD));
 
+    /**
+     * The steps that only a 1.13.0 client parses, refused at once to an older one for the same
+     * reason: the screen wait that {@code client await screen} sends.
+     */
+    static final java.util.List<String> STEPS_FROM_1_13_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList(ScreenOptions.SCREEN_WAIT));
+
     private ClientRequestGate() {
     }
 
@@ -158,14 +178,15 @@ final class ClientRequestGate {
      * message only 1.9.0 reads, and a hover, the pointer, typing, a config screen and a click that
      * names its route the words
      * only 1.11.0 parses, and the camera read, the HUD heights' switch and a probe hover the words
-     * only 1.12.0 parses, and a hover holding modifier keys the words only 1.13.0 parses; a player
+     * only 1.12.0 parses, and a hover holding modifier keys, a forced focus and the screen wait the
+     * words only 1.13.0 parses; a player
      * action needs 1.7.0, or what its screenshot's {@code hide} needs when that is more; a
      * reconnect's logout 1.7.0; a quit 1.5.0; any other step the first version.
      */
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
-                if (step.hoverKeysGiven) {
+                if (step.hoverKeysGiven || step.forceGiven || STEPS_FROM_1_13_0.contains(step.name)) {
                     return ToolkitChannel.VERSION_1_13_0;
                 }
                 if (STEPS_FROM_1_12_0.contains(step.name) || step.probeGiven) {

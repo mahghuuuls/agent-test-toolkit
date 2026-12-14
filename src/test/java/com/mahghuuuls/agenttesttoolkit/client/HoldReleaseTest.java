@@ -4,7 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** When a held input is released, and which reason wins when several hold at once. */
 class HoldReleaseTest {
@@ -52,6 +54,16 @@ class HoldReleaseTest {
         assertNull(HoldRelease.reason(true, true, false, true, true, false, 30, 60), "forward, 30 of 60");
         assertEquals("done", HoldRelease.reason(true, true, false, true, true, false, 30, 30), "sneak, 30 of 30");
         assertEquals("done", HoldRelease.reason(true, true, false, true, true, false, 60, 60), "forward, later");
+    }
+
+    @Test
+    @DisplayName("a screen wait neither ends a hold nor replaces a delayed action; every other step replaces it")
+    void screenWaitLeavesOthersAlone() {
+        assertEquals(HoldRelease.Ending.NONE, HoldRelease.ending("screenWait", "", false, true));
+        assertFalse(HoldRelease.replacesDelayed("screenWait"), "client use delay=10 then await screen keeps the use");
+        for (String step : new String[] {"use", "attack", "screen", "click", "key", "focus", "hover", "keys"}) {
+            assertTrue(HoldRelease.replacesDelayed(step), step);
+        }
     }
 
     @Test

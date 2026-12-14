@@ -353,6 +353,7 @@ class BundleWaitTest {
         assertTrue(execution.isStoppedEarly());
         assertTrue(condition.ended, "the condition is told the wait is over");
         assertEquals("devtool.client.actionFailed", execution.getFirstFailure());
+        assertEquals("devtool.client.actionFailed", execution.getFirstFailureKey(), "the key is kept as data");
         assertEquals("devtool.client.actionFailed: result=refused reason=screenOpen", execution.getFirstFailureDetail());
         String await = records("AWAIT").get(0);
         assertTrue(await.contains("outcome=failed"), await);

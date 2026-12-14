@@ -32,11 +32,14 @@ final class InputSteps {
     private final HeldInputs held;
     private final HeldInputs.Records records;
     private final HudHeights hudHeights;
+    /** The forced game focus, which {@code focus gained force=true} sets and {@code focus lost} ends. */
+    private final ForcedFocus forcedFocus;
 
-    InputSteps(HeldInputs held, HeldInputs.Records records, HudHeights hudHeights) {
+    InputSteps(HeldInputs held, HeldInputs.Records records, HudHeights hudHeights, ForcedFocus forcedFocus) {
         this.held = held;
         this.records = records;
         this.hudHeights = hudHeights;
+        this.forcedFocus = forcedFocus;
     }
 
     /** @param screenOpen a screen is open, or about to open from an action asked this tick */
@@ -57,7 +60,7 @@ final class InputSteps {
             return;
         }
         if (InputOptions.FOCUS.equals(step)) {
-            focus(mc, asked, options, screen);
+            focus(mc, asked, options, screen, screenOpen);
             return;
         }
         if (InputOptions.CAMERA.equals(step)) {
@@ -339,13 +342,25 @@ final class InputSteps {
 
     /**
      * What the game does when its window loses or regains focus, without touching the window:
-     * the real window keeps its focus, so a mod that asks the window itself sees no change.
+     * the real window keeps its focus, so a mod that asks the window itself sees no change. With
+     * {@code force=true}, {@code focus gained} sets the game's own focus in a window that has
+     * none ({@link ForcedFocus}), refused with a screen open or the pause on lost focus on.
+     *
+     * @param screenOpen a screen is open, or about to open from an action asked this tick
      */
-    private void focus(Minecraft mc, Asked asked, InputOptions options, String screen) {
+    private void focus(Minecraft mc, Asked asked, InputOptions options, String screen, boolean screenOpen) {
         Map<String, String> fields = new LinkedHashMap<String, String>();
         fields.put("emulated", "true");
         fields.put("windowChanged", "false");
-        if (InputOptions.FOCUS_GAINED.equals(options.getMode())) {
+        if (InputOptions.FOCUS_GAINED.equals(options.getMode()) && options.isForce()) {
+            String refusal = forcedFocus.force(mc, screenOpen);
+            if (refusal != null) {
+                refuse(mc, asked, refusal, fields);
+                return;
+            }
+            // The game has its focus again, as a gained focus would give it, without the window.
+            held.gainFocus();
+        } else if (InputOptions.FOCUS_GAINED.equals(options.getMode())) {
             if (!Display.isActive()) {
                 refuse(mc, asked, REASON_NO_REAL_FOCUS, fields);
                 return;
@@ -354,6 +369,9 @@ final class InputSteps {
             held.gainFocus();
             mc.setIngameFocus();
         } else {
+            // A forced focus ends first, clearing the game's focus itself, so the game's own call
+            // below finds none to give up and leaves the mouse as it is.
+            forcedFocus.focusLost(mc);
             // The holds' and presses' records first, while their counts are still there to read.
             held.loseFocus(mc);
             KeyBinding.unPressAllKeys();

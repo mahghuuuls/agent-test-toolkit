@@ -6,6 +6,7 @@ import com.mahghuuuls.agenttesttoolkit.client.screen.HoverStep;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenClicker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenReader;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenTargets;
+import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenWait;
 import com.mahghuuuls.agenttesttoolkit.client.screen.TypeStep;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
@@ -96,6 +97,22 @@ public final class ScreenSteps {
     private Drawn drawn;
     /** Takes the lines of the one tooltip draw the toolkit asks for. */
     private final TooltipCapture capture = new TooltipCapture();
+    /** The screen wait under way, until a matching screen opens, its ticks run out, or another replaces it. */
+    private PendingScreenWait screenWait;
+
+    /** A screen wait under way: the step that asked it and its clock. */
+    private static final class PendingScreenWait {
+        final Asked asked;
+        final ScreenWait clock;
+
+        PendingScreenWait(Asked asked, ScreenWait clock) {
+            this.asked = asked;
+            this.clock = clock;
+        }
+    }
+
+    /** A screen wait whose ticks ran out before a matching screen opened. */
+    static final String REASON_TIMEOUT = "timeout";
 
     private static final class Drawn {
         final GuiContainer screen;
@@ -143,6 +160,8 @@ public final class ScreenSteps {
         String stamp = String.valueOf(asked.requestTick());
         if (ScreenOptions.SCREEN.equals(step)) {
             describe(mc, asked);
+        } else if (ScreenOptions.SCREEN_WAIT.equals(step)) {
+            startScreenWait(mc, asked, options);
         } else if (ScreenOptions.SCROLL.equals(step)) {
             scroll(mc, asked, options);
         } else if (ScreenOptions.TOOLTIP.equals(step)) {
@@ -302,12 +321,61 @@ public final class ScreenSteps {
             typing.tickEnd();
             afterTyping(mc);
         }
+        if (screenWait != null) {
+            checkScreenWait(mc, true);
+        }
         if (drawn != null && (mc.currentScreen != drawn.screen || --drawn.ticksLeft <= 0)) {
             Drawn ended = drawn;
             drawn = null;
             if (ended.pending != null) {
                 writeDrawn(mc, ended, TooltipCapture.choose(true, null, ended.built), ended.builtKeysSeen);
             }
+        }
+    }
+
+    /**
+     * {@code screenWait}: answered {@code done}, with the open screen's class, as soon as a screen is
+     * open that is the class asked or a subclass (any screen when none is asked), at once when one
+     * already is, else checked at each client tick's end until its ticks run out, then
+     * {@code failed} with {@code timeout}. A newer screen wait replaces one under way, which is
+     * refused as replaced. It watches only; it presses nothing and uses no input.
+     */
+    private void startScreenWait(Minecraft mc, Asked asked, ScreenOptions options) {
+        if (screenWait != null) {
+            PendingScreenWait replaced = screenWait;
+            screenWait = null;
+            records.finish(mc, replaced.asked, "refused", REASON_NEXT_ACTION, PlayerInput.screenName(mc.currentScreen),
+                    null, new LinkedHashMap<String, String>());
+        }
+        screenWait = new PendingScreenWait(asked, new ScreenWait(options.getExpect(), options.getTicks()));
+        checkScreenWait(mc, false);
+    }
+
+    /**
+     * One look at the open screen for the screen wait under way, which ends it when it has an answer.
+     *
+     * @param tickEnd a client tick's end, which counts one more tick waited; false as the wait is taken
+     */
+    private void checkScreenWait(Minecraft mc, boolean tickEnd) {
+        PendingScreenWait wait = screenWait;
+        String screen = PlayerInput.screenName(mc.currentScreen);
+        if (mc.world == null || mc.player == null) {
+            // Its world is gone, and with it the screen it waited in.
+            screenWait = null;
+            records.finish(mc, wait.asked, "failed", PlayerActionGate.REASON_NO_WORLD, screen, null,
+                    new LinkedHashMap<String, String>());
+            return;
+        }
+        List<String> open = hierarchy(mc.currentScreen);
+        ScreenTargets.WaitState state = tickEnd ? wait.clock.tickEnd(open) : wait.clock.taken(open);
+        if (state == ScreenTargets.WaitState.WAITING) {
+            return;
+        }
+        screenWait = null;
+        if (state == ScreenTargets.WaitState.MATCHED) {
+            records.finish(mc, wait.asked, "done", null, screen, null, new LinkedHashMap<String, String>());
+        } else {
+            records.finish(mc, wait.asked, "failed", REASON_TIMEOUT, screen, null, new LinkedHashMap<String, String>());
         }
     }
 

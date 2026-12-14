@@ -25,12 +25,20 @@ public final class CommandOutcome {
     private final String detail;
     private final String toleratedKey;
     private final String toleratedSource;
+    /** For a failure, the key it failed with, such as a command's translation key; null when none is known. */
+    private final String failureKey;
 
     private CommandOutcome(boolean succeeded, String detail, String toleratedKey, String toleratedSource) {
+        this(succeeded, detail, toleratedKey, toleratedSource, null);
+    }
+
+    private CommandOutcome(boolean succeeded, String detail, String toleratedKey, String toleratedSource,
+                           String failureKey) {
         this.succeeded = succeeded;
         this.detail = detail;
         this.toleratedKey = toleratedKey;
         this.toleratedSource = toleratedSource;
+        this.failureKey = failureKey;
     }
 
     public static CommandOutcome success() {
@@ -70,6 +78,16 @@ public final class CommandOutcome {
         return new CommandOutcome(false, detail, null, null);
     }
 
+    /**
+     * A failure with the key it failed with, kept as data so a reader of the run need not take
+     * the key back out of the detail's words.
+     *
+     * @param key the failure's key, such as the command's translation key; null when none is known
+     */
+    public static CommandOutcome failure(String detail, String key) {
+        return new CommandOutcome(false, detail, null, null, key);
+    }
+
     public boolean succeeded() {
         return succeeded;
     }
@@ -82,6 +100,11 @@ public final class CommandOutcome {
     /** @return {@link #SOURCE_BUILT_IN} or {@link #SOURCE_DECLARED} for a tolerated failure; null otherwise. */
     public String getToleratedSource() {
         return toleratedSource;
+    }
+
+    /** @return the key a failure failed with; null for a success, a tolerated failure, or a failure without one. */
+    public String getFailureKey() {
+        return failureKey;
     }
 
     /** @return why it failed, or a note about a tolerated error; null when there is nothing to say. */

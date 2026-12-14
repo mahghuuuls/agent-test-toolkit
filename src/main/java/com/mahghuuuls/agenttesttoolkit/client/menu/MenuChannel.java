@@ -112,8 +112,12 @@ public final class MenuChannel {
     private static final class Step {
         final MenuRequest request;
         final long startedAtMillis = System.currentTimeMillis();
-        /** A create, open or connect: done when the player joins. */
+        /** A create, open or connect: done once the player's join has ended ({@link JoinEnded}). */
         final boolean joins;
+        /** The step's player joined a world; the answer waits for the joining screens to close. */
+        boolean joinSeen;
+        /** The join seen was into the world the step asked for, not another one. */
+        boolean joinExpected;
         String folder;
         ServerData server;
         int idleTicks;
@@ -740,21 +744,25 @@ public final class MenuChannel {
         return new String[] {host, String.valueOf(number)};
     }
 
-    /** The player in a world: the step that put them there is done, or joined somewhere else. */
+    /**
+     * The player in a world: only marks the join seen, and whether it was into the world the step
+     * asked for. The game fires this inside its join handling, before the terrain screen opens, so
+     * the answer is left to {@link #advance}, once the join has ended.
+     */
     @SubscribeEvent
     public void onJoinWorld(EntityJoinWorldEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (step == null || !step.joins || mc.player == null || event.getEntity() != mc.player) {
+        if (step == null || !step.joins || step.joinSeen || mc.player == null || event.getEntity() != mc.player) {
             return;
         }
         Step s = step;
-        boolean expected;
         if (s.folder != null) {
-            expected = mc.getIntegratedServer() != null && s.folder.equals(mc.getIntegratedServer().getFolderName());
+            s.joinExpected = mc.getIntegratedServer() != null
+                    && s.folder.equals(mc.getIntegratedServer().getFolderName());
         } else {
-            expected = mc.getIntegratedServer() == null && mc.getCurrentServerData() == s.server;
+            s.joinExpected = mc.getIntegratedServer() == null && mc.getCurrentServerData() == s.server;
         }
-        finish(s, expected ? "done" : "failed", expected ? null : "joinedElsewhere", null);
+        s.joinSeen = true;
     }
 
     private void advance(Minecraft mc) {
@@ -778,7 +786,14 @@ public final class MenuChannel {
             return;
         }
         boolean worldLoading = s.folder != null && mc.getIntegratedServer() != null;
-        if (mc.currentScreen instanceof GuiDisconnected) {
+        if (s.joinSeen && !s.joinExpected) {
+            // Joined some other world: said at once, as nothing this step asked for can follow.
+            finish(s, "failed", "joinedElsewhere", null);
+        } else if (JoinEnded.hasEnded(s.joinSeen, mc.world != null, mc.player != null, isJoining(mc.currentScreen))) {
+            // Only now: a quit sent on this answer meets a world with no joining screen, so it is
+            // not refused busy.
+            finish(s, "done", null, null);
+        } else if (mc.currentScreen instanceof GuiDisconnected) {
             GuiDisconnected screen = (GuiDisconnected) mc.currentScreen;
             finish(s, "failed", s.folder == null ? "connectFailed" : "loadFailed",
                     disconnectFields(readText(screen, true), readText(screen, false), elapsed));

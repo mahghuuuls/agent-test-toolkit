@@ -130,6 +130,27 @@ public final class ClientWaitDecision {
         return Decision.SATISFIED;
     }
 
+    /** The client's reason for a screen wait whose ticks ran out before a matching screen opened. */
+    static final String REASON_TIMEOUT = "timeout";
+
+    /**
+     * A screen wait's decision: as {@link #decide} gives it, except that the client's own timeout
+     * fails with the key a run's own timeout gives ({@code devtool.wait.timeout}). The client's
+     * clock runs out first, by the run's allowance, so the wait times out one way whichever side
+     * ends it.
+     *
+     * @param decided what {@link #decide} made of the answer
+     * @param result  the client's final result; null before any answer
+     * @param reason  that answer's reason
+     */
+    public static Decision forScreenWait(Decision decided, String result, String reason) {
+        if ("failed".equals(result) && REASON_TIMEOUT.equals(reason)) {
+            return Decision.failed(com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution.KEY_WAIT_TIMEOUT,
+                    "result=" + result + words("reason", reason));
+        }
+        return decided;
+    }
+
     /** {@code " name=value"}, or nothing when there is no value. */
     private static String words(String name, String value) {
         return value == null || value.isEmpty() ? "" : " " + name + "=" + value;

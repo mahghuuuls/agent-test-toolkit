@@ -3,8 +3,11 @@ package com.mahghuuuls.agenttesttoolkit.wait;
 import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
+import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
+
+import java.util.Map;
 
 /**
  * Waits until a named player is online with a toolkit client that has said hello, the moment
@@ -13,7 +16,10 @@ import net.minecraft.server.MinecraftServer;
  *
  * <p>The player is looked up by name at every poll, never held, so a player who joins, leaves and
  * joins again is judged as they are now. A hello is forgotten at logout, so a client that left is
- * waited for again.
+ * waited for again. Each poll keeps what it found ({@link ClientReadiness}): the record and a
+ * timeout's message say whether the player was online, whether the client has the toolkit, whether
+ * it said hello, with which version, and whether it allows actions. The wait passes on a hello
+ * whatever it says about actions; the record then says {@code allowActions=false}.
  */
 public final class ClientPresentWait implements WaitCondition {
 
@@ -21,28 +27,23 @@ public final class ClientPresentWait implements WaitCondition {
 
     private final MinecraftServer server;
     private final String playerName;
-    /** Whether the player was online at the last poll, for the record of a timeout. */
-    private boolean online;
-    /** The version the client said hello with, once it has. */
-    private String helloVersion;
+    /** What the last poll found; before any poll, an offline player. */
+    private ClientReadiness readiness;
 
     public ClientPresentWait(MinecraftServer server, String playerName) {
         this.server = server;
         this.playerName = playerName;
+        this.readiness = new ClientReadiness(playerName, false, false, null, null);
     }
 
     @Override
     public Poll poll(int elapsedTicks) {
         EntityPlayerMP player = server == null || server.getPlayerList() == null
                 ? null : server.getPlayerList().getPlayerByUsername(playerName);
-        online = player != null;
-        helloVersion = player == null ? null : ClientCapabilities.helloVersion(player);
-        return decide(online, helloVersion) ? Poll.satisfied() : Poll.pending();
-    }
-
-    /** Ready: online, and the client said hello with any toolkit version. */
-    static boolean decide(boolean online, String helloVersion) {
-        return online && helloVersion != null;
+        readiness = player == null ? new ClientReadiness(playerName, false, false, null, null)
+                : new ClientReadiness(playerName, true, ToolkitChannel.clientSpeaksActions(player),
+                ClientCapabilities.helloVersion(player), ClientCapabilities.allowsActions(player));
+        return readiness.ready() ? Poll.satisfied() : Poll.pending();
     }
 
     @Override
@@ -50,17 +51,16 @@ public final class ClientPresentWait implements WaitCondition {
         return KIND;
     }
 
+    /** The readiness fields, after a timeout's or a cancellation's key, so the failure says why. */
     @Override
     public String subject() {
-        return "player=" + playerName;
+        return readiness.text();
     }
 
     @Override
     public void describe(LogRecord record) {
-        record.add("player", playerName);
-        record.add("online", online);
-        if (helloVersion != null) {
-            record.add("clientVersion", helloVersion);
+        for (Map.Entry<String, String> field : readiness.fields().entrySet()) {
+            record.add(field.getKey(), field.getValue());
         }
     }
 }

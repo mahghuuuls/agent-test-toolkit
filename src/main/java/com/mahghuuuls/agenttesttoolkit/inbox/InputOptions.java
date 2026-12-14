@@ -73,6 +73,11 @@ public final class InputOptions {
     public static final String OPTION_KEEP_HOLD = "keepHold";
     public static final String OPTION_RAW = "raw";
     public static final String OPTION_OVER = "over";
+    /**
+     * {@code focus gained force=true}: the game's own focus set without the window, a test-only
+     * step only a 1.13.0 client parses.
+     */
+    public static final String OPTION_FORCE = "force";
 
     /** The camera views, in F5's order. */
     public static final List<String> VIEWS = Collections.unmodifiableList(Arrays.asList("first", "back", "front"));
@@ -131,6 +136,8 @@ public final class InputOptions {
     private double yaw;
     private double pitch;
     private int over;
+    /** For {@code focus gained}: set the game's focus without the window. */
+    private boolean force;
     private boolean faceBlock;
     private int blockX;
     private int blockY;
@@ -304,6 +311,13 @@ public final class InputOptions {
             route = value;
             return true;
         }
+        if (OPTION_FORCE.equals(key)) {
+            if (!FOCUS.equals(step) || !FOCUS_GAINED.equals(mode) || !"true".equals(value)) {
+                return false;
+            }
+            force = true;
+            return true;
+        }
         if (OPTION_OVER.equals(key)) {
             if (!LOOK.equals(step) || !TURN_TICKS.matcher(value).matches()) {
                 return false;
@@ -399,6 +413,9 @@ public final class InputOptions {
         if (over != 0) {
             words.add(OPTION_OVER + "=" + over);
         }
+        if (force) {
+            words.add(OPTION_FORCE + "=true");
+        }
         extras.addWords(words);
         return words;
     }
@@ -490,6 +507,11 @@ public final class InputOptions {
     /** Ticks a turn is spread over; 0 turns at once. */
     public int getOver() {
         return over;
+    }
+
+    /** For {@code focus gained}: whether it sets the game's own focus without the window ({@code force=true}). */
+    public boolean isForce() {
+        return force;
     }
 
     /** For {@code face}: a block by its position, rather than an entity. */

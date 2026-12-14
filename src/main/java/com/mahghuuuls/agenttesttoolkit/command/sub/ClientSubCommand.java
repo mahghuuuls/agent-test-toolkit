@@ -129,7 +129,7 @@ public final class ClientSubCommand implements SubCommand {
                 + " | tooltip <0-40> [advanced] [shift] [ctrl] [alt] [showTicks=<ticks>]"
                 + " | key <binding> <press|hold <ticks>|release> [raw=true] [keepHold=true] | keys [prefix]"
                 + " | look <yaw> <pitch> [over=<ticks>] | face <selector|uuid|block <x> <y> <z> [face]>"
-                + " | view <first|back|front> | focus <lost|gained> | camera | hud on|off | screen"
+                + " | view <first|back|front> | focus <lost|gained [force=true]> | camera | hud on|off | screen"
                 + " | click <slot <n> [left|right|shift|key=<1-9>]|button <id|label=<text>>|at <x> <y> [left|right]>"
                 + " [route=queue|direct]"
                 + " | scroll <amount> | tooltip container <slot> [advanced] [shift] [ctrl] [alt]"
@@ -139,7 +139,8 @@ public final class ClientSubCommand implements SubCommand {
                 + " [expect=<screen class>] [delay=<ticks>] [screenshot=<label>]"
                 + " [screenshotDelay=<ticks>] [screenshotHide=chat|hud|toasts[,...]]"
                 + " [wait=started|done] [waitTicks=<1-1200>] [expect=<selector|uuid>]"
-                + " | await <use|attack|binding> [waitTicks]; respawn and close take [wait=started|done] [waitTicks]";
+                + " | await <use|attack|binding> [waitTicks] | await screen [class] [timeoutTicks];"
+                + " respawn and close take [wait=started|done] [waitTicks]";
     }
 
     @Override
@@ -156,7 +157,14 @@ public final class ClientSubCommand implements SubCommand {
         }
         ClientStepTarget target = ClientStepTarget.resolve(server, sender, args, access);
         args = target.stepWords;
-        if (ClientWaitOptions.AWAIT.equals(args[0].toLowerCase(java.util.Locale.ROOT))) {
+        AwaitForm await = awaitForm(args);
+        if (await == AwaitForm.SCREEN) {
+            String[] words = args.clone();
+            words[0] = ClientWaitOptions.AWAIT;
+            executeScreenAwait(server, sender, target, words);
+            return;
+        }
+        if (await == AwaitForm.HOLD) {
             executeAwait(sender, target, args);
             return;
         }
@@ -850,6 +858,47 @@ public final class ClientSubCommand implements SubCommand {
         run.await(wait, await.getWaitTicks());
         Replies.send(sender, "[DevToolkit] Waiting up to " + await.getWaitTicks() + " ticks for the hold of "
                 + await.getInput() + " to end.");
+    }
+
+    /**
+     * {@code client [for <player>] await screen [class] [timeoutTicks]}: sends the target's client
+     * the screen wait, through the same token and wait as any waiting step, and parks the run until
+     * the client answers that a matching screen is open (the class or a subclass; any screen with
+     * no class), or that its ticks ran out. Only in a bundle, and only to a 1.13.0 client: the
+     * step's own checks refuse the rest at once.
+     */
+    private void executeScreenAwait(MinecraftServer server, ICommandSender sender, ClientStepTarget target,
+                                    String[] words) throws CommandException {
+        ClientWaitOptions.ScreenAwait await = ClientWaitOptions.parseScreenAwait(words);
+        if (await == null) {
+            throw new WrongUsageException("/devtool client [for <player>] await screen [class] [timeoutTicks<=12000]");
+        }
+        ClientStepRoute route = ClientStepRoute.screenWait(await);
+        executeNewStep(server, sender, target, route, route.screen.toWords(), new ScreenRequestFactory(route.screen));
+    }
+
+    /** Which {@code await} the step words are, if any. */
+    enum AwaitForm {
+        /** Not an {@code await}. */
+        NONE,
+        /** {@code await screen ...}, the screen wait. */
+        SCREEN,
+        /** {@code await <use|attack|binding> ...}, the wait on a hold. */
+        HOLD
+    }
+
+    /**
+     * Which {@code await} these step words are: the screen wait is read first, so {@code screen}
+     * is never taken for a key binding's name, even when its other words are wrong.
+     */
+    static AwaitForm awaitForm(String[] args) {
+        if (args == null || args.length == 0
+                || !ClientWaitOptions.AWAIT.equals(args[0].toLowerCase(java.util.Locale.ROOT))) {
+            return AwaitForm.NONE;
+        }
+        String[] words = args.clone();
+        words[0] = ClientWaitOptions.AWAIT;
+        return ClientWaitOptions.isScreenAwait(words) ? AwaitForm.SCREEN : AwaitForm.HOLD;
     }
 
     /** Refuses at once, with a key, what the server already knows would fail. */

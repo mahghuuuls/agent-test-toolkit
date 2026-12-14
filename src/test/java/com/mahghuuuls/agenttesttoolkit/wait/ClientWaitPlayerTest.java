@@ -17,8 +17,6 @@ import java.util.Collections;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The player a client wait waits on: named in its record and after the key of a timeout or a
@@ -93,19 +91,18 @@ class ClientWaitPlayerTest {
     }
 
     @Test
-    @DisplayName("await client passes only for a player online whose client said hello")
+    @DisplayName("await client waits while nobody is online, and its record and subject say every field")
     void readiness() {
-        assertTrue(ClientPresentWait.decide(true, "1.10.0"));
-        assertTrue(ClientPresentWait.decide(true, "1.4.0"), "any toolkit version that says hello");
-        assertFalse(ClientPresentWait.decide(true, null), "online, still joining");
-        assertFalse(ClientPresentWait.decide(false, null), "not online");
         ClientPresentWait wait = new ClientPresentWait(null, "Bob");
         assertEquals(WaitCondition.Status.PENDING, wait.poll(1).getStatus(), "no server: nobody is online");
-        assertEquals("player=Bob", wait.subject());
+        assertEquals("player=Bob online=false toolkitClient=false hello=false clientVersion=none allowActions=unknown",
+                wait.subject());
         LogRecord record = LogRecord.of(EventType.AWAIT);
         wait.describe(record);
         assertEquals("Bob", record.getFields().get("player"));
         assertEquals("false", record.getFields().get("online"));
+        assertEquals("none", record.getFields().get("clientVersion"));
+        assertEquals("unknown", record.getFields().get("allowActions"));
         assertEquals(ClientPresentWait.KIND, wait.kind());
     }
 }

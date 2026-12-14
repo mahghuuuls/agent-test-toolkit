@@ -61,6 +61,11 @@ public final class InboxRequest {
     private final String detail;
     /** The player an accepted {@code client for <player>} line names; null for any other request. */
     private final String namedPlayer;
+    /**
+     * A single client step with {@code wait=started} or {@code wait=done}: answered when its wait
+     * ends, by a one-step run, rather than at dispatch.
+     */
+    private final boolean waited;
 
     private InboxRequest(String id, String line, String verb, String commandLine, String refusal, String detail) {
         this(id, line, verb, commandLine, refusal, detail, null);
@@ -68,6 +73,11 @@ public final class InboxRequest {
 
     private InboxRequest(String id, String line, String verb, String commandLine, String refusal, String detail,
                          String namedPlayer) {
+        this(id, line, verb, commandLine, refusal, detail, namedPlayer, false);
+    }
+
+    private InboxRequest(String id, String line, String verb, String commandLine, String refusal, String detail,
+                         String namedPlayer, boolean waited) {
         this.id = id;
         this.line = line;
         this.verb = verb;
@@ -75,6 +85,7 @@ public final class InboxRequest {
         this.refusal = refusal;
         this.detail = detail;
         this.namedPlayer = namedPlayer;
+        this.waited = waited;
     }
 
     /** True when a file name stem may be a request id. Anything else is ignored, not refused. */
@@ -157,8 +168,11 @@ public final class InboxRequest {
             if (!ok) {
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
+            // A step that waits for the client's answer, as it would in a bundle, is answered when
+            // that wait ends; any other is answered at dispatch.
+            boolean waited = wait != null && wait.waitsForInboxAnswer();
             return new InboxRequest(id, line, verb, "devtool client " + join(args), null, null,
-                    named ? args[1] : null);
+                    named ? args[1] : null, waited);
         }
         if (NO_ARGUMENT.contains(verb)) {
             if (args.length != 0) {
@@ -291,6 +305,16 @@ public final class InboxRequest {
      */
     public String getNamedPlayer() {
         return namedPlayer;
+    }
+
+    /**
+     * Whether an accepted request is a client step with {@code wait=started} or {@code wait=done},
+     * on a step that takes it in a bundle: answered when that wait ends, by a one-step run of the
+     * inbox's origin, with the step's own failure. False for any other request, which is
+     * answered at dispatch as before.
+     */
+    public boolean isWaited() {
+        return waited;
     }
 
     /** Why it was refused, one of the {@code REASON_} constants; null when accepted. */
