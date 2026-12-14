@@ -78,14 +78,14 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.client.targetDead` | From 1.10.0, a step with `expect=`: the client reported the expected entity dying or dead |
 | `devtool.client.ambiguousTarget` | From 1.10.0, an `expect=` matches several entities |
 | `devtool.client.expectNeedsNewClient` | From 1.10.0, `face ... expect=` asked of a client older than 1.10.0 |
-| `devtool.client.waitOutsideBundle` | From 1.10.0, `wait=`, `expect=`, `client await` or an `await` of a picture, a client, a record or a log line typed outside a bundle; from 1.12.0 also `hold ... wait=done` and `dimension move ... wait=arrived` |
-| `devtool.screenshot.noReport` | From 1.10.0, `await screenshot` for a client older than 1.10.0, which does not report its pictures |
-| `devtool.screenshot.labelInUse` | From 1.13.0, a picture asked of a player under a label already asked of them in the same tick, with `devtool screenshot` or a client step's `screenshot=`; refused before it is sent, since both would share one file and one report |
+| `devtool.client.waitOutsideBundle` | From 1.10.0, `wait=`, `expect=`, `client await` or an `await` of a picture, a client, a record or a log line typed outside a bundle; from 1.12.0 also `hold ... wait=done` and `dimension move ... wait=arrived`; from 1.13.0 also `client await screen`. From 1.13.0 a single inbox request with `wait=started` or `wait=done` is not refused: it is answered when its wait ends |
+| `devtool.screenshot.noReport` | From 1.10.0, `await screenshot` for a client older than 1.10.0, which does not report its pictures; from 1.13.0, for a picture a client step asked with `screenshot=`, a client older than 1.13.0 |
+| `devtool.screenshot.labelInUse` | From 1.13.0, a picture asked of a player under a label already asked of them in the same tick, with `devtool screenshot` or a client step's `screenshot=`, while a bundle run still keeps the first picture (outside a run nothing is refused); refused before it is sent, since both would share one file and one report |
 | `devtool.client.noTooltip` | From 1.11.0, a hover with `item=` and `wait=done` saw no tooltip. A hover sees only a tooltip drawn through Forge's tooltip drawing (`watched=forgeTooltipEvent`), so this can also mean a tooltip a mod drew its own way. Use `item=` only for an item's tooltip; judge a mod's own control by the picture. With `probe=true` (1.12.0) the hover passes and says `matched=false` instead |
 | `devtool.client.wrongItem` | From 1.11.0, a hover with `item=` and `wait=done` saw another item's tooltip. It judges only a tooltip drawn through Forge's tooltip drawing, as `noTooltip` does. With `probe=true` (1.12.0) the hover passes and says `matched=false` instead |
 | `devtool.client.noPlayer` | From 1.11.0, `client for <player>` names a player who is not online |
 | `devtool.bundle.operatorDied` | From 1.11.0, the bundle stopped, or failed at its start, because its operator died. See [When the operator dies](#when-the-operator-dies) |
-| `devtool.screenshot.failed` | From 1.10.0, a picture waited on with `await screenshot` could not be saved |
+| `devtool.screenshot.failed` | From 1.10.0, a picture waited on with `await screenshot` could not be saved; from 1.13.0 also a client step's picture that the step's answer says was never taken (`picture=notAsked` or `picture=failed`), with the detail `step-<result>:<reason>` |
 | `devtool.await.noClientReport` | From 1.11.0, `await log client` asked of a client older than 1.11.0, which cannot watch its log |
 | `devtool.client.serverMismatch` | From 1.11.0, a `wait=server` step was reported done, but the server did not see its result in time |
 | `devtool.client.teleportPending` | From 1.11.0, a `look` or `face` was held 40 ticks for a teleport that stayed unconfirmed |
@@ -99,7 +99,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.fixture.notLoaded` | A `fixture clear ... strict` found a fixture not loaded (from 1.9.0); its handle is kept |
 | `devtool.save.failed` | `devtool save` could not save a world |
 | `devtool.screenshot.noClient` | The screenshot target's client does not have the toolkit; from 1.8.0, for a screenshot with `hide`, also one older than 1.8.0 |
-| `devtool.client.noClient` | Your own client does not have the toolkit, or has one older than 1.4.0, for a `devtool client` step. For `quit`, also a client that allows actions but is older than 1.5.0; for a player action or a reconnect's `logout`, a client older than 1.7.0, whatever it allows; from 1.8.0, for a player action with `screenshotHide`, a client older than 1.8.0; from 1.9.0, for an input or screen step, a client older than 1.9.0; from 1.11.0, for `hover`, `pointer`, `type`, `config` or a click with `route=`, a client older than 1.11.0; from 1.12.0, for `camera`, `hud` or a hover with `probe=true`, a client older than 1.12.0; the message names the client's version and the one needed |
+| `devtool.client.noClient` | Your own client does not have the toolkit, or has one older than 1.4.0, for a `devtool client` step. For `quit`, also a client that allows actions but is older than 1.5.0; for a player action or a reconnect's `logout`, a client older than 1.7.0, whatever it allows; from 1.8.0, for a player action with `screenshotHide`, a client older than 1.8.0; from 1.9.0, for an input or screen step, a client older than 1.9.0; from 1.11.0, for `hover`, `pointer`, `type`, `config` or a click with `route=`, a client older than 1.11.0; from 1.12.0, for `camera`, `hud` or a hover with `probe=true`, a client older than 1.12.0; from 1.13.0, for `client await screen`, `focus gained force=true`, or bare `shift`, `ctrl` or `alt` on a hover or a button or point click, a client older than 1.13.0; the message names the client's version and the one needed |
 | `devtool.client.notAllowed` | Your client has not allowed client actions |
 | `devtool.client.notDead` | A respawn was asked of a living player |
 | `devtool.client.dead` | A click, hold, drop or tooltip was asked of a dead player (1.7.0); from 1.11.0 also `type` or `config` |
@@ -111,7 +111,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.find.unknownBlock` | `devtool find block` names no block the game knows (1.8.0) |
 | `devtool.find.badState` | `devtool find block` asks a state the block cannot have: a property it lacks, a value it cannot take, or a property the world does not store, such as a fence's sides (1.8.0) |
 | `devtool.find.tooLarge` | The `devtool find block` box covers more than 1024 chunks (1.8.0) |
-| `devtool.session.none` | From 1.12.0, `dimension move` or `ride` outside a test session |
+| `devtool.session.none` | From 1.12.0, `dimension move` or `ride` outside a test session; from 1.13.0 its `ERROR` says `A test session is needed; start one with devtool session start <name>` |
 | `devtool.hold.notOnline` | From 1.12.0, `hold` or `hold release` names a player who is not online |
 | `devtool.hold.riding` | From 1.12.0, `hold` names a riding player |
 | `devtool.hold.dead` | From 1.12.0, `hold` names a dead player |
@@ -200,6 +200,21 @@ From 1.11.0, `wait=server` on `look`, `face` and `select` also waits until the s
 "devtool client look 0 -90 wait=server",
 "devtool client use route=queue wait=done"
 ```
+
+From 1.13.0, with a 1.13.0 client and server:
+
+- `devtool client await screen [class] [timeoutTicks]` waits until a screen of that class (or a subclass), or any screen without a class, is open on the client, for a screen the server opens a round trip after a click. A timeout fails with `devtool.wait.timeout`. The `AWAIT` record names the `screen` the client found.
+- `await screenshot` also waits for a picture a client step asked with `screenshot=` in this run, such as a `tooltip`'s. When the step's answer says it took none, the wait fails at once with `devtool.screenshot.failed` and the detail `step-<result>:<reason>`, rather than running out of time.
+- `devtool await client <player>` says more of the client: `toolkitClient`, `hello`, `clientVersion` (`none` before a hello) and `allowActions`.
+
+```json
+"devtool client use wait=done",
+"devtool client await screen net.minecraft.client.gui.inventory.GuiChest 100",
+"devtool client tooltip container 0 screenshot=chest_tip wait=done",
+"devtool await screenshot chest_tip"
+```
+
+A single inbox request with `wait=started` or `wait=done`, such as `client respawn wait=done`, is no longer refused: the inbox runs it as a one-step bundle named `inbox-request-<id>`, which may go on with the operator dead, and answers when the wait ends.
 
 ### Waiting for a record or a log line (from 1.11.0)
 
@@ -322,6 +337,8 @@ A bundle that kills or may kill its operator on purpose says so:
 ```
 
 With `"operatorMayDie": true` the bundle runs on, and a later step can bring the operator back with `client respawn`. A nested bundle's own `operatorMayDie` counts only when it runs on its own. The option is part of the bundle's `hash` only when it is true.
+
+From 1.13.0 a single inbox request with `wait=done` or `wait=started`, such as `client respawn wait=done`, runs as a one-step run that may go on with its operator dead, so it can bring a dead operator back without a bundle. From 1.13.0 `devtool hurt` can kill too: on a fatal hit the records are `OPERATOR_DEATH`, then `HURT`, then `ENTITY_DAMAGE` (this last only with the `entity_damage` category on); give a bundle whose `hurt` may kill its operator `"operatorMayDie": true`.
 
 ## Nesting
 

@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.13.0
+
+The theme is fewer guesses: a test can hurt an entity with a named source, read an attribute's limits, wait for a screen, a step's picture and a ready client, hold Shift, Ctrl or Alt through a hover or a click, and give a window in the back the game's focus. The items came from other projects' test sessions with the toolkit.
+
+### Added
+
+- **Hurting an entity.** `devtool hurt <target> <amount> [source=<name>] [resetCooldown]` hits one living entity once through the game's own damage call, with one of 20 vanilla damage sources (`generic` by default, `magic`, `lava`, `fall`, `outOfWorld` and others). `resetCooldown` clears the hurt cooldown first. The new `HURT` record says whether the game took the hit and the health before and after, and is written whatever logging is on. It needs no session and no client.
+- **The protection after a join or respawn.** `inspect player` and `HURT` add `spawnProtectionTicks`, the ticks left of the game's 60-tick protection, during which every source but `outOfWorld` is refused (`fall` too gets through on a dedicated server with PvP on).
+- **Attribute limits.** Each `ATTRIBUTE` record adds `min`, `max` and `ranged`, read through the attribute's own clamp. A limit with no bound is `none`; a limit a mod set to `Double.MAX_VALUE` prints in full. `inspect attributes <target> <attributeName>` reads one attribute; a name the target lacks fails, with `target` and `targetUuid` on the `ERROR`.
+- **A wait for a screen.** `devtool client await screen [class] [timeoutTicks]` pauses a bundle until a screen of that class, or any screen, is open on the client. `AWAIT` names the `screen` found; no screen in time is `devtool.wait.timeout`.
+- **Waiting for a step's picture.** `await screenshot <label>` also waits for a picture a client step asked with `screenshot=`, such as a `tooltip`'s. A step that answers without taking it (`picture=notAsked` or `picture=failed`) fails the wait at once with `devtool.screenshot.failed` and the detail `step-<result>:<reason>`. A label asked twice of one player in one tick is refused with the new key `devtool.screenshot.labelInUse`.
+- **Keys during a hover.** `client hover <x> <y> [shift] [ctrl] [alt]` holds those keys for the whole hover. `HOVER` adds `keys` and `keysSeen`. A hover started in a window in the back keeps its keys until `client focus lost` or its end.
+- **Keys on a button or point click.** `client click button [shift] [ctrl] [alt] <id|label=<text>>` (or the keys after an id) and `client click at <x> <y> [left|right] [shift] [ctrl] [alt]` hold the keys while the screen handles the click, with `keys` and `keysSeen` in the record. They go up right after it, and before the old screen's `onGuiClosed` runs when the click opens or closes a screen. A label click takes keys only before `label=`.
+- **A clearer refusal for `shift=true`.** On the tooltips, the hover and the button and point clicks, `shift=true`, `ctrl=...` or `alt=...` is refused `badArguments` with `detail=bareWord:<key>`.
+- **A missing button described.** A `noButton` refusal adds `present` and, when a button with that id or label exists but is hidden, `visible`, `enabled` and `matches`.
+- **The game's own focus.** Every input record that says `focus` adds `gameFocus` and `forcedFocus`. A held attack digs only with the game's own focus, which `gameFocus` now shows.
+- **Forced focus for a window in the back.** `client focus gained force=true`, for tests, sets the game's focus without touching the window. It is refused `noWorld`, `screenOpen` or `pauseOnLostFocus`, does nothing when the game already has focus, and ends at `client focus lost`, a screen opening, leaving the world, the focus cleared elsewhere, or the window gaining focus; the new `FOCUS` record names the reason (`focusLost`, `screenOpened`, `leftWorld`, `focusCleared`, `windowFocused`). While forced, a held attack really mines blocks.
+- **Waited inbox requests.** A single command-inbox or server-inbox request with `wait=started` or `wait=done`, such as `client respawn wait=done`, runs as a one-step run `inbox-request-<id>` and is answered when its wait ends, with `waited=true`, `durationTicks`, and on a failure the step's `key` and `detail`. It may run with the operator dead.
+- **`session end`**, the same as `session stop`.
+- **Two new record types**, `HURT` and `FOCUS`, for 75 in total.
+
+### Changed
+
+- **`connect`, `open` and `create` answer later.** The client request channel answers `done` only once the client has a world and a player and no joining screen is open. A different world joined is still said at once.
+- **Step pictures reach a 1.13.0 server.** A 1.13.0 client now reports the picture of a client step's `screenshot=` and a hover's picture in a world, so a 1.13.0 server writes `SCREENSHOT side=SERVER` for them too, where 1.12.0 wrote none.
+- **`await client` records more.** `AWAIT condition=client` from `await client` adds `toolkitClient` and `hello` between `online` and `clientVersion`, and `allowActions` after it (`true`, `false`, or `unknown` before a hello); `clientVersion` is now always written, `none` before a hello. Its timeout detail carries the same fields after `player=<name>`. It still passes when actions are not allowed.
+- **`inspect attributes` reads its second word.** Up to 1.12.0 words after the target were ignored. Now a second word is an attribute name, and the command fails when the target has no attribute of that name; a third word is a usage error.
+- **One screenshot label per player per tick in a run.** A second `devtool screenshot` (or client step `screenshot=`) with the same label for the same player in the same tick, while a bundle run keeps the first for `await screenshot`, is refused `devtool.screenshot.labelInUse` before it is sent. Up to 1.12.0 both were sent and shared one file name.
+- **A hover without a picture writes no `picture` field.** Up to 1.12.0 it wrote `picture=notAsked`.
+- **A refused step that asked a picture says so.** A 1.13.0 client adds `picture=notAsked` to a refused or failed answer whose picture was never queued (reported only to a 1.13.0 server).
+- **The session-needed refusal's text.** The `ERROR` of `devtool.session.none` now says `A test session is needed; start one with devtool session start <name>`, with the step as `detail`.
+- **An unknown log category lists the valid ones.** The message is `Unknown logging category: <name>. Valid categories: ...` instead of pointing at `devtool log status`, and the `ERROR` adds `valid`.
+- **Every `ERROR` leads with `side`**, as every other record does.
+- **`await screenshot` with no picture under its label** says the wait tracks pictures asked with `devtool screenshot` and with a client step's `screenshot=`.
+- **`await chunks ... populated`** that passes at once keeps `populated` in its record's `command`.
+- **Documentation correction: Shift, Ctrl and Alt on Cleanroom.** The code did not change here. The 1.7.0 notes said the tooltip's keys are refused `modifierUnavailable` on Cleanroom; that was wrong. They are written in the same raw key state as `raw=true`, which the toolkit finds on Cleanroom too, and are refused only where it finds none or a key does not read back. A Shift-only tooltip line on Cleanroom is part of this release's checks.
+- **Inbox `wait=` requests are no longer refused.** Up to 1.12.0 a single request with `wait=started` or `wait=done` failed `devtool.client.waitOutsideBundle`; now it is answered when its wait ends. A request with only `wait=server` or `expect=` (no `wait=started` or `wait=done`), and `client await`, are still refused.
+
+### Compatibility
+
+- **An older client on a 1.13.0 server** keeps working, and every server-side part works with it: `hurt`, the attribute limits, `spawnProtectionTicks`, the `await client` fields, the waited inbox requests and the record fixes. `client await screen`, `focus gained force=true`, and keys on a hover or a button or point click are refused at once with `devtool.client.noClient`, the message naming its version and 1.13.0. `await screenshot` of a client step's picture is refused `devtool.screenshot.noReport` for a client older than 1.13.0.
+- **A 1.13.0 client on an older server** sends none of the new report fields (`gameFocus`, `forcedFocus`, `present`, `visible`, `enabled`, `matches`, button and point click `keys`, `picture=notAsked`) and no step picture reports.
+- No existing field, key, record type, category or reason was removed or renamed. The hover's `picture=notAsked` without a picture is left out, as above.
+
 ## 1.12.0
 
 The theme is evidence you can scope: a hover says what it can see and can probe without failing, a wait warns when its world cannot change, the server can hold, move and mount a player, a hit names its sources, an entity's removal and a cancelled join are recorded, and a dedicated server can run requests with no player online. The items came from other projects' test sessions with the toolkit.
