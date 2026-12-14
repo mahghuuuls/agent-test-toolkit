@@ -88,7 +88,7 @@ class ScreenOptionsTest {
         assertEquals("right", at.getMouse());
         assertEquals("left", parse("click at 0 0").getMouse());
         assertNotNull(parse("click at 8192 8192"));
-        for (String bad : new String[] {"click at", "click at 1", "click at -1 2", "click at 8193 1", "click at 1 2 shift",
+        for (String bad : new String[] {"click at", "click at 1", "click at -1 2", "click at 8193 1", "click at 1 2 middle",
                 "click at 1.5 2", "click here 1 2"}) {
             assertNull(parse(bad), bad);
         }

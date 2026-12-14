@@ -87,6 +87,8 @@ public final class ScreenSteps {
     private HoverStep hover;
     /** The queued click under way, until its record is written. */
     private QueuedScreenClick click;
+    /** A direct click's modifier keys while its call into the screen runs; null otherwise. */
+    private ClickKeys directKeys;
     /** A finished queued click that lets the pointer go a tick later. */
     private QueuedScreenClick lettingGo;
     /** The typing under way through the keyboard queue, until its record is written. */
@@ -252,8 +254,8 @@ public final class ScreenSteps {
     }
 
     /**
-     * A frame starts: the pointer, what a queued click keeps held and a hover's modifier keys are
-     * written again before the screen draws.
+     * A frame starts: the pointer, what a queued click keeps held (its Shift or modifier keys) and a
+     * hover's modifier keys are written again before the screen draws.
      */
     void renderStart(Minecraft mc) {
         pointer.renderStart(mc);
@@ -267,12 +269,19 @@ public final class ScreenSteps {
 
     /**
      * A screen is about to open: a pointer held over another screen lets go before the game can
-     * take the mouse, and a hover's modifier keys are let go before the new screen reads a key.
+     * take the mouse, and a hover's or a click's modifier keys are let go before the new screen
+     * reads a key, or before closing the screen gives the game its focus back.
      */
     void screenOpening(GuiScreen opening) {
         pointer.screenOpening(opening);
         if (hover != null) {
             hover.screenOpening(opening);
+        }
+        if (click != null) {
+            click.screenOpening(opening);
+        }
+        if (directKeys != null) {
+            directKeys.screenOpening(opening);
         }
     }
 
@@ -585,6 +594,17 @@ public final class ScreenSteps {
             refuse(mc, outcome, PlayerActionGate.REASON_MODIFIER_UNAVAILABLE, fields);
             return;
         }
+        // A button or point click's modifier keys; a slot click has none, its Shift being its mouse word.
+        String keyWords = options.modifierKeys();
+        if (!keyWords.isEmpty()) {
+            // Named whether the click goes ahead or not, as a hover names its keys.
+            fields.put("keys", keyWords);
+            if (!HeldModifiers.available()) {
+                refuse(mc, outcome, PlayerActionGate.REASON_MODIFIER_UNAVAILABLE, fields);
+                return;
+            }
+        }
+        final ClickKeys clickKeys = ClickKeys.of(keyWords, info.screen);
         if (key) {
             keyCode = mc.gameSettings.keyBindsHotbar[options.getHotbarKey() - 1].getKeyCode();
             if (keyCode <= 0) {
@@ -610,8 +630,8 @@ public final class ScreenSteps {
             final int py = y;
             final int pressed = button;
             final int hotbarKey = options.getHotbarKey();
-            click = QueuedScreenClick.start(mc, pointer, screen, x, y, button, key ? code : 0, shift, queued,
-                    new QueuedScreenClick.Done() {
+            click = QueuedScreenClick.start(mc, pointer, screen, x, y, button, key ? code : 0, shift, clickKeys,
+                    queued, new QueuedScreenClick.Done() {
                         @Override
                         public void finished(String result, String reason, Map<String, String> out) {
                             finishClick(mc, outcome, info.screenName(), screen, clicked, result, reason, out);
@@ -625,7 +645,7 @@ public final class ScreenSteps {
                                 direct.put("detail", detail);
                             }
                             clickDirect(mc, outcome, info, clicked, px, py, pressed, shift, key, code, hotbarKey,
-                                    fallback, direct);
+                                    clickKeys, fallback, direct);
                         }
                     });
             if (click != null) {
@@ -633,17 +653,19 @@ public final class ScreenSteps {
             }
             route = ClickRoute.pointerFailed();
         }
-        clickDirect(mc, outcome, info, slot, x, y, button, shift, key, code, options.getHotbarKey(), route.fallback,
-                fields);
+        clickDirect(mc, outcome, info, slot, x, y, button, shift, key, code, options.getHotbarKey(), clickKeys,
+                route.fallback, fields);
     }
 
     /**
      * The click through the screen's own handlers, as before the queue existed: the handlers called
-     * in this tick, with Shift held for the call only and a number key typed over the slot set as
-     * the hovered one.
+     * in this tick, with Shift or a button or point click's keys held for the call only, and a
+     * number key typed over the slot set as the hovered one.
+     *
+     * @param keys a button or point click's modifier keys; null for none
      */
     private void clickDirect(Minecraft mc, Outcome outcome, ScreenReader.Info info, Slot slot, int x, int y, int button,
-                             boolean shift, boolean key, int keyCode, int hotbarKey, String fallback,
+                             boolean shift, boolean key, int keyCode, int hotbarKey, ClickKeys keys, String fallback,
                              Map<String, String> fields) {
         if (!ScreenClicker.available()) {
             fields.put("detail", String.valueOf(ScreenClicker.failure()));
@@ -676,13 +698,37 @@ public final class ScreenSteps {
                         return null;
                     }
                 });
+            } else if (keys != null) {
+                // The screen's handlers are this one call, so the keys are down for it alone and
+                // go up right after, also when a handler throws, or as soon as it changes screens.
+                final int cx = x;
+                final int cy = y;
+                final int pressed = button;
+                final GuiScreen target = screen;
+                // Known to the screen-opening hook while the call runs, so a screen the button
+                // opens or closes finds the keys already up, as on the queued route.
+                directKeys = keys;
+                try {
+                    keys.during(() -> {
+                        ScreenClicker.click(target, cx, cy, pressed);
+                        return null;
+                    });
+                } finally {
+                    directKeys = null;
+                }
             } else {
                 ScreenClicker.click(screen, x, y, button);
             }
         } catch (Exception failure) {
+            if (keys != null) {
+                keys.putSeen(fields);
+            }
             outcome.finish("failed", failure.getClass().getSimpleName(), info.screenName(),
                     PlayerInput.screenName(mc.currentScreen), fields);
             return;
+        }
+        if (keys != null) {
+            keys.putSeen(fields);
         }
         finishClick(mc, outcome, info.screenName(), screen, slot, "done", null, fields);
     }

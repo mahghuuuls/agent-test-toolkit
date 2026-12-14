@@ -34,7 +34,11 @@ import java.util.Locale;
  */
 public final class SessionSubCommand implements SubCommand {
 
-    private static final List<String> ACTIONS = Arrays.asList("start", "stop", "status", "operator");
+    /** {@code end} is another name for {@code stop}, the word an agent often reaches for first. */
+    private static final List<String> ACTIONS = Arrays.asList("start", "stop", "end", "status", "operator");
+
+    /** The {@code ERROR} message of a step refused for want of a session; the step is its detail. */
+    static final String NEEDS_SESSION_MESSAGE = "A test session is needed; start one with devtool session start <name>";
 
     /**
      * Failure key for a step that moves or mounts a player, asked with no test session active. Such
@@ -43,14 +47,14 @@ public final class SessionSubCommand implements SubCommand {
     public static final String KEY_NONE = "devtool.session.none";
 
     /**
-     * Refuses a step that needs a test session when none is active; the message names the command
-     * that starts one.
+     * Refuses a step that needs a test session when none is active; the {@code ERROR} record and
+     * the refusal's text both name the command that starts one, so a reader of either learns it.
      *
      * @param step the step as typed, such as {@code dimension move}
      */
     public static void requireTestSession(String step) throws net.minecraft.command.CommandException {
         if (!com.mahghuuuls.agenttesttoolkit.state.ToolkitState.hasActiveSession()) {
-            com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error("A test session is needed", step);
+            com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error(NEEDS_SESSION_MESSAGE, step);
             throw new net.minecraft.command.CommandException(KEY_NONE,
                     step + " runs only in a test session; start one with devtool session start <name>");
         }
@@ -68,7 +72,7 @@ public final class SessionSubCommand implements SubCommand {
 
     @Override
     public String getUsage() {
-        return "session <start <name>|stop|status|operator <player>>";
+        return "session <start <name>|stop|end|status|operator <player>>";
     }
 
     @Override
@@ -87,7 +91,8 @@ public final class SessionSubCommand implements SubCommand {
         String action = args[0].toLowerCase(Locale.ROOT);
         if ("start".equals(action)) {
             start(sender, args);
-        } else if ("stop".equals(action)) {
+        } else if ("stop".equals(action) || "end".equals(action)) {
+            // The same path, so end writes the same records and replies and fails the same way.
             stop(sender);
         } else if ("status".equals(action)) {
             status(sender);
@@ -99,7 +104,7 @@ public final class SessionSubCommand implements SubCommand {
             // the session had started.
             ToolkitLog.error("Unknown session action", action);
             throw new CommandException("[DevToolkit] Unknown session action: " + action
-                    + ". Expected start, stop, status or operator.");
+                    + ". Expected start, stop, end, status or operator.");
         }
     }
 

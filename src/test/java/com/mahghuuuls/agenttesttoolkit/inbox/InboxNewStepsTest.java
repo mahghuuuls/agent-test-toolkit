@@ -31,7 +31,7 @@ class InboxNewStepsTest {
     void refused() {
         for (String step : new String[] {"key key.jump", "key key.jump hold 1201", "keys a b", "use route=mouse",
                 "look 90 91", "look 0 0 over=201", "face Developer", "face block 1 300 2", "view third", "focus off",
-                "screen now", "click slot 1000", "click button", "click at 1 2 shift", "scroll 0", "scroll 51",
+                "screen now", "click slot 1000", "click button", "click at 1 2 shift shift", "scroll 0", "scroll 51",
                 "tooltip container", "click slot 1 expect=a/b", "key key.jump press delay=1201"}) {
             InboxRequest request = InboxRequest.parse("a1", "client " + step);
             assertFalse(request.isAccepted(), step);

@@ -55,8 +55,13 @@ public final class HeldModifiers {
      * The same keys for a long hold, such as a hover's, let go up at its end; null for no words.
      */
     public static HeldModifiers pressing(String words) {
+        return pressing(words, null);
+    }
+
+    /** The same in a given key state, null for the game's own; for a caller whose tests bring their own state. */
+    static HeldModifiers pressing(String words, RawKeys keys) {
         int[] codes = ModifierKeys.codes(words);
-        return codes.length == 0 ? null : new HeldModifiers(codes, null, true);
+        return codes.length == 0 ? null : new HeldModifiers(codes, keys, true);
     }
 
     /** Whether this game's key state can be written, so modifier keys can be held at all. */

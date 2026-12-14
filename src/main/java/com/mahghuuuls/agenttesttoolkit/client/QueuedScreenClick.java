@@ -14,7 +14,8 @@ import java.util.Map;
  * button press in the mouse queue at a client tick start and its release at the next, so the
  * screen reads both in its own input handling and Forge's screen mouse events fire with them. A
  * number key over a slot goes the same way through the keyboard queue, the pointer making the
- * slot the hovered one. Shift is read as held from the press to the release.
+ * slot the hovered one. Shift, or a button or point click's modifier keys, are read as held from the
+ * press to the release.
  *
  * <p>Its own entry into the queues, apart from the world's clicks and keys: those are refused
  * while a screen is open, and this one acts only on a screen. Kept in the client package
@@ -77,8 +78,18 @@ final class QueuedScreenClick {
     private final Object screen;
     private final long holdId;
     private final boolean numberKey;
-    /** Shift, held from the press to the release; null for a click without it. */
+    /**
+     * A slot click's Shift, held from the press to the release; null for a click without it.
+     * Deliberately kept apart from {@link #keys}: it is the slot click's released behaviour, put
+     * back as it was at the end and kept through a screen change, and folding it into the
+     * newer keys' rules (up at the end, let go when another screen opens) would change it.
+     */
     private final HeldModifiers shift;
+    /**
+     * The modifier keys of a button or point click, held from the press to the release or until
+     * another screen opens, and read in the press's tick; null for none.
+     */
+    private final ClickKeys keys;
     private final Map<String, String> fields;
     private final Done done;
     private final Game game;
@@ -88,11 +99,18 @@ final class QueuedScreenClick {
     /** A click whose pointer is already held by {@code holdId}; for {@link #start} and tests. */
     QueuedScreenClick(Pointer pointer, Object screen, long holdId, boolean numberKey, boolean shift,
                       Map<String, String> fields, Done done, Game game) {
+        this(pointer, screen, holdId, numberKey, shift, null, fields, done, game);
+    }
+
+    /** The same, with a button or point click's modifier keys; null for none. */
+    QueuedScreenClick(Pointer pointer, Object screen, long holdId, boolean numberKey, boolean shift, ClickKeys keys,
+                      Map<String, String> fields, Done done, Game game) {
         this.pointer = pointer;
         this.screen = screen;
         this.holdId = holdId;
         this.numberKey = numberKey;
         this.shift = shift ? HeldModifiers.of("shift") : null;
+        this.keys = keys;
         this.fields = fields;
         this.done = done;
         this.game = game;
@@ -104,14 +122,16 @@ final class QueuedScreenClick {
      *
      * @param button  the mouse button; ignored when {@code keyCode} is set
      * @param keyCode the number key's code for a key over a slot; 0 for a mouse click
+     * @param keys    a button or point click's modifier keys; null for none
      */
     static QueuedScreenClick start(Minecraft mc, Pointer pointer, GuiScreen screen, int x, int y, int button,
-                                   int keyCode, boolean shift, Map<String, String> fields, Done done) {
+                                   int keyCode, boolean shift, ClickKeys keys, Map<String, String> fields,
+                                   Done done) {
         long holdId = pointer.hold(mc, screen, x, y, false);
         if (holdId == 0) {
             return null;
         }
-        return new QueuedScreenClick(pointer, screen, holdId, keyCode != 0, shift, fields, done,
+        return new QueuedScreenClick(pointer, screen, holdId, keyCode != 0, shift, keys, fields, done,
                 new Live(mc, x, y, button, keyCode));
     }
 
@@ -141,6 +161,9 @@ final class QueuedScreenClick {
         if (shift != null) {
             // The keyboard's state was refilled from the real keyboard since the last frame.
             shift.rewrite();
+        }
+        if (keys != null) {
+            keys.rewrite();
         }
         if (stage == Stage.WAIT_FRAME) {
             press();
@@ -175,6 +198,10 @@ final class QueuedScreenClick {
         if (shift != null) {
             shift.hold();
         }
+        if (keys != null) {
+            // Down before the press goes in: the game reads the press in this tick's input handling.
+            keys.press();
+        }
         if (!game.add(true)) {
             notPressed(numberKey ? ClickRoute.FALLBACK_NO_KEY_QUEUE : ClickRoute.FALLBACK_NO_MOUSE_QUEUE,
                     game.queueFailure());
@@ -184,24 +211,46 @@ final class QueuedScreenClick {
         stage = Stage.RELEASE_DUE;
     }
 
-    /** A frame starts: Shift written again, since LWJGL 2 refills the keyboard's state each frame. */
+    /** A frame starts: the held keys written again, since LWJGL 2 refills the keyboard's state each frame. */
     void renderStart() {
         if (shift != null) {
             shift.rewrite();
         }
+        if (keys != null) {
+            keys.rewrite();
+        }
     }
 
-    /** A client tick end: the release was read in this tick, so the click is over and its record due. */
+    /**
+     * A client tick end: in the press's tick, the screen has handled the press, so what the game
+     * reads of the click's keys is taken; in the release's tick, the click is over and its record due.
+     */
     void tickEnd() {
+        if (stage == Stage.RELEASE_DUE && keys != null) {
+            keys.pressHandled();
+        }
         if (stage == Stage.READ) {
             end("done", null, null);
         }
     }
 
+    /**
+     * A screen is about to open: the click's keys go up unless it is the click's own screen, so
+     * a screen its press opened does not find them down. The pointer and the release go on as before.
+     */
+    void screenOpening(Object opening) {
+        if (keys != null && stage != Stage.OVER) {
+            keys.screenOpening(opening);
+        }
+    }
+
     private void end(String result, String reason, String detail) {
-        letGoShift();
+        letGoKeys();
         stage = Stage.LET_GO;
         Map<String, String> out = new LinkedHashMap<String, String>(fields);
+        if (keys != null) {
+            keys.putSeen(out);
+        }
         if (detail != null) {
             out.put("detail", detail);
         }
@@ -209,7 +258,7 @@ final class QueuedScreenClick {
     }
 
     private void notPressed(String fallback, String detail) {
-        letGoShift();
+        letGoKeys();
         // The pointer is let go a tick later, as after a click: the direct click needs no pointer.
         stage = Stage.LET_GO;
         done.notPressed(fallback, detail);
@@ -222,9 +271,13 @@ final class QueuedScreenClick {
         return second == null ? first : first + "," + second;
     }
 
-    private void letGoShift() {
+    /** Every key the click holds goes up: Shift as it was before, the click's keys up. */
+    private void letGoKeys() {
         if (shift != null) {
             shift.release();
+        }
+        if (keys != null) {
+            keys.release();
         }
     }
 

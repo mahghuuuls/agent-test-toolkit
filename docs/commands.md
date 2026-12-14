@@ -38,7 +38,7 @@ See [logging.md](logging.md) for the categories and the record format.
 | Command | Effect |
 | --- | --- |
 | `devtool session start <name>` | Start a session |
-| `devtool session stop` | Stop it |
+| `devtool session stop` | Stop it. From 1.13.0 `devtool session end` does the same |
 | `devtool session status` | Report the active session and its operator, if bound |
 | `devtool session operator <player>` | Bind exactly one online player as the session's operator, by name or selector. Zero or several matches are refused. The binding ends when the session stops or the player disconnects, and every change writes an `OPERATOR` record |
 | `devtool mark <label>` | Write a labelled marker record. The chat reply repeats the label, so an operator can tell which marker fired |
@@ -368,8 +368,8 @@ From 1.11.0 `look` and `face` (your own or with `client for`) are held on the se
 | `devtool client focus lost\|gained` | Takes the effects of the window losing or regaining focus, without touching the window |
 | `devtool client screen` | Describes the open screen: one `SCREEN_INFO`, then a `SCREEN_BUTTON` per button (at most 100) and a `SCREEN_SLOT` per container slot (at most 200) |
 | `devtool client click slot <n> [left\|right\|shift\|key=<1-9>]` | Clicks a container slot at its centre, through the screen's own click handling |
-| `devtool client click button <id>` / `click button label=<text>` | Presses a shown button, by id or exact label |
-| `devtool client click at <x> <y> [left\|right]` | Clicks a point, in the screen's GUI units |
+| `devtool client click button <id>` / `click button label=<text>` | Presses a shown button, by id or exact label. From 1.13.0 bare `shift`, `ctrl`, `alt` written between `button` and the target (`click button shift label=OK`), or after an id, are held while the screen handles the press (record: `keys`, `keysSeen`) |
+| `devtool client click at <x> <y> [left\|right]` | Clicks a point, in the screen's GUI units. From 1.13.0 also with bare `shift`, `ctrl`, `alt`, as a button |
 | `devtool client scroll <amount>` | Turns the wheel over the open screen, through the mouse queue |
 | `devtool client tooltip container <slot> [advanced] [shift] [ctrl] [alt]` | Draws a container slot's tooltip over the open container and records its lines |
 

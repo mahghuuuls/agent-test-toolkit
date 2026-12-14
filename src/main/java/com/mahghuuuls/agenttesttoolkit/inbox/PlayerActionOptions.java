@@ -33,7 +33,7 @@ public final class PlayerActionOptions {
     public static final String ADVANCED = "advanced";
     /**
      * The modifier keys a step reads as held, each written as a bare word, in the order every
-     * argument keeps them: the tooltips' and the hover's.
+     * argument keeps them: the tooltips', the hover's and a button or point click's.
      */
     public static final List<String> MODIFIER_WORDS = Collections.unmodifiableList(
             Arrays.asList("shift", "ctrl", "alt"));
@@ -200,24 +200,39 @@ public final class PlayerActionOptions {
     }
 
     /**
-     * The refusal's detail when the words of a tooltip, a container tooltip or a hover write a
-     * modifier key as an option ({@code shift=true}, {@code ctrl=false}, any value): the key is a
-     * bare word on these steps, and without the detail the writer would see only the usage. Null
-     * for any other words. Read before the words are parsed, so every reader of a step's words
-     * names the same word.
+     * The refusal's detail when the words of a tooltip, a container tooltip, a hover or a click on
+     * a button or a point write a modifier key as an option ({@code shift=true}, {@code ctrl=false},
+     * any value): the key is a bare word on these steps, and without the detail the writer would
+     * see only the usage. Null for any other words, a slot click's included, whose {@code shift}
+     * is its own way of clicking, and the words of a button's label, which are label text whatever
+     * they say. Read before the words are parsed, so every reader of a step's words names the same
+     * word.
      */
     public static String bareWordDetail(String[] words) {
-        if (words == null || words.length == 0
-                || !(TOOLTIP.equals(words[0]) || ScreenOptions.HOVER.equals(words[0]))) {
+        if (words == null || words.length == 0 || !takesModifierWords(words)) {
             return null;
         }
+        boolean button = ScreenOptions.CLICK.equals(words[0]) && ScreenOptions.BUTTON.equals(words[1]);
         for (int i = 1; i < words.length; i++) {
+            if (button && words[i].startsWith(ScreenOptions.OPTION_LABEL + "=")) {
+                // A label runs over the words after it, so none of them is a key written as an option.
+                break;
+            }
             int eq = words[i].indexOf('=');
             if (eq > 0 && MODIFIER_WORDS.contains(words[i].substring(0, eq))) {
                 return DETAIL_BARE_WORD + ":" + words[i].substring(0, eq);
             }
         }
         return null;
+    }
+
+    /** The steps whose modifier keys are bare words: the tooltips, the hover, a click on a button or a point. */
+    private static boolean takesModifierWords(String[] words) {
+        if (TOOLTIP.equals(words[0]) || ScreenOptions.HOVER.equals(words[0])) {
+            return true;
+        }
+        return ScreenOptions.CLICK.equals(words[0]) && words.length > 1
+                && (ScreenOptions.BUTTON.equals(words[1]) || ScreenOptions.AT.equals(words[1]));
     }
 
     /** The tooltip's words as one argument, comma separated, in the order of {@link #TOOLTIP_WORDS}. */

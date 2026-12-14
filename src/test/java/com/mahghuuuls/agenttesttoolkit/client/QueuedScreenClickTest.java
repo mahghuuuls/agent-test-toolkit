@@ -256,4 +256,102 @@ class QueuedScreenClickTest {
         assertEquals("done", second.result);
         assertFalse(second.fields.containsKey("detail"));
     }
+
+    /** LWJGL 2's own key buffer, standing in for the game's keyboard for a click's modifier keys. */
+    private final java.nio.ByteBuffer keyBuffer = java.nio.ByteBuffer.allocate(256);
+
+    private boolean shiftDown() {
+        return keyBuffer.get(org.lwjgl.input.Keyboard.KEY_LSHIFT) != 0;
+    }
+
+    /** A button or point click holding Shift, in the test's key buffer, read back from it. */
+    private QueuedScreenClick clickWithShift() {
+        ClickKeys keys = ClickKeys.of("shift", SCREEN, new RawKeys.Lwjgl2(keyBuffer),
+                () -> shiftDown() ? "shift" : "");
+        long id = pointer.holdAt(SCREEN, 40, 60, false);
+        assertTrue(id != 0);
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        fields.put("keys", "shift");
+        return new QueuedScreenClick(pointer, SCREEN, id, false, false, keys, fields, outcome, game);
+    }
+
+    @Test
+    @DisplayName("a click's keys: down from the press, kept over a refill, read in the press's tick, up once the record is due")
+    void keysHeldFromPressToRelease() {
+        QueuedScreenClick click = clickWithShift();
+        click.tickStart();
+        assertFalse(shiftDown(), "nothing held while the press waits for a frame");
+        frame();
+        click.tickStart();
+        assertEquals(java.util.Arrays.asList(true), game.queued);
+        assertTrue(shiftDown(), "down for the tick that reads the press");
+        click.tickEnd();
+        // The frame's refill from the real keyboard, where nothing is pressed.
+        keyBuffer.put(org.lwjgl.input.Keyboard.KEY_LSHIFT, (byte) 0);
+        click.renderStart();
+        assertTrue(shiftDown(), "written again before the frame draws");
+        keyBuffer.put(org.lwjgl.input.Keyboard.KEY_LSHIFT, (byte) 0);
+        click.tickStart();
+        assertTrue(shiftDown(), "and at the release's tick start");
+        click.tickEnd();
+        assertEquals("done", outcome.result);
+        assertEquals("shift", outcome.fields.get("keys"));
+        assertEquals("shift", outcome.fields.get("keysSeen"), "what the game read in the press's tick");
+        assertFalse(shiftDown(), "up after the click");
+    }
+
+    @Test
+    @DisplayName("a click's keys go up when the press cannot go in, so the direct click that follows holds its own")
+    void keysUpWhenNotPressed() {
+        QueuedScreenClick click = clickWithShift();
+        game.refuseDown = true;
+        frame();
+        click.tickStart();
+        assertEquals("noMouseQueue", outcome.fallback);
+        assertFalse(shiftDown(), "nothing left down for the direct route to inherit");
+    }
+
+    @Test
+    @DisplayName("a click's keys go up when its release fails, and the record still says what was read")
+    void keysUpWhenReleaseFails() {
+        QueuedScreenClick click = clickWithShift();
+        frame();
+        click.tickStart();
+        click.tickEnd();
+        game.refuseUp = true;
+        click.tickStart();
+        assertEquals("failed", outcome.result);
+        assertEquals("shift", outcome.fields.get("keysSeen"));
+        assertFalse(shiftDown());
+    }
+
+    @Test
+    @DisplayName("a screen the press opened finds the keys up; the click's own screen keeps them; nothing is held for a click that never pressed")
+    void keysAndScreens() {
+        QueuedScreenClick click = clickWithShift();
+        frame();
+        click.tickStart();
+        click.screenOpening(SCREEN);
+        assertTrue(shiftDown(), "its own screen again keeps them");
+        click.screenOpening(new Object());
+        assertFalse(shiftDown(), "up before the new screen reads a key");
+        click.renderStart();
+        click.tickStart();
+        assertFalse(shiftDown(), "never written again");
+        click.tickEnd();
+        assertEquals("done", outcome.result);
+        assertEquals("shift", outcome.fields.get("keysSeen"), "read before they went up");
+
+        Outcome second = new Outcome();
+        FakeGame changed = new FakeGame(new Object());
+        ClickKeys keys = ClickKeys.of("shift", SCREEN, new RawKeys.Lwjgl2(keyBuffer),
+                () -> shiftDown() ? "shift" : "");
+        long id = pointer.holdAt(SCREEN, 40, 60, false);
+        QueuedScreenClick gone = new QueuedScreenClick(pointer, SCREEN, id, false, false, keys,
+                new LinkedHashMap<String, String>(), second, changed);
+        gone.tickStart();
+        assertEquals("screenChanged", second.reason);
+        assertFalse(second.fields.containsKey("keysSeen"), "never pressed, never read");
+        assertFalse(shiftDown());
+    }
 }

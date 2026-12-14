@@ -164,7 +164,8 @@ public final class ScreenOptions {
     private int amount;
     /**
      * For a container tooltip: {@code advanced}, then the modifier keys; for a hover: the modifier
-     * keys it holds throughout; comma separated, in a fixed order.
+     * keys it holds throughout; for a click on a button or a point: the ones held while the screen
+     * handles it; comma separated, in a fixed order.
      */
     private String keyWords = "";
     /** The screen class the step expects to find open; empty for any. */
@@ -412,11 +413,7 @@ public final class ScreenOptions {
             if (x > MAX_POSITION || y > MAX_POSITION) {
                 return -1;
             }
-            if (words.length > 4 && (LEFT.equals(words[4]) || RIGHT.equals(words[4]))) {
-                mouse = words[4];
-                return 5;
-            }
-            return 4;
+            return readPointWords(words, 4);
         }
         return -1;
     }
@@ -428,6 +425,16 @@ public final class ScreenOptions {
      */
     private int readKeyWords(String[] words, int from, List<String> allowed) {
         Set<String> given = new HashSet<String>();
+        int next = readRun(words, from, allowed, given);
+        keyWords = inOrder(given, allowed);
+        return next;
+    }
+
+    /**
+     * Adds the bare words from {@code from} on that are among {@code allowed} to {@code given};
+     * the index of the first word after them, or -1 for a word already given.
+     */
+    private static int readRun(String[] words, int from, List<String> allowed, Set<String> given) {
         int next = from;
         while (next < words.length && allowed.contains(words[next])) {
             if (!given.add(words[next])) {
@@ -435,14 +442,48 @@ public final class ScreenOptions {
             }
             next++;
         }
+        return next;
+    }
+
+    /**
+     * A click at a point's bare words after its position, in any order: the mouse button,
+     * {@code left} or {@code right}, at most once, and the modifier keys held while the screen
+     * handles the click, each at most once. The index of the first word after them, or -1 for a
+     * word given twice.
+     */
+    private int readPointWords(String[] words, int from) {
+        Set<String> given = new HashSet<String>();
+        boolean mouseGiven = false;
+        int next = from;
+        for (; next < words.length; next++) {
+            String word = words[next];
+            if (LEFT.equals(word) || RIGHT.equals(word)) {
+                if (mouseGiven) {
+                    return -1;
+                }
+                mouseGiven = true;
+                mouse = word;
+            } else if (PlayerActionOptions.MODIFIER_WORDS.contains(word)) {
+                if (!given.add(word)) {
+                    return -1;
+                }
+            } else {
+                break;
+            }
+        }
+        keyWords = inOrder(given, PlayerActionOptions.MODIFIER_WORDS);
+        return next;
+    }
+
+    /** The given words in the order of {@code allowed}, comma separated, as every argument keeps them. */
+    private static String inOrder(Set<String> given, List<String> allowed) {
         StringBuilder out = new StringBuilder();
         for (String word : allowed) {
             if (given.contains(word)) {
                 out.append(out.length() == 0 ? "" : ",").append(word);
             }
         }
-        keyWords = out.toString();
-        return next;
+        return out.toString();
     }
 
     /**
@@ -523,30 +564,47 @@ public final class ScreenOptions {
         return 3;
     }
 
-    /** {@code button <id>} or {@code button label=<text>}, the label running over several words. */
+    /**
+     * {@code button <id>} or {@code button label=<text>}, the label running over several words up
+     * to the first option word, as it always has, so every word of it, {@code shift} and
+     * {@code shift=x} included, stays label text. The modifier keys held while the screen handles
+     * the click are bare words between {@code button} and its target
+     * ({@code button shift ctrl label=Hold shift}); after an id they may also follow it
+     * ({@code button 15 shift}). Each key at most once.
+     */
     private int readButton(String[] words) {
-        if (words.length < 3) {
+        Set<String> keys = new HashSet<String>();
+        int target = readRun(words, 2, PlayerActionOptions.MODIFIER_WORDS, keys);
+        if (target < 0 || target >= words.length) {
             return -1;
         }
-        if (SIGNED_NUMBER.matcher(words[2]).matches()) {
-            long id = Long.parseLong(words[2]);
+        int next;
+        if (SIGNED_NUMBER.matcher(words[target]).matches()) {
+            long id = Long.parseLong(words[target]);
             if (id < Integer.MIN_VALUE || id > Integer.MAX_VALUE) {
                 return -1;
             }
             buttonId = (int) id;
-            return 3;
-        }
-        if (!words[2].startsWith(OPTION_LABEL + "=")) {
+            next = readRun(words, target + 1, PlayerActionOptions.MODIFIER_WORDS, keys);
+            if (next < 0) {
+                return -1;
+            }
+        } else if (words[target].startsWith(OPTION_LABEL + "=")) {
+            StringBuilder text = new StringBuilder(words[target].substring(OPTION_LABEL.length() + 1));
+            next = target + 1;
+            while (next < words.length && !isOptionWord(words[next])) {
+                text.append(' ').append(words[next]);
+                next++;
+            }
+            label = text.toString();
+            if (!isLabel(label)) {
+                return -1;
+            }
+        } else {
             return -1;
         }
-        StringBuilder text = new StringBuilder(words[2].substring(OPTION_LABEL.length() + 1));
-        int next = 3;
-        while (next < words.length && !isOptionWord(words[next])) {
-            text.append(' ').append(words[next]);
-            next++;
-        }
-        label = text.toString();
-        return isLabel(label) ? next : -1;
+        keyWords = inOrder(keys, PlayerActionOptions.MODIFIER_WORDS);
+        return next;
     }
 
     /** A word that ends a label written over several words: one of this step's options. */
@@ -720,6 +778,9 @@ public final class ScreenOptions {
                     words.add(mouse);
                 }
             } else if (BUTTON.equals(target)) {
+                // The keys before the target, the one place a label leaves them; only when asked,
+                // so a click without keys travels in the words every older client reads.
+                addKeyWords(words);
                 words.add(label.isEmpty() ? String.valueOf(buttonId) : OPTION_LABEL + "=" + label);
             } else {
                 words.add(String.valueOf(x));
@@ -727,6 +788,7 @@ public final class ScreenOptions {
                 if (!LEFT.equals(mouse)) {
                     words.add(mouse);
                 }
+                addKeyWords(words);
             }
         }
         if (!expect.isEmpty()) {
@@ -737,6 +799,13 @@ public final class ScreenOptions {
         }
         extras.addWords(words);
         return words;
+    }
+
+    /** A click's modifier keys as bare words, in their fixed order; nothing for none. */
+    private void addKeyWords(List<String> words) {
+        if (!keyWords.isEmpty()) {
+            words.addAll(Arrays.asList(keyWords.split(",")));
+        }
     }
 
     /**
@@ -800,7 +869,9 @@ public final class ScreenOptions {
 
     /**
      * For a container tooltip, the modifier keys read as held while it is built and drawn; for a
-     * hover, the ones held throughout it: {@code shift,ctrl,alt} in that order; empty for none.
+     * hover, the ones held throughout it; for a click on a button or a point, the ones held while
+     * the screen handles it: {@code shift,ctrl,alt} in that order; empty for none, and always empty
+     * for a slot click, whose {@code shift} is its {@link #getMouse}.
      */
     public String modifierKeys() {
         return PlayerActionOptions.modifierKeysOf(keyWords);

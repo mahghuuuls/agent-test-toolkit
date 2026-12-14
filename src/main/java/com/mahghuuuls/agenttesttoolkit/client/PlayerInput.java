@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
+import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
@@ -527,7 +528,8 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         if (mc.getConnection() != null) {
             String serverVersion = executor.connectedServerVersion();
             ToolkitChannel.sendToServer(new ClientActionReport(asked.step(), result, reason, screen, showing,
-                    asked.token(), asked.requestTick()).withFields(reportedFields(fields, noPicture, serverVersion)));
+                    asked.token(), asked.requestTick()).withFields(reportedFields(asked.step(), fields, noPicture,
+                    serverVersion)));
         }
     }
 
@@ -541,14 +543,40 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
      */
     static Map<String, String> reportedFields(Map<String, String> fields, boolean addedNoPicture,
                                               String serverVersion) {
+        return reportedFields(null, fields, addedNoPicture, serverVersion);
+    }
+
+    /**
+     * The same for a step of this name: a click on a button or a point reports its modifier keys
+     * ({@code keys}, {@code keysSeen}) only to a 1.13.0 server, the first whose clicks take them; a
+     * slot click's {@code keys=shift} goes to every server, as it always has.
+     */
+    static Map<String, String> reportedFields(String step, Map<String, String> fields, boolean addedNoPicture,
+                                              String serverVersion) {
         Map<String, String> reported = fields;
         if (addedNoPicture && !ToolkitChannel.reportsStepPictures(serverVersion)) {
             reported = new LinkedHashMap<String, String>(fields);
             reported.remove("picture");
         }
+        // The one rule that depends on the step as well as the field names: ClientActionReport.fieldsFor
+        // owns the per-version field policy, but keys and keysSeen are fields every server reads,
+        // new in 1.13.0 only on a button or point click, and a field list cannot tell clicks apart.
+        if (isButtonOrPointClick(step, reported)
+                && !ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_13_0)) {
+            reported = new LinkedHashMap<String, String>(reported);
+            reported.remove("keys");
+            reported.remove("keysSeen");
+        }
         // The fields this server does not read come out before a long tooltip's lines are cut to
         // fit, so an older server keeps every line it was sent before the newer fields existed.
         return TooltipLines.forReport(ClientActionReport.fieldsFor(serverVersion, reported),
                 ClientActionReport.MAX_FIELDS);
+    }
+
+    /** A screen click whose record names a button or a point as its target, not a slot. */
+    private static boolean isButtonOrPointClick(String step, Map<String, String> fields) {
+        String target = fields.get("target");
+        return ScreenOptions.CLICK.equals(step)
+                && (ScreenOptions.BUTTON.equals(target) || ScreenOptions.AT.equals(target));
     }
 }
