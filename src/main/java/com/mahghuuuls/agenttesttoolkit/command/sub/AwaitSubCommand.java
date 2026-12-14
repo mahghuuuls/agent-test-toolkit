@@ -262,17 +262,13 @@ public final class AwaitSubCommand implements SubCommand {
         boolean fromStep = condition.isFromStep();
         String refusal = target == null ? null : ScreenshotSubCommand.reportRefusal(helloVersion, fromStep);
         if (refusal != null) {
-            String who = target.getName() + " (client toolkit " + (helloVersion == null ? "none" : helloVersion) + ")";
-            if (fromStep) {
-                ToolkitLog.error("Screenshot cannot be awaited, the client does not report a client step's picture",
-                        who);
-                throw new CommandException(refusal,
-                        ScreenshotSubCommand.reportRefusalArguments(target.getName(), helloVersion, true));
-            }
-            // The devtool screenshot refusal exactly as before step pictures could be awaited.
-            ToolkitLog.error("Screenshot cannot be awaited, the client does not report pictures", who);
-            throw new CommandException(refusal, target.getName() + " (client toolkit "
-                    + (helloVersion == null ? "none" : helloVersion) + ", reporting a picture needs 1.10.0)");
+            // The record names the version needed as the command's text does: a quiet bundle never
+            // shows that text.
+            Object[] arguments = ScreenshotSubCommand.reportRefusalArguments(target.getName(), helloVersion, fromStep);
+            ToolkitLog.error(fromStep
+                    ? "Screenshot cannot be awaited, the client does not report a client step's picture"
+                    : "Screenshot cannot be awaited, the client does not report pictures", String.valueOf(arguments[0]));
+            throw new CommandException(refusal, arguments);
         }
         execution.await(condition, timeout);
         Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for screenshot '" + label

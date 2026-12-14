@@ -301,18 +301,19 @@ class StepPictureTest {
                 "a 1.12.0 client reports devtool screenshot pictures, so only the step-picture rule refuses it");
         String error = errorRecord();
         assertTrue(error.contains("does not report a client step's picture"), error);
-        assertTrue(error.contains("Alex (client toolkit 1.12.0)"), error);
+        assertTrue(error.contains("Alex (client toolkit 1.12.0, reporting a client step's picture needs 1.13.0)"),
+                error);
     }
 
     @Test
-    @DisplayName("await screenshot on a 1.9.0 client's devtool picture keeps its error text as before")
+    @DisplayName("await screenshot on a 1.9.0 client's devtool picture: the record names 1.10.0, as the message does")
     void awaitOlderCommandPicture() {
         clientVersion = "1.9.0";
         runInBundle(PICTURE + " oldcmd", "await screenshot oldcmd");
         assertEquals(Collections.singletonList(ScreenshotSubCommand.KEY_NO_REPORT), failures);
         String error = errorRecord();
         assertTrue(error.contains("Screenshot cannot be awaited, the client does not report pictures"), error);
-        assertTrue(error.contains("Alex (client toolkit 1.9.0)"), error);
+        assertTrue(error.contains("Alex (client toolkit 1.9.0, reporting a picture needs 1.10.0)"), error);
     }
 
     @Test
