@@ -2,7 +2,12 @@
 
 ## 1.13.0
 
-The theme is fewer guesses: a test can hurt an entity with a named source, read an attribute's limits, wait for a screen, a step's picture and a ready client, hold Shift, Ctrl or Alt through a hover or a click, and give a window in the back the game's focus. The items came from other projects' test sessions with the toolkit.
+The theme is fewer guesses: a test can hurt an entity with a named source, read an attribute's limits, wait for a screen, a step's picture and a ready client, hold Shift, Ctrl or Alt through a hover or a click, and give a window in the back the game's focus. It also fixes queued keys on Cleanroom 0.7.16 and later. The items came from other projects' test sessions with the toolkit.
+
+### Fixed
+
+- **Queued keys work on Cleanroom 0.7.16 and later.** A Cleanroom version after 0.7.14 (seen in 0.7.16 to 0.7.20) changed the method of its input queue that takes a key, and the toolkit no longer found it. So on those versions every queued key (`client key ... press|hold route=queue`) was refused `routeUnavailable`, from 1.9.0 to 1.12.0, and `client type` (from 1.11.0) and a slot click with a hotbar number key (`key=<n>`) fell back to the direct route with `fallback=noKeyQueue`. The toolkit now finds both forms of the method. A queued key press, a queued hold, typing and a slot click with a number key were shown going through the queue on Cleanroom 0.7.20-alpha.
+- **An `await screenshot` refused for a client older than 1.10.0 names the version needed in its `ERROR` record.** The record now says, for example, `Developer (client toolkit 1.9.0, reporting a picture needs 1.10.0)`. Before, it named only the client's version, and only the command's text named 1.10.0, which a quiet bundle never shows. The new wait for a client step's picture writes its record the same way, naming 1.13.0.
 
 ### Added
 
@@ -35,12 +40,12 @@ The theme is fewer guesses: a test can hurt an entity with a named source, read 
 - **Every `ERROR` leads with `side`**, as every other record does.
 - **`await screenshot` with no picture under its label** says the wait tracks pictures asked with `devtool screenshot` and with a client step's `screenshot=`.
 - **`await chunks ... populated`** that passes at once keeps `populated` in its record's `command`.
-- **Documentation correction: Shift, Ctrl and Alt on Cleanroom.** The code did not change here. The 1.7.0 notes said the tooltip's keys are refused `modifierUnavailable` on Cleanroom; that was wrong. They are written in the same raw key state as `raw=true`, which the toolkit finds on Cleanroom too, and are refused only where it finds none or a key does not read back. A Shift-only tooltip line on Cleanroom is part of this release's checks.
+- **Documentation correction: Shift, Ctrl and Alt on Cleanroom.** The code did not change here. The 1.7.0 notes said the tooltip's keys are refused `modifierUnavailable` on Cleanroom; that was wrong. They are written in the same raw key state as `raw=true`, which the toolkit finds on Cleanroom too, and are refused only where it finds none or a key does not read back. On Cleanroom 0.7.20-alpha, a tooltip and a hover with `shift` wrote `keysSeen=shift`, in single player and on its dedicated server. The checks used no item with a Shift-only line, so the line itself was not seen.
 - **Inbox `wait=` requests are no longer refused.** Up to 1.12.0 a single request with `wait=started` or `wait=done` failed `devtool.client.waitOutsideBundle`; now it is answered when its wait ends. A request with only `wait=server` or `expect=` (no `wait=started` or `wait=done`), and `client await`, are still refused.
 
 ### Compatibility
 
-- **An older client on a 1.13.0 server** keeps working, and every server-side part works with it: `hurt`, the attribute limits, `spawnProtectionTicks`, the `await client` fields, the waited inbox requests and the record fixes. `client await screen`, `focus gained force=true`, and keys on a hover or a button or point click are refused at once with `devtool.client.noClient`, the message naming its version and 1.13.0. `await screenshot` of a client step's picture is refused `devtool.screenshot.noReport` for a client older than 1.13.0.
+- **An older client on a 1.13.0 server** keeps working, and every server-side part works with it: `hurt`, the attribute limits, `spawnProtectionTicks`, the `await client` fields, the waited inbox requests and the record fixes. `client await screen`, `focus gained force=true`, and keys on a hover or a button or point click are refused at once with `devtool.client.noClient`, the message naming its version and 1.13.0. `await screenshot` of a client step's picture is refused `devtool.screenshot.noReport` for a client older than 1.13.0; the message and the `ERROR` record name the client's version and 1.13.0.
 - **A 1.13.0 client on an older server** sends none of the new report fields (`gameFocus`, `forcedFocus`, `present`, `visible`, `enabled`, `matches`, button and point click `keys`, `picture=notAsked`) and no step picture reports.
 - No existing field, key, record type, category or reason was removed or renamed. The hover's `picture=notAsked` without a picture is left out, as above.
 
@@ -225,6 +230,7 @@ The theme is fewer steps for the person at the keyboard: keys by name, turning t
 - **Beside other mods** (seen on Cleanroom): clicks inside a chest gave the same results with Inventory Tweaks, Mouse Tweaks and Scaling GUIs installed, and the key steps and the prompt panel the same with ModifierKeyFix and Gnetum installed. The toolkit adds no integration with any of these mods and changes none of their settings.
 
 - **Input on both runtimes.** The raw key state and the input queue (keys, clicks, scroll) work on the Forge development client and on Cleanroom.
+  - Note added with 1.13.0: the Cleanroom here was 0.7.14. On Cleanroom 0.7.16 and later, queued keys were refused `routeUnavailable` from 1.9.0 to 1.12.0; 1.13.0 fixes that (see its Fixed).
 
 ### Known Issues
 

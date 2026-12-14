@@ -338,7 +338,7 @@ A bundle that kills or may kill its operator on purpose says so:
 
 With `"operatorMayDie": true` the bundle runs on, and a later step can bring the operator back with `client respawn`. A nested bundle's own `operatorMayDie` counts only when it runs on its own. The option is part of the bundle's `hash` only when it is true.
 
-From 1.13.0 a single inbox request with `wait=done` or `wait=started`, such as `client respawn wait=done`, runs as a one-step run that may go on with its operator dead, so it can bring a dead operator back without a bundle. From 1.13.0 `devtool hurt` can kill too: on a fatal hit the records are `OPERATOR_DEATH`, then `HURT`, then `ENTITY_DAMAGE` (this last only with the `entity_damage` category on); give a bundle whose `hurt` may kill its operator `"operatorMayDie": true`.
+From 1.13.0 a single inbox request with `wait=done` or `wait=started`, such as `client respawn wait=done`, runs as a one-step run that may go on with its operator dead, so it can bring a dead operator back without a bundle. From 1.13.0 `devtool hurt` can kill too: on a fatal hit the records are `ENTITY_DAMAGE` (only with the `entity_damage` category on), then `OPERATOR_DEATH`, then `HURT`; give a bundle whose `hurt` may kill its operator `"operatorMayDie": true`.
 
 ## Nesting
 
