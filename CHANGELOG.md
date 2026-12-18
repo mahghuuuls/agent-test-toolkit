@@ -13,6 +13,7 @@
 ### Added
 
 - **The server inbox in single player.** `B:serverInboxSinglePlayer=true` under `inbox` opens it when a world starts, so a bundle can run while a mod cancels the host's commands or the host is dead. Opening the world to LAN closes it. A paused game writes `paused.json` in its folder too.
+- **Recordings on the client.** `client record input on` writes a person's key and mouse events in order, with times, and the target of each attack and use; what a person types is never recorded, and the player sees a chat line. `client record sounds on` writes a `SOUND` line for each sound about to play, also on a muted client; `client record frames on` writes one `FRAME_TIME` record at its end with the average, longest and 99 percent frame time. A recording ends with `off`, after its `seconds`, after 20,000 lines, or when the world is left, and only reads.
 - **`devtool heldslot <player> <0-8>`** sets the held hotbar slot from the server, whatever screen is open.
 
 ## 1.13.0

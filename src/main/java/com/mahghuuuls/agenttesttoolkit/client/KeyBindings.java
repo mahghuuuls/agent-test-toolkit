@@ -13,7 +13,7 @@ import java.util.List;
  * The game's key bindings as {@link KeyLookup} reads them, and the one private value of a binding
  * the toolkit reads: how many presses are counted and not yet taken.
  */
-final class KeyBindings {
+public final class KeyBindings {
 
     /** The press count's name in the obfuscated game; the helper maps it in a development game. */
     private static final String PRESS_TIME = "field_151474_i";
@@ -108,6 +108,20 @@ final class KeyBindings {
             return KeyLookup.countedOnActive(false, false, null);
         }
         return KeyLookup.countedOnActive(true, active == named, active == null ? null : active.getKeyDescription());
+    }
+
+    /** The binding the game would give a press of this key or button to now; empty for none or when it cannot be read. */
+    public static String boundTo(int keyCode) {
+        KeyBindingMap map = lookup();
+        if (map == null) {
+            return "";
+        }
+        try {
+            KeyBinding active = map.lookupActive(keyCode);
+            return active == null ? "" : active.getKeyDescription();
+        } catch (RuntimeException unreadable) {
+            return "";
+        }
     }
 
     /** The game's own map of the bindings by key, the one its key handling reads; null when it cannot be read. */

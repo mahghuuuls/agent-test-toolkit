@@ -85,7 +85,7 @@ interface MouseQueue {
         public void add(int button, boolean down) {
             boolean grabbed = Mouse.isGrabbed();
             append(QueueChoice.readBuffer(readBuffer), button, down, grabbed ? 0 : Mouse.getX(),
-                    grabbed ? 0 : Mouse.getY(), System.nanoTime());
+                    grabbed ? 0 : Mouse.getY(), ToolkitEvents.stamp());
         }
 
         @Override
@@ -93,7 +93,7 @@ interface MouseQueue {
             boolean grabbed = Mouse.isGrabbed();
             // No button: the library's -1, and the wheel's amount where a button event has 0.
             append(QueueChoice.readBuffer(readBuffer), -1, false, grabbed ? 0 : Mouse.getX(),
-                    grabbed ? 0 : Mouse.getY(), notches * WHEEL_PER_NOTCH, System.nanoTime());
+                    grabbed ? 0 : Mouse.getY(), notches * WHEEL_PER_NOTCH, ToolkitEvents.stamp());
         }
 
         /** Writes one event after the unread ones; kept apart so its layout is tested. */
@@ -178,7 +178,7 @@ interface MouseQueue {
             try {
                 float x = ((Float) pixelX.invoke(window, mouseX.invoke(window))).floatValue();
                 float y = ((Float) pixelY.invoke(window, mouseY.invoke(window))).floatValue();
-                this.button.invoke(queues, sdlButton(button), down, x, y, System.nanoTime());
+                this.button.invoke(queues, sdlButton(button), down, x, y, ToolkitEvents.stamp());
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException(failure.getClass().getSimpleName(), failure);
             }
@@ -189,7 +189,7 @@ interface MouseQueue {
             try {
                 float x = ((Float) pixelX.invoke(window, mouseX.invoke(window))).floatValue();
                 float y = ((Float) pixelY.invoke(window, mouseY.invoke(window))).floatValue();
-                this.wheel.invoke(queues, x, y, (float) notches, System.nanoTime());
+                this.wheel.invoke(queues, x, y, (float) notches, ToolkitEvents.stamp());
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException(failure.getClass().getSimpleName(), failure);
             }

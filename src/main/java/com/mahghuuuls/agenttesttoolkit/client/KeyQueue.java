@@ -93,12 +93,12 @@ interface KeyQueue {
 
         @Override
         public void add(int keyCode, boolean down) {
-            append(QueueChoice.readBuffer(readBuffer), keyCode, down, 0, System.nanoTime());
+            append(QueueChoice.readBuffer(readBuffer), keyCode, down, 0, ToolkitEvents.stamp());
         }
 
         @Override
         public void addTyped(int keyCode, char character, boolean down) {
-            append(QueueChoice.readBuffer(readBuffer), keyCode, down, character, System.nanoTime());
+            append(QueueChoice.readBuffer(readBuffer), keyCode, down, character, ToolkitEvents.stamp());
         }
 
         /** Writes one event, never a repeat, after the unread ones; kept apart so its layout is tested. */
@@ -247,10 +247,10 @@ interface KeyQueue {
         private void invoke(int keyCode, int scancode, boolean down, char character) {
             try {
                 if (withModifiers) {
-                    key.invoke(queues, scancode, 0, down, false, character, System.nanoTime(),
+                    key.invoke(queues, scancode, 0, down, false, character, ToolkitEvents.stamp(),
                             modifiers(keyCode, down));
                 } else {
-                    key.invoke(queues, scancode, 0, down, false, character, System.nanoTime());
+                    key.invoke(queues, scancode, 0, down, false, character, ToolkitEvents.stamp());
                 }
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException(failure.getClass().getSimpleName(), failure);

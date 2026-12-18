@@ -80,7 +80,9 @@ class PackageRulesTest {
             "observe/OwnerRule.java", "observe/RemovalReason.java", "observe/SpawnFields.java",
             "observe/TravelMemory.java", "observe/damage/ImpactMemory.java", "inbox/ServerInboxRules.java",
             "inspect/AttributeLimits.java", "client/menu/JoinEnded.java", "wait/ClientReadiness.java",
-            "client/ForcedFocusRule.java", "client/screen/ScreenWait.java"};
+            "client/ForcedFocusRule.java", "client/screen/ScreenWait.java", "client/record/LineBudget.java",
+            "client/record/FrameTimes.java", "client/record/InputLine.java", "client/record/KeyNaming.java",
+            "client/record/EventClock.java"};
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -141,6 +143,17 @@ class PackageRulesTest {
     private static final Pattern NOT_JAVA = Pattern.compile(
             "(?m)^import\\s+(?:static\\s+)?(?!java\\.|javax\\.)|\\b(?:net\\.minecraft|org\\.lwjgl|com\\.mahghuuuls\\.agenttesttoolkit\\.(?!clip\\b))");
 
+    /**
+     * A recorder is registered with the game only while its kind records, by the recordings' one
+     * owner; a recorder that registered itself could stay behind and cost something while off.
+     */
+    private static final Pattern REGISTERS = Pattern.compile("\\bEVENT_BUS\\b|\\.\\s*addListener\\s*\\(|\\baddEventListener\\s*\\(");
+    private static final String RECORDINGS_OWNER = "client/record/Recordings.java";
+    /** The character of a key event is a person's text; no recording may even read it. */
+    private static final Pattern TYPED_CHARACTER = Pattern.compile("\\bgetEventCharacter\\b");
+    /** Recorders only read: a cancelled event or a changed result would change the game being tested. */
+    private static final Pattern TOUCHES_EVENT = Pattern.compile("\\bsetCanceled\\s*\\(|\\bsetResult\\s*\\(");
+
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
         List<String> out = new ArrayList<String>();
@@ -171,6 +184,18 @@ class PackageRulesTest {
             }
             if (hold) {
                 out.add(unixPath + ": hold uses " + root.group(1));
+            }
+        }
+        if (unixPath.startsWith("client/record/")) {
+            String source = COMMENT.matcher(text).replaceAll(" ");
+            if (!RECORDINGS_OWNER.equals(unixPath) && REGISTERS.matcher(source).find()) {
+                out.add(unixPath + ": a recorder registers itself instead of through " + RECORDINGS_OWNER);
+            }
+            if (TYPED_CHARACTER.matcher(source).find()) {
+                out.add(unixPath + ": a recorder reads a typed character");
+            }
+            if (TOUCHES_EVENT.matcher(source).find()) {
+                out.add(unixPath + ": a recorder changes what it watches");
             }
         }
         if (unixPath.startsWith("clip/") && NOT_JAVA.matcher(text).find()) {
@@ -409,6 +434,15 @@ class PackageRulesTest {
                 "only the forced focus writes the game's focus");
         assertTrue(violations("client/ForcedFocus.java", "mc.inGameHasFocus = true;").isEmpty(),
                 "the forced focus may");
+        assertFalse(violations("client/record/SoundRecorder.java", "MinecraftForge.EVENT_BUS.register(this);").isEmpty(),
+                "a recorder that registers itself");
+        assertFalse(violations("client/record/SoundRecorder.java", "mc.getSoundHandler().addListener(this);").isEmpty());
+        assertTrue(violations("client/record/Recordings.java", "mc.getSoundHandler().addListener(recorder);").isEmpty(),
+                "their owner does");
+        assertFalse(violations("client/record/InputRecorder.java", "char c = Keyboard.getEventCharacter();").isEmpty(),
+                "a recorder that reads what a person types");
+        assertFalse(violations("client/record/Recordings.java", "event.setCanceled(true);").isEmpty(),
+                "nobody there cancels an event");
         assertFalse(violations("clip/Mp4File.java", "import net.minecraft.client.Minecraft;").isEmpty(), "the game in a clip");
         assertFalse(violations("clip/Mp4File.java", "com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error(a, b);")
                 .isEmpty(), "the toolkit's log in a clip");
@@ -416,5 +450,19 @@ class PackageRulesTest {
                 + "import java.io.IOException;\nimport javax.imageio.ImageIO;").isEmpty(), "Java alone");
         assertTrue(violations("client/PlayerInput.java", "boolean f = mc.inGameHasFocus == true;").isEmpty(),
                 "reading it is no write");
+    }
+
+    @Test
+    @DisplayName("the input recorder passes every key a screen reads as typed in a screen, and makes no click of it")
+    void screenKeysAreScreenKeys() throws IOException {
+        String source = new String(Files.readAllBytes(new File(MAIN, "client/record/InputRecorder.java").toPath()),
+                Charset.forName("UTF-8")).replaceAll("\\s+", " ");
+        assertTrue(source.contains("onScreenKey(GuiScreenEvent.KeyboardInputEvent.Pre event) { key(Keyboard.getEventKey(), "
+                + "Keyboard.getEventKeyState(), Keyboard.getEventNanoseconds(), true, false); }"));
+        // A person's click on a key waits for the tick's end and is written only with its key's name.
+        assertTrue(source.contains("if (keyCode < 0 || own) { ToolkitLog.write(record); } else { "
+                + "keyClicks.add(new KeyClick(record, line.lastKey())); }"));
+        assertTrue(source.contains("if (text.keyNamed[click.key]) { ToolkitLog.write(click.record); } else { "
+                + "lines.takeBack(); }"));
     }
 }

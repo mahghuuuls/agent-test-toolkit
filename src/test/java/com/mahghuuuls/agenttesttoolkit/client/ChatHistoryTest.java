@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
+import net.minecraft.entity.player.EntityPlayer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +29,16 @@ class ChatHistoryTest {
         assertTrue(hidden.isHidden());
         assertEquals("[DevToolkit][CLIENT_OPTION] side=CLIENT option=hideChatHistory value=true by=config",
                 record.render());
+    }
+
+    @Test
+    @DisplayName("a line the player must see goes to the panel too while the history or the game hides the chat")
+    void mustSee() {
+        assertTrue(ChatHistoryListener.chatUnseen(true, EntityPlayer.EnumChatVisibility.FULL));
+        assertTrue(ChatHistoryListener.chatUnseen(false, EntityPlayer.EnumChatVisibility.HIDDEN));
+        assertFalse(ChatHistoryListener.chatUnseen(false, EntityPlayer.EnumChatVisibility.FULL));
+        assertFalse(ChatHistoryListener.chatUnseen(false, EntityPlayer.EnumChatVisibility.SYSTEM),
+                "commands only: the toolkit's lines are drawn");
     }
 
     @Test

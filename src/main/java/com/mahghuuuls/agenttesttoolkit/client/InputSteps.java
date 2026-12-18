@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
+import com.mahghuuuls.agenttesttoolkit.client.record.Recordings;
 import com.mahghuuuls.agenttesttoolkit.inbox.InputOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
@@ -16,7 +17,8 @@ import java.util.Map;
 /**
  * Takes the steps of the input message: a key binding pressed, held or released by its name, the
  * bindings listed, a click by another route, a turn of the view, the camera view, the window's
- * focus emulated, where the player looks read, and the HUD heights' records switched. Each goes through the game's own path for that input, so another mod
+ * focus emulated, where the player looks read, the HUD heights' records switched, and a recording
+ * started or ended. Each goes through the game's own path for that input, so another mod
  * listening there reacts as to a person, and each record names the route it drove. What lasts
  * beyond this tick is handed to {@link HeldInputs}, which also writes its record.
  *
@@ -32,13 +34,16 @@ final class InputSteps {
     private final HeldInputs held;
     private final HeldInputs.Records records;
     private final HudHeights hudHeights;
+    private final Recordings recordings;
     /** The forced game focus, which {@code focus gained force=true} sets and {@code focus lost} ends. */
     private final ForcedFocus forcedFocus;
 
-    InputSteps(HeldInputs held, HeldInputs.Records records, HudHeights hudHeights, ForcedFocus forcedFocus) {
+    InputSteps(HeldInputs held, HeldInputs.Records records, HudHeights hudHeights, Recordings recordings,
+               ForcedFocus forcedFocus) {
         this.held = held;
         this.records = records;
         this.hudHeights = hudHeights;
+        this.recordings = recordings;
         this.forcedFocus = forcedFocus;
     }
 
@@ -70,6 +75,10 @@ final class InputSteps {
         }
         if (InputOptions.HUD.equals(step)) {
             hud(mc, asked, options, screen);
+            return;
+        }
+        if (InputOptions.RECORD.equals(step)) {
+            record(mc, asked, options, screen);
             return;
         }
         if (InputOptions.KEY.equals(step) && InputOptions.RELEASE.equals(options.getMode())) {
@@ -332,11 +341,30 @@ final class InputSteps {
 
     /** Turns the HUD heights' records on or off until the game closes; the answer says what it was. */
     private void hud(Minecraft mc, Asked asked, InputOptions options, String screen) {
-        boolean on = InputOptions.HUD_ON.equals(options.getMode());
+        boolean on = InputOptions.ON.equals(options.getMode());
         boolean was = hudHeights.set(on);
         Map<String, String> fields = new LinkedHashMap<String, String>();
-        fields.put("hudWas", was ? InputOptions.HUD_ON : InputOptions.HUD_OFF);
+        fields.put("hudWas", was ? InputOptions.ON : InputOptions.OFF);
         fields.put("hud", options.getMode());
+        records.finish(mc, asked, "done", null, screen, null, fields);
+    }
+
+    /** Starts a recording, or ends one or all; the answer comes at once, never at the recording's end. */
+    private void record(Minecraft mc, Asked asked, InputOptions options, String screen) {
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        if (!options.getName().isEmpty()) {
+            fields.put("kind", options.getName());
+        }
+        if (InputOptions.ON.equals(options.getMode())) {
+            fields.put("seconds", String.valueOf(options.getSeconds()));
+            String refusal = recordings.start(mc, options.getName(), options.getSeconds(), asked.requestTick());
+            if (refusal != null) {
+                refuse(mc, asked, refusal, fields);
+                return;
+            }
+        } else {
+            fields.put("stopped", String.valueOf(recordings.stop(mc, options.getName())));
+        }
         records.finish(mc, asked, "done", null, screen, null, fields);
     }
 

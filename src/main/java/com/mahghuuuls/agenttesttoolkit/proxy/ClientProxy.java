@@ -55,9 +55,18 @@ public class ClientProxy extends CommonProxy {
         // And Forge's HUD heights, recorded while the configuration or a client step turns them on.
         com.mahghuuuls.agenttesttoolkit.client.HudHeights hudHeights = new com.mahghuuuls.agenttesttoolkit.client.HudHeights();
         MinecraftForge.EVENT_BUS.register(hudHeights);
-        // And the small player actions, which wait while a reconnect runs; their hud step switches the heights.
+        // And the recordings a client step starts: only their owner, which registers a recorder while it records.
+        // It tells the player through the hidden chat history's listener, which knows when no chat line is drawn.
+        com.mahghuuuls.agenttesttoolkit.client.PromptPanel panel = new com.mahghuuuls.agenttesttoolkit.client.PromptPanel();
+        com.mahghuuuls.agenttesttoolkit.client.ChatHistoryListener historyListener =
+                new com.mahghuuuls.agenttesttoolkit.client.ChatHistoryListener(history, panel);
+        com.mahghuuuls.agenttesttoolkit.client.record.Recordings recordings =
+                new com.mahghuuuls.agenttesttoolkit.client.record.Recordings(taker::picturesSaved, historyListener::tell);
+        MinecraftForge.EVENT_BUS.register(recordings);
+        // And the small player actions, which wait while a reconnect runs; their hud step switches the
+        // heights, and their record step the recordings.
         com.mahghuuuls.agenttesttoolkit.client.PlayerInput input =
-                new com.mahghuuuls.agenttesttoolkit.client.PlayerInput(executor, taker, hudHeights);
+                new com.mahghuuuls.agenttesttoolkit.client.PlayerInput(executor, taker, hudHeights, recordings);
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setPlayerActionReceiver(input);
         // The input and screen steps share the player actions' holds and delay, so the same
         // object takes them.
@@ -77,13 +86,10 @@ public class ClientProxy extends CommonProxy {
         // And the tutorial's toasts set aside at the first title screen, when the key asks it.
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.client.TutorialDismiss());
         // And the checkpoint prompt panel, drawn on the HUD while the server keeps it shown.
-        com.mahghuuuls.agenttesttoolkit.client.PromptPanel panel = new com.mahghuuuls.agenttesttoolkit.client.PromptPanel();
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setPanelReceiver(panel);
         MinecraftForge.EVENT_BUS.register(panel);
         // And the hidden chat history: its key, the plain chat screen's swap, and the failure
         // notices it shows in the panel. Its state comes from the configuration loaded before this.
-        com.mahghuuuls.agenttesttoolkit.client.ChatHistoryListener historyListener =
-                new com.mahghuuuls.agenttesttoolkit.client.ChatHistoryListener(history, panel);
         historyListener.start(ToolkitConfigLoader.get().isClientHideChatHistory());
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setNoticeReceiver(historyListener);
         MinecraftForge.EVENT_BUS.register(historyListener);

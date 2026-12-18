@@ -56,4 +56,16 @@ class NoticeDeliveryTest {
         assertNull(panel.checkpointLabel());
         assertEquals("[DevToolkit] failed", panel.noticeText(), "nor does its hide");
     }
+
+    @Test
+    @DisplayName("a line the player must see stays beside a checkpoint, a failure, and the history shown again")
+    void mustSeeLineStays() {
+        PromptPanel panel = new PromptPanel();
+        panel.tell("recorded", 200);
+        panel.apply(PromptPanelMessage.show("t1", "READY", Collections.<String>emptyList(), 0));
+        panel.showNotice("[DevToolkit] failed", 200);
+        panel.clearNotice();
+        assertEquals("recorded", panel.toldText());
+        assertEquals("READY", panel.checkpointLabel());
+    }
 }

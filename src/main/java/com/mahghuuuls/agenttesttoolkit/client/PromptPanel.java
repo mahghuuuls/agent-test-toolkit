@@ -41,6 +41,10 @@ import java.util.List;
  * first thing cut when the screen is too short for both. One notice at a time, a newer one
  * replacing it; it goes when its ticks pass (counted while paused too, as they are a reading time
  * and not a wait), when the history is shown again, and when the client leaves the server.
+ *
+ * <p>A line the player must see, such as that their input is recorded, has a place of its own above
+ * both, so neither a checkpoint nor a later failure takes it away; it goes as a notice does, except
+ * that showing the history again leaves it.
  */
 public final class PromptPanel implements ToolkitChannel.PanelReceiver {
 
@@ -59,6 +63,9 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
     private String notice;
     /** Ticks left for the notice. */
     private int noticeTicks;
+    /** The line the player must see, or null, and its ticks left; client thread only. */
+    private String told;
+    private int toldTicks;
 
     private static final class Shown {
         final String token;
@@ -90,6 +97,17 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
     void showNotice(String text, int ticks) {
         notice = text;
         noticeTicks = ticks;
+    }
+
+    /** Shows a line the player must see above everything else in the panel, for this many client ticks. Client thread. */
+    void tell(String text, int ticks) {
+        told = text;
+        toldTicks = ticks;
+    }
+
+    /** The line the player must see, or null. Client thread. */
+    String toldText() {
+        return told;
     }
 
     /** Takes the failure notice away, if one is shown. Client thread. */
@@ -126,6 +144,9 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
         if (notice != null && (mc.world == null || --noticeTicks <= 0)) {
             clearNotice();
         }
+        if (told != null && (mc.world == null || --toldTicks <= 0)) {
+            told = null;
+        }
         if (shown == null) {
             return;
         }
@@ -149,6 +170,7 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
             @Override
             public void run() {
                 shown = null;
+                told = null;
                 clearNotice();
             }
         });
@@ -158,7 +180,9 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
     public void onOverlay(RenderGameOverlayEvent.Post event) {
         Shown current = shown;
         String currentNotice = notice;
-        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || (current == null && currentNotice == null)) {
+        String currentTold = told;
+        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL
+                || (current == null && currentNotice == null && currentTold == null)) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
@@ -172,6 +196,9 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
 
         int textWidth = Math.max(0, PanelLayout.maxWidth(screenWidth) - 2 * PAD - 2);
         List<String> rows = new ArrayList<String>();
+        if (currentTold != null) {
+            rows.addAll(font.listFormattedStringToWidth(currentTold, textWidth));
+        }
         if (current != null) {
             for (String part : font.listFormattedStringToWidth(TextFormatting.BOLD + current.label, textWidth)) {
                 rows.add(TextFormatting.GOLD + "" + TextFormatting.BOLD + part);

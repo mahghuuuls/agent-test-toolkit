@@ -92,6 +92,8 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     private Pending armedFor;
     /** Whether the toasts asked out of that frame could be reached; a record says when they could not. */
     private boolean toastsHidden;
+    /** Client thread only. */
+    private int picturesSaved;
 
     private static final class Pending {
         final ScreenshotRequest request;
@@ -143,6 +145,11 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
      */
     public void takeForStep(ScreenshotRequest request, Taken taken) {
         incoming.add(new Pending(request, taken, Report.STEP));
+    }
+
+    /** How many pictures were saved since the game started, whoever asked. */
+    public int picturesSaved() {
+        return picturesSaved;
     }
 
     /** For tests: which server each capture asked and not yet taken in will be told of, in order. */
@@ -345,6 +352,9 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
             record.add("action", "failed").add("reason", reason);
         }
         ToolkitLog.write(record);
+        if (saved) {
+            picturesSaved++;
+        }
         if (p.local != null) {
             p.local.taken(saved, file, reason);
         }

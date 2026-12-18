@@ -199,6 +199,7 @@ final class HeldInputs {
         Hold hold = new Hold(asked, binding, ticks, raw, focused(), keyStep, false, fields);
         takeKey(hold.keyCode);
         holds.put(hold.keyCode, hold);
+        ToolkitEvents.pressed(hold.keyCode, true);
         KeyBinding.setKeyBindState(hold.keyCode, true);
         String countedOn = KeyBindings.countPress(mc.gameSettings.keyBindings, binding);
         if (raw) {
@@ -269,6 +270,7 @@ final class HeldInputs {
             return;
         }
         putTick(fields, "pressedTick", mc);
+        ToolkitEvents.pressed(press.keyCode, true);
         if (press.setsState) {
             KeyBinding.setKeyBindState(press.keyCode, true);
         }
@@ -596,6 +598,9 @@ final class HeldInputs {
      */
     private void letGo(Minecraft mc, Press press) {
         Hold hold = holds.get(press.keyCode);
+        if (!press.queued) {
+            ToolkitEvents.pressed(press.keyCode, false);
+        }
         if (press.setsState && hold == null) {
             KeyBinding.setKeyBindState(press.keyCode, false);
         }
@@ -654,6 +659,7 @@ final class HeldInputs {
             releasing.add(hold);
         } else {
             holds.remove(hold.keyCode);
+            ToolkitEvents.pressed(hold.keyCode, false);
             KeyBinding.setKeyBindState(hold.keyCode, false);
         }
         if (hold.raw) {

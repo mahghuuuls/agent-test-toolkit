@@ -250,6 +250,27 @@ public enum EventType {
     HELD_SLOT,
 
     /**
+     * {@code side=CLIENT}: a recording of {@code client record} started or ended, with its kind,
+     * why it ended, its lines, seconds and what the limits left out. From 1.14.0.
+     */
+    RECORDING,
+
+    /**
+     * {@code side=CLIENT}: the key and mouse events of one client tick, in order, and the view's
+     * turn, while {@code input} records. From 1.14.0.
+     */
+    INPUT_TRACE,
+
+    /** {@code side=CLIENT}: what a press of attack or use met, while {@code input} records. From 1.14.0. */
+    INPUT_CLICK,
+
+    /** {@code side=CLIENT}: one sound the client was about to play, while {@code sounds} records. From 1.14.0. */
+    SOUND,
+
+    /** {@code side=CLIENT}: the frame times of a {@code frames} recording, once at its end. From 1.14.0. */
+    FRAME_TIME,
+
+    /**
      * {@code side=CLIENT}: the forced game focus of {@code client focus gained force=true} ended,
      * {@code forced=false} with why. From 1.13.0.
      */

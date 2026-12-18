@@ -172,6 +172,13 @@ final class ClientRequestGate {
     static final java.util.List<String> STEPS_FROM_1_13_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList(ScreenOptions.SCREEN_WAIT));
 
+    /**
+     * The steps that only a 1.14.0 client parses, refused at once to an older one for the same
+     * reason: the client's recordings.
+     */
+    static final java.util.List<String> STEPS_FROM_1_14_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList(InputOptions.RECORD));
+
     private ClientRequestGate() {
     }
 
@@ -181,13 +188,17 @@ final class ClientRequestGate {
      * names its route the words
      * only 1.11.0 parses, and the camera read, the HUD heights' switch and a probe hover the words
      * only 1.12.0 parses, and a hover or a button or point click holding modifier keys, a forced
-     * focus and the screen wait the words only 1.13.0 parses; a player
+     * focus and the screen wait the words only 1.13.0 parses, and a recording the word only 1.14.0
+     * parses; a player
      * action needs 1.7.0, or what its screenshot's {@code hide} needs when that is more; a
      * reconnect's logout 1.7.0; a quit 1.5.0; any other step the first version.
      */
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
+                if (STEPS_FROM_1_14_0.contains(step.name)) {
+                    return ToolkitChannel.VERSION_1_14_0;
+                }
                 if (step.keysGiven || step.forceGiven || STEPS_FROM_1_13_0.contains(step.name)) {
                     return ToolkitChannel.VERSION_1_13_0;
                 }

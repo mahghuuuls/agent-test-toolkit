@@ -21,7 +21,7 @@ Records go to `latest.log`, alongside Forge output and the output of the mod und
 
 ## Every record type
 
-76 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
+81 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
 
 **Written only when their category is enabled.** These are the observed game events, and they are the only ones you can turn off.
 
@@ -73,6 +73,11 @@ A target's `ENTITY_DAMAGE` comes before its `ENTITY_DEATH`, and before a `LOG_CO
 | `WORLD_TICKS` | From 1.12.0: a bundle's world-time wait during which some chunk of the watched area got no random ticks. `bundle`, `hash`, `step`, `wait` (`delayTicks`, `record`, `log`, `chunks`), `randomTicks=off`, `reason` (`spectatorsOnly`: only spectators are near; `playersFar`: a player who is not a spectator watches it from 128 blocks or more; `noPlayer`: nobody watches it), `area` (`arena`, or `operator` for the operator's chunk), `dimension`, `chunksOff` and `chunks` at the worst check, `offChecks` and `checks`. A spectator never gives a chunk random ticks. It never fails the bundle |
 | `HOLD` | From 1.12.0: `devtool hold`, a player held at a position. `action` (`started`, `ended`), `player`, `playerUuid`, `dimension`; `started` adds `x`, `y`, `z`, `yaw`, `pitch`, `ticks`; `ended` adds `reason` (`done`, `released`, `replaced`, `died`, `left`, `dimensionChanged`, `riding`, `moved`, `sessionStopped`, `serverStopping`), `heldTicks`, `ticks` and `teleports` (how many times it placed the player, including the first placement) |
 | `DIMENSION_MOVE` | From 1.12.0: `devtool dimension move`, a player moved to another dimension. `player`, `playerUuid`, `from`, `to`, `asked` (`position` or `spawn`), `askedX/Y/Z` when a position was given (a whole-number `x` or `z` already moved to the block's centre), `loadedDimension=true` when the dimension had to load, `wait=arrived` and `confirmed` (`true`, or `unknown` when the server could not tell) for a waited move, then `arrivedX/Y/Z`, `arrivedDimension` and `outcome` (`moved`, `cancelled`, `arrived`, `notArrived`) |
+| `RECORDING` | From 1.14.0, always `side=CLIENT`: a recording of `devtool client record` started (`action=started` with `kind`, `seconds`, `requestTick`) or ended (`action=ended` with `kind`, `reason`, `lines`, `seconds`, `omitted`). `reason` is `off`, `timeUp`, `leftWorld` or `lineLimit`. See [commands.md](commands.md#recording-on-the-client-1140) |
+| `INPUT_TRACE` | From 1.14.0, always `side=CLIENT`: the key and mouse events of one client tick while `input` records, in `events`, with `order` (`known` or `ambiguous`), `frames`, `yaw`, `pitch`, `turnYaw`, `turnPitch`, and `omitted` when more than 64. Typed text is never in it |
+| `INPUT_CLICK` | From 1.14.0, always `side=CLIENT`: one press of attack or use while `input` records, with `binding`, `target` and its fields, `heldSlot`, `item`, and `toolkit=true` for a press the toolkit made |
+| `SOUND` | From 1.14.0, always `side=CLIENT`: one sound the client was about to play while `sounds` records, with `sound`, `category`, `volume`, `pitch`, `x`, `y`, `z`, `distance`, `attenuation`, `repeats`, `muted`, and `unreadable` when a mod's sound fails to give them |
+| `FRAME_TIME` | From 1.14.0, always `side=CLIENT`: the figures of a `frames` recording at its end: `frames`, `seconds`, `minMs`, `avgMs`, `maxMs`, `p99Ms`, `over50Ms`, `over100Ms`, `focus`, `fpsLimit`, `vsync`, `paused`, `pictures` |
 | `HELD_SLOT` | From 1.14.0: `devtool heldslot`, with `player`, `from`, `to` and `item` |
 | `HURT` | From 1.13.0: `devtool hurt`, one hit with a named vanilla damage source, written whatever logging is on: `target`, `targetUuid`, `source`, `amount`, `resetCooldown`, `accepted` (the game took the hit, not that health dropped), `healthBefore`, `healthAfter`, and for a player `spawnProtectionTicks` |
 | `RIDE` | From 1.12.0: `devtool ride`, a player mounted or dismounted. `action` (`mounted`, `dismounted`), `player`, `playerUuid`, `vehicle` (its type), `vehicleUuid`, for a horse `tame` and `saddled`, and on a mount `forced` |

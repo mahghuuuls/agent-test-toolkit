@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * The words of one input step, parsed and bounded: a key binding pressed, held or released, the
  * bindings listed, a click by another route, a turn of the view, the camera view, the window's
- * focus, where the player looks read, and Forge's HUD heights recorded or not.
+ * focus, where the player looks read, Forge's HUD heights recorded or not, and the client's recordings.
  *
  * <p>Pure, and kept beside {@link PlayerActionOptions} for the same reason: the command, the
  * inbox's {@code client} verb and the network message's own check read the same words, and the
@@ -45,10 +45,12 @@ public final class InputOptions {
     public static final String CAMERA = "camera";
     /** Record Forge's HUD heights from now on, or stop: {@code hud on|off}. */
     public static final String HUD = "hud";
+    /** Start or end a recording on the client: {@code record <kind> on [seconds=]}, {@code record <kind> off}, {@code record off}. */
+    public static final String RECORD = "record";
 
     /** The steps, in the order the usage text lists them. */
     public static final List<String> STEPS = Collections.unmodifiableList(
-            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS, CAMERA, HUD));
+            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS, CAMERA, HUD, RECORD));
 
     /** What {@code key} does with its binding. */
     public static final String PRESS = "press";
@@ -83,9 +85,19 @@ public final class InputOptions {
     public static final List<String> VIEWS = Collections.unmodifiableList(Arrays.asList("first", "back", "front"));
     public static final String FOCUS_LOST = "lost";
     public static final String FOCUS_GAINED = "gained";
-    /** {@code hud}'s two words. */
-    public static final String HUD_ON = "on";
-    public static final String HUD_OFF = "off";
+    /** {@code hud}'s two words, and {@code record}'s. */
+    public static final String ON = "on";
+    public static final String OFF = "off";
+
+    /** What {@code record} can record. */
+    public static final String RECORD_INPUT = "input";
+    public static final String RECORD_SOUNDS = "sounds";
+    public static final String RECORD_FRAMES = "frames";
+    public static final List<String> RECORD_KINDS = Collections.unmodifiableList(
+            Arrays.asList(RECORD_INPUT, RECORD_SOUNDS, RECORD_FRAMES));
+    public static final String OPTION_SECONDS = "seconds";
+    /** How long a recording runs without {@code seconds}. */
+    public static final int DEFAULT_RECORD_SECONDS = 60;
 
     /** The word after {@code face} that names a block by its position. */
     public static final String BLOCK = "block";
@@ -121,8 +133,11 @@ public final class InputOptions {
     /** 1 to 1200, without leading zeros. */
     private static final Pattern HOLD_TICKS = Pattern.compile("(?:[1-9][0-9]{0,2}|1[01][0-9]{2}|1200)");
 
+    /** 1 to 600, without leading zeros. */
+    private static final Pattern RECORD_SECONDS = Pattern.compile("(?:[1-9][0-9]?|[1-5][0-9]{2}|600)");
+
     private final String step;
-    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}; empty otherwise. */
+    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the kind for {@code record} (none ends all); empty otherwise. */
     private String name = "";
     /**
      * For {@code key}: press, hold or release. For {@code hold}: use or attack. For {@code view}: the
@@ -130,6 +145,7 @@ public final class InputOptions {
      */
     private String mode = "";
     private int ticks;
+    private int seconds = DEFAULT_RECORD_SECONDS;
     private boolean raw;
     private boolean keepHold;
     private String route = ROUTE_BINDING;
@@ -255,15 +271,31 @@ public final class InputOptions {
         if (words.length < 2) {
             return -1;
         }
+        if (RECORD.equals(step)) {
+            return readRecord(words);
+        }
         mode = words[1];
         if (VIEW.equals(step)) {
             return VIEWS.contains(mode) ? 2 : -1;
         }
         if (HUD.equals(step)) {
-            return HUD_ON.equals(mode) || HUD_OFF.equals(mode) ? 2 : -1;
+            return ON.equals(mode) || OFF.equals(mode) ? 2 : -1;
         }
         // focus
         return FOCUS_LOST.equals(mode) || FOCUS_GAINED.equals(mode) ? 2 : -1;
+    }
+
+    private int readRecord(String[] words) {
+        if (OFF.equals(words[1])) {
+            mode = OFF;
+            return 2;
+        }
+        if (words.length < 3 || !RECORD_KINDS.contains(words[1])) {
+            return -1;
+        }
+        name = words[1];
+        mode = words[2];
+        return ON.equals(mode) || OFF.equals(mode) ? 3 : -1;
     }
 
     private int readBlock(String[] words) {
@@ -295,6 +327,14 @@ public final class InputOptions {
             // A listing or a read acts on nothing, and a recording switch only turns records on or
             // off, so they take no delay and no picture.
             return false;
+        }
+        if (RECORD.equals(step)) {
+            // A switch as well: it takes its length, and no delay and no picture.
+            if (!OPTION_SECONDS.equals(key) || !ON.equals(mode) || !RECORD_SECONDS.matcher(value).matches()) {
+                return false;
+            }
+            seconds = Integer.parseInt(value);
+            return true;
         }
         if (OPTION_RAW.equals(key)) {
             return KEY.equals(step) && (PRESS.equals(mode) || HOLD.equals(mode)) && readFlag(value, true);
@@ -400,6 +440,14 @@ public final class InputOptions {
             }
         } else if (VIEW.equals(step) || FOCUS.equals(step) || HUD.equals(step)) {
             words.add(mode);
+        } else if (RECORD.equals(step)) {
+            if (!name.isEmpty()) {
+                words.add(name);
+            }
+            words.add(mode);
+            if (seconds != DEFAULT_RECORD_SECONDS) {
+                words.add(OPTION_SECONDS + "=" + seconds);
+            }
         }
         if (raw) {
             words.add(OPTION_RAW + "=true");
@@ -455,23 +503,24 @@ public final class InputOptions {
 
     /**
      * Whether a dead player cannot take this step. Listing the bindings, the camera view, reading
-     * where the player looks and the HUD heights' switch change nothing in the world, so they are
-     * sent to a dead player too.
+     * where the player looks, the HUD heights' switch and the recordings change nothing in the
+     * world, so they are sent to a dead player too.
      */
     public static boolean needsLivingPlayer(String step) {
-        return !(KEYS.equals(step) || VIEW.equals(step) || CAMERA.equals(step) || HUD.equals(step));
+        return !(KEYS.equals(step) || VIEW.equals(step) || CAMERA.equals(step) || HUD.equals(step)
+                || RECORD.equals(step));
     }
 
     public String getStep() {
         return step;
     }
 
-    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}; empty otherwise. */
+    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the kind for {@code record}; empty otherwise. */
     public String getName() {
         return name;
     }
 
-    /** {@code press}, {@code hold} or {@code release} for {@code key}; {@code use} or {@code attack} for {@code hold}; the view; {@code lost} or {@code gained}; {@code on} or {@code off} for {@code hud}; empty otherwise. */
+    /** {@code press}, {@code hold} or {@code release} for {@code key}; {@code use} or {@code attack} for {@code hold}; the view; {@code lost} or {@code gained}; {@code on} or {@code off} for {@code hud} and {@code record}; empty otherwise. */
     public String getMode() {
         return mode;
     }
@@ -479,6 +528,11 @@ public final class InputOptions {
     /** The ticks of a key's hold or of a {@code hold}; 0 otherwise. */
     public int getTicks() {
         return ticks;
+    }
+
+    /** For {@code record <kind> on}: the seconds after which it ends by itself. */
+    public int getSeconds() {
+        return seconds;
     }
 
     /** The low-level key state is held too, for mods that read the keyboard directly. */

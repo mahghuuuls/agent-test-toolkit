@@ -8,6 +8,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.text.ITextComponent;
 import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
@@ -34,6 +36,9 @@ public final class ChatHistoryListener implements ToolkitChannel.NoticeReceiver 
     static final String KEY_CATEGORY = "key.categories.agenttesttoolkit";
     /** The text the opener put in the chat box, in the obfuscated game; the helper maps it in a development game. */
     private static final String DEFAULT_TEXT = "field_146409_v";
+
+    /** As long as the chat shows a new line. */
+    private static final int TELL_TICKS = 200;
 
     private final ChatHistory history;
     private final PromptPanel panel;
@@ -138,6 +143,25 @@ public final class ChatHistoryListener implements ToolkitChannel.NoticeReceiver 
         if (history.showsNotice()) {
             panel.showNotice(text, ticks);
         }
+    }
+
+    /**
+     * Says a line that this client's player must see: in the chat, and in the panel too while no
+     * chat line is drawn, for the hidden history or the game's own chat setting. Client thread.
+     */
+    public void tell(ITextComponent text) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.ingameGUI == null) {
+            return;
+        }
+        mc.ingameGUI.getChatGUI().printChatMessage(text);
+        if (chatUnseen(history.isHidden(), mc.gameSettings.chatVisibility)) {
+            panel.tell(text.getUnformattedText(), TELL_TICKS);
+        }
+    }
+
+    static boolean chatUnseen(boolean historyHidden, EntityPlayer.EnumChatVisibility setting) {
+        return historyHidden || setting == EntityPlayer.EnumChatVisibility.HIDDEN;
     }
 
     private static void write(LogRecord record) {

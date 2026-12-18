@@ -75,6 +75,12 @@ class CameraReportTest {
         hud.put("hud", "on");
         hud.put("focus", "true");
         assertTrue(new ClientActionReport("hud", "done", "", "", "", "t2", 7L).withFields(hud).isValid());
+        Map<String, String> record = new LinkedHashMap<String, String>();
+        record.put("kind", "sounds");
+        record.put("seconds", "5");
+        record.put("stopped", "0");
+        assertTrue(new ClientActionReport("record", "done", "", "", "", "t3", 7L).withFields(record).isValid());
+        assertTrue(ClientCapabilities.isTokenStep("record"));
     }
 
     @Test

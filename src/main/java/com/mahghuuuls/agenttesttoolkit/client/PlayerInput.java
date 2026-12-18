@@ -91,11 +91,15 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         }
     }
 
-    /** @param hudHeights the HUD heights' records, which {@code client hud on|off} switches */
-    public PlayerInput(ClientActionExecutor executor, ScreenshotTaker screenshots, HudHeights hudHeights) {
+    /**
+     * @param hudHeights the HUD heights' records, which {@code client hud on|off} switches
+     * @param recordings the recordings that {@code client record} starts and ends
+     */
+    public PlayerInput(ClientActionExecutor executor, ScreenshotTaker screenshots, HudHeights hudHeights,
+                       com.mahghuuuls.agenttesttoolkit.client.record.Recordings recordings) {
         this.executor = executor;
         this.screenshots = screenshots;
-        this.steps = new InputSteps(held, this, hudHeights, forcedFocus);
+        this.steps = new InputSteps(held, this, hudHeights, recordings, forcedFocus);
         this.screens = new ScreenSteps(this, held, screenshots);
     }
 
@@ -388,7 +392,9 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
             finish(mc, asked, "started", null, screen, null, fields);
             return;
         } else {
+            ToolkitEvents.pressed(binding.getKeyCode(), true);
             KeyBinding.onTick(binding.getKeyCode());
+            ToolkitEvents.pressed(binding.getKeyCode(), false);
             if (request.isInventory()) {
                 // Answered next tick, with the screen the game opened.
                 screenshotAfter(asked, fields);
@@ -438,7 +444,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
      * entity, also whether it is alive as this client sees it (not dead, and for a living one health
      * above zero, so a mob in its death animation is not), and a living one's health.
      */
-    static void describeTarget(Minecraft mc, RayTraceResult hit, Map<String, String> fields) {
+    public static void describeTarget(Minecraft mc, RayTraceResult hit, Map<String, String> fields) {
         if (hit == null || hit.typeOfHit == RayTraceResult.Type.MISS) {
             fields.put("target", "miss");
             return;

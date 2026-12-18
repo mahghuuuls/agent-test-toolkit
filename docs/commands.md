@@ -433,6 +433,16 @@ These need a 1.12.0 client; an older one is refused at once with `devtool.client
 - `client camera` reads where you look, without moving anything, and writes `CAMERA`: the open `screen`, `dimension`, `view` (`first`, `back` or `front`), `viewEntity` (`self`, `none`, or the type of the entity you spectate, with `viewEntityUuid`), the eyes this tick (`eyeX/Y/Z`), the camera of the last drawn frame (`cameraX/Y/Z`; in first person 0.1 block in front of the eyes), `yaw`, `pitch`, `fov` (the field-of-view setting, not the drawn field of view), `guiHidden`, the crosshair's target as a player action names it, and on a hit `hitX/Y/Z` and `distance`. When it is `done`, the server writes its own `CAMERA` with the player's name, UUID and connection. It works for a dead player and takes no delay or picture. With no world it is refused `noWorld`.
 - `client hud on|off` turns Forge's HUD heights' records on or off until the game closes (`client.hudHeights` turns them on from game start). While on, the client writes `HUD_HEIGHT` when the left or right height at an element's start or end changes, at most 100 records a second. Only a change is written, so a cancelled start whose heights equal the last ones written for that element and phase writes nothing: a missing `cancelled=true` does not prove that no mod cancelled. The `CLIENT_ACTION` says `hudWas` and `hud`. See [logging.md](logging.md) for the fields.
 
+### Recording on the client (1.14.0)
+
+`devtool client record <input|sounds|frames> on [seconds=<1-600>]` records on your client until `devtool client record <kind> off`, `devtool client record off` (all), the time (60 seconds if not given), 20,000 lines, or leaving the world. Its records are in the client's log, between `RECORDING action=started` and `RECORDING action=ended` with the `reason`.
+
+- `input`: what you do with the keyboard and the mouse, for a test that you play by hand. One `INPUT_TRACE` line for each tick with input, in order and with times, and one `INPUT_CLICK` line for each attack or use with what it met. You see a chat line when it starts and when it ends; while you hide the chat, it shows in the toolkit's panel. **What you type is never recorded:** while a screen is open, every key that types something is written as `typed`.
+- `sounds`: one `SOUND` line for each sound about to play, also with the volume at 0 (`muted=true`), with its category, volume, pitch, place and distance. A mod with its own sound player is not seen.
+- `frames`: one `FRAME_TIME` record at the end, with the shortest, average, longest and 99 percent frame time, how many frames took over 50 and 100 ms, and what else shapes them: the frame limit, vertical sync, focus, a pause, and the toolkit's own pictures.
+
+A recording only reads; it never changes what it watches, and costs nothing while off.
+
 ## Holding, dimension moves and riding (1.12.0)
 
 These run on the server and work with any client. `dimension move` and `ride` need a test session; outside one they fail `devtool.session.none`, and from 1.13.0 the `ERROR` record says `A test session is needed; start one with devtool session start <name>` with the step as `detail`. `hold` needs none.
