@@ -82,10 +82,10 @@ public final class ClientActionReport implements IMessage {
 
     /**
      * The fields a server reads only from 1.14.0: the kind of recording started or ended, its
-     * length, and how many ended. Left out of a report to an older server for the same reason.
+     * length, how many ended, and whose body pose was read. Left out of a report to an older server for the same reason.
      */
     static final java.util.List<String> FIELDS_FROM_1_14_0 = java.util.Collections.unmodifiableList(
-            java.util.Arrays.asList("kind", "seconds", "stopped"));
+            java.util.Arrays.asList("kind", "seconds", "stopped", "poseOf"));
 
     /**
      * The extra fields a client may report. Fixed, so a client can neither overwrite a field the

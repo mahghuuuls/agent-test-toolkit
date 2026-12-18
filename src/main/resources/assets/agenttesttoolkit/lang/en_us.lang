@@ -12,6 +12,7 @@
 # bare key.
 devtool.assert.failed=[DevToolkit] Assertion failed: %s
 devtool.assert.unloaded=[DevToolkit] Assertion could not be evaluated, region not loaded: %s
+devtool.assert.notMeasured=[DevToolkit] This bundle has no measurement of picture '%s' for %s. Ask it with find= or region= on devtool screenshot, and use devtool await screenshot before the assertion.
 devtool.assert.ambiguous=[DevToolkit] Assertion is ambiguous: %s
 devtool.scenario.mismatch=[DevToolkit] Refused by the scenario checkpoint, %s
 devtool.inspect.notLoaded=[DevToolkit] Not loaded: %s

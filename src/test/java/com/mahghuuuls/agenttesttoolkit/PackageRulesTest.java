@@ -51,10 +51,10 @@ class PackageRulesTest {
             new HashSet<String>(Arrays.asList("client", "net", "logging", "config"));
     /**
      * From the inbox, the client uses only the request-file protocol, the pure parsers of the
-     * newer steps, and the pure hide set its pictures share with the server.
+     * newer steps, and the pure hide set and options its pictures share with the server.
      */
     private static final Set<String> CLIENT_MAY_USE_FROM_INBOX = new HashSet<String>(Arrays.asList(
-            "InboxFiles", "InputOptions", "ScreenOptions", "HideSet"));
+            "InboxFiles", "InputOptions", "ScreenOptions", "HideSet", "PictureOptions"));
     /** From the inbox, the session code uses only the pure name check. */
     private static final Set<String> SESSION_MAY_USE_FROM_INBOX = new HashSet<String>(Arrays.asList("LocalJoin"));
 
@@ -82,7 +82,8 @@ class PackageRulesTest {
             "inspect/AttributeLimits.java", "client/menu/JoinEnded.java", "wait/ClientReadiness.java",
             "client/ForcedFocusRule.java", "client/screen/ScreenWait.java", "client/record/LineBudget.java",
             "client/record/FrameTimes.java", "client/record/InputLine.java", "client/record/KeyNaming.java",
-            "client/record/EventClock.java"};
+            "client/record/EventClock.java", "client/record/TopCounts.java", "client/record/CameraAngles.java",
+            "inbox/PictureOptions.java", "client/picture/PictureMeasure.java"};
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -153,6 +154,10 @@ class PackageRulesTest {
     private static final Pattern TYPED_CHARACTER = Pattern.compile("\\bgetEventCharacter\\b");
     /** Recorders only read: a cancelled event or a changed result would change the game being tested. */
     private static final Pattern TOUCHES_EVENT = Pattern.compile("\\bsetCanceled\\s*\\(|\\bsetResult\\s*\\(");
+
+    /** One thread for pictures and no other, so what runs beside the game can be seen in one place. */
+    private static final Pattern STARTS_THREAD = Pattern.compile("\\bnew\\s+Thread\\s*\\(|\\bExecutors\\s*\\.|\\bextends\\s+Thread\\b");
+    private static final String PICTURE_THREAD = "client/picture/PictureWriter.java";
 
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
@@ -226,6 +231,9 @@ class PackageRulesTest {
         }
         if (!GAME_FOCUS_OWNER.equals(unixPath) && GAME_FOCUS_WRITE.matcher(code).find()) {
             out.add(unixPath + ": writes the game's focus outside " + GAME_FOCUS_OWNER);
+        }
+        if (!PICTURE_THREAD.equals(unixPath) && STARTS_THREAD.matcher(code).find()) {
+            out.add(unixPath + ": starts a thread outside " + PICTURE_THREAD);
         }
         if (!BRIDGE_ACCESS.equals(unixPath) && BRIDGE_LOOKUP.matcher(code).find()) {
             out.add(unixPath + ": asks Integrations for the Baubles bridge instead of " + BRIDGE_ACCESS);
@@ -443,6 +451,8 @@ class PackageRulesTest {
                 "a recorder that reads what a person types");
         assertFalse(violations("client/record/Recordings.java", "event.setCanceled(true);").isEmpty(),
                 "nobody there cancels an event");
+        assertFalse(violations("client/ScreenshotTaker.java", "new Thread(work).start();").isEmpty(), "a second thread");
+        assertTrue(violations("client/picture/PictureWriter.java", "Executors.newSingleThreadExecutor(f);").isEmpty());
         assertFalse(violations("clip/Mp4File.java", "import net.minecraft.client.Minecraft;").isEmpty(), "the game in a clip");
         assertFalse(violations("clip/Mp4File.java", "com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error(a, b);")
                 .isEmpty(), "the toolkit's log in a clip");

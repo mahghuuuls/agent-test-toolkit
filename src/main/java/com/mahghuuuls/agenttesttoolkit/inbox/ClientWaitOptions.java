@@ -60,7 +60,7 @@ public final class ClientWaitOptions {
             PlayerActionOptions.SELECT, PlayerActionOptions.USE, PlayerActionOptions.ATTACK, PlayerActionOptions.HOLD,
             PlayerActionOptions.DROP, PlayerActionOptions.INVENTORY, PlayerActionOptions.TOOLTIP,
             InputOptions.LOOK, InputOptions.FACE, InputOptions.VIEW, InputOptions.CAMERA, InputOptions.HUD,
-            InputOptions.RECORD,
+            InputOptions.RECORD, InputOptions.POSE,
             ScreenOptions.SCREEN, ScreenOptions.CLICK, ScreenOptions.SCROLL, ScreenOptions.HOVER, ScreenOptions.POINTER,
             ScreenOptions.TYPE, ScreenOptions.CONFIG));
 

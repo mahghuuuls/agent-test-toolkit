@@ -145,6 +145,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         }
         // Before anything asked this tick: a press made now is let go at the next tick's end.
         held.tickEnd(mc);
+        steps.tickEnd(mc);
         if (tooltip != null) {
             advanceTooltip(mc);
         }

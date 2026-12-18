@@ -134,6 +134,13 @@ public final class Assertions {
         return new Result(expectPresent ? Outcome.FAIL : Outcome.PASS, expected, "absent", null);
     }
 
+    /** A count from {@code min} to {@code max}, both included; no upper limit when {@code max} is null. */
+    public static Result range(int min, Integer max, int observed) {
+        boolean inside = observed >= min && (max == null || observed <= max);
+        return new Result(inside ? Outcome.PASS : Outcome.FAIL,
+                "min " + min + (max == null ? "" : " max " + max), Integer.toString(observed), null);
+    }
+
     /** An exact text match, case-sensitive, for dimensions, game modes, types and names. */
     public static Result equalsText(String expected, String observed) {
         boolean same = expected != null && expected.equals(observed);

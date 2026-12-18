@@ -17,8 +17,8 @@ import java.util.Map;
 /**
  * Takes the steps of the input message: a key binding pressed, held or released by its name, the
  * bindings listed, a click by another route, a turn of the view, the camera view, the window's
- * focus emulated, where the player looks read, the HUD heights' records switched, and a recording
- * started or ended. Each goes through the game's own path for that input, so another mod
+ * focus emulated, where the player looks read, the HUD heights' records switched, a recording
+ * started or ended, and a player's body pose read. Each goes through the game's own path for that input, so another mod
  * listening there reacts as to a person, and each record names the route it drove. What lasts
  * beyond this tick is handed to {@link HeldInputs}, which also writes its record.
  *
@@ -35,6 +35,7 @@ final class InputSteps {
     private final HeldInputs.Records records;
     private final HudHeights hudHeights;
     private final Recordings recordings;
+    private final PoseReader poses;
     /** The forced game focus, which {@code focus gained force=true} sets and {@code focus lost} ends. */
     private final ForcedFocus forcedFocus;
 
@@ -44,6 +45,7 @@ final class InputSteps {
         this.records = records;
         this.hudHeights = hudHeights;
         this.recordings = recordings;
+        this.poses = new PoseReader(records);
         this.forcedFocus = forcedFocus;
     }
 
@@ -77,6 +79,11 @@ final class InputSteps {
             hud(mc, asked, options, screen);
             return;
         }
+        if (InputOptions.POSE.equals(step)) {
+            // Answered by the frame that draws the player; an open screen does not stop the world's drawing.
+            poses.ask(asked, options.getName());
+            return;
+        }
         if (InputOptions.RECORD.equals(step)) {
             record(mc, asked, options, screen);
             return;
@@ -99,6 +106,11 @@ final class InputSteps {
         } else {
             turn(mc, asked, options, screen);
         }
+    }
+
+    /** The end of a client tick, before this tick's steps are taken. */
+    void tickEnd(Minecraft mc) {
+        poses.tickEnd(mc);
     }
 
     /** One {@code KEY_BINDING} record per binding under the prefix; changes nothing. */

@@ -48,6 +48,22 @@ class RecordStepTest {
     }
 
     @Test
+    @DisplayName("pose takes one player name or none, and no option")
+    void pose() {
+        assertEquals("", parse("pose").getName());
+        assertEquals("Player_2", parse("pose Player_2").getName());
+        assertEquals(Arrays.asList("pose", "Player_2"), parse("pose Player_2").toWords());
+        assertEquals(Arrays.asList("pose"), parse("pose").toWords());
+        for (String line : new String[] {"pose @a", "pose a b", "pose delay=5", "pose A screenshot=x",
+                "pose ThisNameIsTooLong17"}) {
+            assertNull(parse(line), line);
+        }
+        ClientStepRoute route = ClientStepRoute.of("pose wait=done".split(" "));
+        assertArrayEquals(ToolkitChannel.VERSION_1_14_0,
+                ClientRequestGate.neededVersion(ClientRequestGate.Step.inputStep(route.input)));
+    }
+
+    @Test
     @DisplayName("the words the server sends are read back the same")
     void roundTrip() {
         for (String line : new String[] {"record off", "record sounds off", "record frames on", "record sounds on seconds=5"}) {
@@ -77,6 +93,7 @@ class RecordStepTest {
         fields.put("kind", "sounds");
         fields.put("seconds", "5");
         fields.put("stopped", "0");
+        fields.put("poseOf", "Player2");
         assertEquals(fields, ClientActionReport.fieldsFor("1.14.0", fields));
         assertTrue(ClientActionReport.fieldsFor("1.13.0", fields).isEmpty());
     }

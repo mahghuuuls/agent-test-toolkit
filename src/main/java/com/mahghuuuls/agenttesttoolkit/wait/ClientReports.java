@@ -3,6 +3,7 @@ package com.mahghuuuls.agenttesttoolkit.wait;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.net.ClientActionReport;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
+import com.mahghuuuls.agenttesttoolkit.net.PictureReport;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
@@ -114,6 +115,8 @@ public final class ClientReports {
         String reason;
         /** The player the picture was asked of left before it was reported. */
         boolean playerLeft;
+        /** What the client measured in it; null when nothing was asked, or not yet. */
+        PictureReport measured;
 
         Picture(UUID player, String playerName, boolean ofAnother, String stepKey, String label, long requestTick) {
             this.player = player;
@@ -123,6 +126,11 @@ public final class ClientReports {
             this.stepKey = stepKey;
             this.label = label;
             this.requestTick = requestTick;
+        }
+
+        /** What the client measured, once the picture is reported saved; null before, or when it measured nothing. */
+        public PictureReport getMeasured() {
+            return Boolean.TRUE.equals(saved) ? measured : null;
         }
 
         /** The player whose client takes the picture. */
@@ -350,6 +358,17 @@ public final class ClientReports {
                 picture.file = file;
                 picture.frameClientTick = frameClientTick;
                 picture.reason = reason == null || reason.isEmpty() ? null : reason;
+            }
+        }
+    }
+
+    /** Keeps what a client measured with the picture it belongs to; its own report follows. */
+    public static synchronized void pictureMeasured(UUID player, PictureReport report) {
+        for (Map<String, Picture> pictures : PICTURES.values()) {
+            Picture picture = pictures.get(report.getLabel());
+            if (picture != null && picture.player.equals(player) && picture.requestTick == report.getRequestTick()
+                    && picture.saved == null) {
+                picture.measured = report;
             }
         }
     }

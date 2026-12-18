@@ -58,6 +58,9 @@ public final class ToolkitChannel {
     /** What the server does with a picture report. Server thread, current player. */
     public interface ReportReceiver {
         void receive(EntityPlayerMP player, ScreenshotReport report);
+
+        /** What the client measured in a picture; comes before that picture's own report. */
+        void receive(EntityPlayerMP player, PictureReport report);
     }
 
     /** What the client does with a notice. Installed only on a client. Network thread. */
@@ -107,6 +110,7 @@ public final class ToolkitChannel {
         wrapper.registerMessage(new ToolkitNotice.Handler(), ToolkitNotice.class, 11, Side.CLIENT);
         wrapper.registerMessage(new LogWatchRequest.Handler(), LogWatchRequest.class, 12, Side.CLIENT);
         wrapper.registerMessage(new LogWatchReport.Handler(), LogWatchReport.class, 13, Side.SERVER);
+        wrapper.registerMessage(new PictureReport.Handler(), PictureReport.class, 14, Side.SERVER);
         channel = wrapper;
     }
 
@@ -426,6 +430,11 @@ public final class ToolkitChannel {
      */
     public static boolean reportsStepPictures(String helloVersion) {
         return saidAtLeast(helloVersion, VERSION_1_13_0);
+    }
+
+    /** Whether a client that said hello with this version reads a picture's options and measures it: from 1.14.0. */
+    public static boolean measuresPictures(String helloVersion) {
+        return saidAtLeast(helloVersion, VERSION_1_14_0);
     }
 
     /**

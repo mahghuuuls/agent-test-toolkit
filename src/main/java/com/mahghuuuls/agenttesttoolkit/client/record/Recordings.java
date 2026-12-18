@@ -8,6 +8,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISoundEventListener;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.IWorldEventListener;
+import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -58,6 +60,12 @@ public final class Recordings {
         if (InputOptions.RECORD_SOUNDS.equals(kind)) {
             return new SoundRecorder();
         }
+        if (InputOptions.RECORD_PARTICLES.equals(kind)) {
+            return new ParticleRecorder();
+        }
+        if (InputOptions.RECORD_CAMERA.equals(kind)) {
+            return new CameraRecorder();
+        }
         if (InputOptions.RECORD_FRAMES.equals(kind)) {
             return new FrameRecorder(picturesSaved);
         }
@@ -84,7 +92,7 @@ public final class Recordings {
         Running started = new Running(kind, recorder, seconds);
         running.put(kind, started);
         recorder.begin(mc, started);
-        watch(mc, recorder, true);
+        watch(mc, started, true);
         tell(recorder, new TextComponentTranslation("devtool.client.record.inputStarted", seconds));
         return null;
     }
@@ -115,6 +123,7 @@ public final class Recordings {
         boolean left = mc.world == null || mc.player == null;
         for (Running one : new ArrayList<Running>(running.values())) {
             if (!left) {
+                listen(one, mc.world);
                 one.recorder.tickEnd(mc);
             }
             one.budget.tickEnd();
@@ -138,7 +147,7 @@ public final class Recordings {
 
     private void end(Minecraft mc, Running one, String reason) {
         running.remove(one.kind);
-        watch(mc, one.recorder, false);
+        watch(mc, one, false);
         one.recorder.finish(mc);
         ToolkitLog.write(stamped(EventType.RECORDING).add("action", "ended").add("kind", one.kind)
                 .add("reason", reason).add("lines", one.budget.getLines())
@@ -155,7 +164,9 @@ public final class Recordings {
     }
 
     /** Registers a recorder with what it listens to, or takes it off. */
-    private static void watch(Minecraft mc, Recorder recorder, boolean on) {
+    private static void watch(Minecraft mc, Running one, boolean on) {
+        Recorder recorder = one.recorder;
+        listen(one, on ? mc.world : null);
         if (on) {
             MinecraftForge.EVENT_BUS.register(recorder);
         } else {
@@ -168,6 +179,20 @@ public final class Recordings {
                 mc.getSoundHandler().removeListener((ISoundEventListener) recorder);
             }
         }
+    }
+
+    /** A recorder that listens to the world follows the player into another dimension, which is another world. */
+    private static void listen(Running one, World world) {
+        if (!(one.recorder instanceof IWorldEventListener) || one.listenedTo == world) {
+            return;
+        }
+        if (one.listenedTo != null) {
+            one.listenedTo.removeEventListener((IWorldEventListener) one.recorder);
+        }
+        if (world != null) {
+            world.addEventListener((IWorldEventListener) one.recorder);
+        }
+        one.listenedTo = world;
     }
 
     private static LogRecord stamped(EventType type) {
@@ -185,6 +210,8 @@ public final class Recordings {
         final int limitSeconds;
         final LineBudget budget;
         final long startNanos = System.nanoTime();
+        /** The world a recorder that listens to one is registered with. */
+        World listenedTo;
 
         Running(String kind, Recorder recorder, int limitSeconds) {
             this.kind = kind;

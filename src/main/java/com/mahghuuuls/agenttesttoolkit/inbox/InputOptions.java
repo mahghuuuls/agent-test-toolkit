@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 /**
  * The words of one input step, parsed and bounded: a key binding pressed, held or released, the
  * bindings listed, a click by another route, a turn of the view, the camera view, the window's
- * focus, where the player looks read, Forge's HUD heights recorded or not, and the client's recordings.
+ * focus, where the player looks read, Forge's HUD heights recorded or not, the client's recordings, and a player's
+ * body pose read.
  *
  * <p>Pure, and kept beside {@link PlayerActionOptions} for the same reason: the command, the
  * inbox's {@code client} verb and the network message's own check read the same words, and the
@@ -48,9 +49,12 @@ public final class InputOptions {
     /** Start or end a recording on the client: {@code record <kind> on [seconds=]}, {@code record <kind> off}, {@code record off}. */
     public static final String RECORD = "record";
 
+    /** Read the angles a player's model is drawn with: {@code pose [player]}. */
+    public static final String POSE = "pose";
+
     /** The steps, in the order the usage text lists them. */
     public static final List<String> STEPS = Collections.unmodifiableList(
-            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS, CAMERA, HUD, RECORD));
+            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS, CAMERA, HUD, RECORD, POSE));
 
     /** What {@code key} does with its binding. */
     public static final String PRESS = "press";
@@ -92,9 +96,11 @@ public final class InputOptions {
     /** What {@code record} can record. */
     public static final String RECORD_INPUT = "input";
     public static final String RECORD_SOUNDS = "sounds";
+    public static final String RECORD_PARTICLES = "particles";
+    public static final String RECORD_CAMERA = "camera";
     public static final String RECORD_FRAMES = "frames";
     public static final List<String> RECORD_KINDS = Collections.unmodifiableList(
-            Arrays.asList(RECORD_INPUT, RECORD_SOUNDS, RECORD_FRAMES));
+            Arrays.asList(RECORD_INPUT, RECORD_SOUNDS, RECORD_PARTICLES, RECORD_CAMERA, RECORD_FRAMES));
     public static final String OPTION_SECONDS = "seconds";
     /** How long a recording runs without {@code seconds}. */
     public static final int DEFAULT_RECORD_SECONDS = 60;
@@ -133,11 +139,12 @@ public final class InputOptions {
     /** 1 to 1200, without leading zeros. */
     private static final Pattern HOLD_TICKS = Pattern.compile("(?:[1-9][0-9]{0,2}|1[01][0-9]{2}|1200)");
 
+    private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     /** 1 to 600, without leading zeros. */
     private static final Pattern RECORD_SECONDS = Pattern.compile("(?:[1-9][0-9]?|[1-5][0-9]{2}|600)");
 
     private final String step;
-    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the kind for {@code record} (none ends all); empty otherwise. */
+    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the player for {@code pose}, the kind for {@code record} (none ends all); empty otherwise. */
     private String name = "";
     /**
      * For {@code key}: press, hold or release. For {@code hold}: use or attack. For {@code view}: the
@@ -238,6 +245,13 @@ public final class InputOptions {
         if (USE.equals(step) || ATTACK.equals(step) || CAMERA.equals(step)) {
             return 1;
         }
+        if (POSE.equals(step)) {
+            if (words.length == 1) {
+                return 1;
+            }
+            name = words[1];
+            return PLAYER_NAME.matcher(name).matches() ? 2 : -1;
+        }
         if (HOLD_INPUT.equals(step)) {
             if (words.length < 3 || !(USE.equals(words[1]) || ATTACK.equals(words[1]))
                     || !HOLD_TICKS.matcher(words[2]).matches()) {
@@ -323,7 +337,7 @@ public final class InputOptions {
 
     /** One {@code key=value} option; false when this step does not take it or the value is wrong. */
     private boolean readOption(String key, String value) {
-        if (KEYS.equals(step) || CAMERA.equals(step) || HUD.equals(step)) {
+        if (KEYS.equals(step) || CAMERA.equals(step) || HUD.equals(step) || POSE.equals(step)) {
             // A listing or a read acts on nothing, and a recording switch only turns records on or
             // off, so they take no delay and no picture.
             return false;
@@ -416,7 +430,7 @@ public final class InputOptions {
             if (HOLD.equals(mode)) {
                 words.add(String.valueOf(ticks));
             }
-        } else if (KEYS.equals(step)) {
+        } else if (KEYS.equals(step) || POSE.equals(step)) {
             if (!name.isEmpty()) {
                 words.add(name);
             }
@@ -503,19 +517,19 @@ public final class InputOptions {
 
     /**
      * Whether a dead player cannot take this step. Listing the bindings, the camera view, reading
-     * where the player looks, the HUD heights' switch and the recordings change nothing in the
-     * world, so they are sent to a dead player too.
+     * where the player looks, the HUD heights' switch, the recordings and the body pose change
+     * nothing in the world, so they are sent to a dead player too.
      */
     public static boolean needsLivingPlayer(String step) {
         return !(KEYS.equals(step) || VIEW.equals(step) || CAMERA.equals(step) || HUD.equals(step)
-                || RECORD.equals(step));
+                || RECORD.equals(step) || POSE.equals(step));
     }
 
     public String getStep() {
         return step;
     }
 
-    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the kind for {@code record}; empty otherwise. */
+    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the player for {@code pose}, the kind for {@code record}; empty otherwise. */
     public String getName() {
         return name;
     }

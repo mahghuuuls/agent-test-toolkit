@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.net;
 
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
+import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
 import io.netty.buffer.ByteBuf;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
@@ -26,6 +27,8 @@ public final class ScreenshotRequest implements IMessage {
     private int delayTicks;
     private long requestTick;
     private String hide = HIDE_NONE;
+    /** What to measure, in {@link PictureOptions}' words; empty for nothing. */
+    private String options = "";
 
     /** For Forge, which builds the message before reading it. */
     public ScreenshotRequest() {
@@ -33,6 +36,11 @@ public final class ScreenshotRequest implements IMessage {
 
     public ScreenshotRequest(String label, int delayTicks, long requestTick) {
         this(label, delayTicks, requestTick, HIDE_NONE);
+    }
+
+    public ScreenshotRequest(String label, int delayTicks, long requestTick, String hide, PictureOptions options) {
+        this(label, delayTicks, requestTick, hide);
+        this.options = options.toText();
     }
 
     public ScreenshotRequest(String label, int delayTicks, long requestTick, String hide) {
@@ -55,7 +63,8 @@ public final class ScreenshotRequest implements IMessage {
     /** True when both fields are acceptable; a message failing this is dropped by the client. */
     public boolean isValid() {
         // An older client reads only chat or hud alone, so the server sends no other set to it.
-        return isValidLabel(label) && isValidDelay(delayTicks) && HideSet.isValid(hide);
+        return isValidLabel(label) && isValidDelay(delayTicks) && HideSet.isValid(hide)
+                && PictureOptions.parseText(options) != null;
     }
 
     /** {@code <label>-<requestTick>.png}, the file under the client's {@code screenshots} folder. */
@@ -80,6 +89,11 @@ public final class ScreenshotRequest implements IMessage {
         return hide;
     }
 
+    /** What to measure in the picture, in {@link PictureOptions}' words; empty for nothing. */
+    public String getOptions() {
+        return options;
+    }
+
     @Override
     public void fromBytes(ByteBuf buf) {
         label = ByteBufUtils.readUTF8String(buf);
@@ -88,6 +102,8 @@ public final class ScreenshotRequest implements IMessage {
         // Written only when there is something to hide, so the bytes of a plain request are
         // the same as before and an older server's message still reads.
         hide = buf.isReadable() ? ByteBufUtils.readUTF8String(buf) : HIDE_NONE;
+        // Sent only to a client of 1.14.0 or later, with hide before it even when that is empty.
+        options = buf.isReadable() ? ByteBufUtils.readUTF8String(buf) : "";
     }
 
     @Override
@@ -95,8 +111,11 @@ public final class ScreenshotRequest implements IMessage {
         ByteBufUtils.writeUTF8String(buf, label);
         buf.writeInt(delayTicks);
         buf.writeLong(requestTick);
-        if (!HIDE_NONE.equals(hide)) {
+        if (!HIDE_NONE.equals(hide) || !options.isEmpty()) {
             ByteBufUtils.writeUTF8String(buf, hide);
+        }
+        if (!options.isEmpty()) {
+            ByteBufUtils.writeUTF8String(buf, options);
         }
     }
 

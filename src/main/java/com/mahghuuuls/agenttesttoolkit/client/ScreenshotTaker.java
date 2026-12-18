@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
+import com.mahghuuuls.agenttesttoolkit.client.picture.Pictures;
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
@@ -13,6 +14,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -88,6 +90,7 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     /** The frame a capture with {@code hide} falls in; client thread only. */
     private final FrameHide frame = new FrameHide();
     private final ToastHide toasts = new ToastHide();
+    private final Pictures pictures = new Pictures();
     /** The capture that frame was armed for, taken at the frame's end. */
     private Pending armedFor;
     /** Whether the toasts asked out of that frame could be reached; a record says when they could not. */
@@ -295,11 +298,19 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
      * the key steps' ticks are.
      */
     private void report(Pending p, boolean saved, String file, String reason) {
+        report(p, saved, file, reason, frameTick());
+    }
+
+    private static long frameTick() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.world == null ? -1L : mc.world.getTotalWorldTime();
+    }
+
+    private void report(Pending p, boolean saved, String file, String reason, long frameTick) {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.getConnection() == null || !p.reported.goesTo(server.connectedServerVersion())) {
             return;
         }
-        long frameTick = mc.world == null ? -1L : mc.world.getTotalWorldTime();
         ToolkitChannel.sendToServer(new ScreenshotReport(p.request.getLabel(), p.request.getRequestTick(), file,
                 saved, frameTick, reason));
     }
@@ -327,6 +338,11 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         boolean saved = false;
         String file = null;
         String reason = null;
+        boolean measured = !request.getOptions().isEmpty();
+        BufferedImage image;
+        if (measured) {
+            pictures.keepNext();
+        }
         try {
             File target = new File(new File(mc.gameDir, "screenshots"), name);
             long before = target.isFile() ? target.lastModified() : -1L;
@@ -350,6 +366,9 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         } catch (RuntimeException e) {
             reason = e.getClass().getSimpleName();
             record.add("action", "failed").add("reason", reason);
+        } finally {
+            // Also when memory ran out, which the game survives: the listener must not stay.
+            image = measured ? pictures.takeKept() : null;
         }
         ToolkitLog.write(record);
         if (saved) {
@@ -358,6 +377,19 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         if (p.local != null) {
             p.local.taken(saved, file, reason);
         }
-        report(p, saved, file, reason);
+        if (!measured || !saved) {
+            report(p, saved, file, reason);
+            return;
+        }
+        // The numbers go first, so a wait that passes on the picture's report finds them.
+        final long frameTick = frameTick();
+        final String savedFile = file;
+        pictures.measure(request, image, numbers -> {
+            if (numbers != null && Minecraft.getMinecraft().getConnection() != null
+                    && ToolkitChannel.measuresPictures(server.connectedServerVersion())) {
+                ToolkitChannel.sendToServer(numbers);
+            }
+            report(p, true, savedFile, null, frameTick);
+        });
     }
 }

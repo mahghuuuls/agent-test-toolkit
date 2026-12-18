@@ -93,6 +93,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.placeholder.unsafe` | A placeholder's value could break the command |
 | `devtool.assert.failed` | An assertion did not match |
 | `devtool.assert.unloaded` | An absence could not be judged because the place is not loaded |
+| `devtool.assert.notMeasured` | The bundle has no such measurement of that picture, or not yet |
 | `devtool.assert.ambiguous` | A modifier name matches several modifiers |
 | `devtool.scenario.mismatch` | A scenario checkpoint expects a different bundle, or different text |
 | `devtool.inspect.notLoaded` | An inspection names a position whose chunk is not loaded |

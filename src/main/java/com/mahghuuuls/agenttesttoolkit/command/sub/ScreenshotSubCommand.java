@@ -6,11 +6,13 @@ import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
+import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
+import com.mahghuuuls.agenttesttoolkit.net.PictureReport;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenshotReport;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenshotRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
@@ -23,6 +25,9 @@ import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Asks a player's client to save a screenshot after a delay (REQ-187).
@@ -60,7 +65,8 @@ public final class ScreenshotSubCommand implements SubCommand {
 
     @Override
     public String getUsage() {
-        return "screenshot <label> [delayTicks] [player] [hide=chat|hud|toasts[,...]]";
+        return "screenshot <label> [delayTicks] [player] [hide=chat|hud|toasts[,...]]"
+                + " [find=#RRGGBB[,...] [tolerance=<0-64>]] [region=<x>,<y>,<width>,<height>]";
     }
 
     @Override
@@ -70,7 +76,7 @@ public final class ScreenshotSubCommand implements SubCommand {
     }
 
     /**
-     * The refusal's arguments when the client's hello is older than what this {@code hide} needs,
+     * The refusal's arguments when the client's hello is older than what this {@code hide} or a measurement needs,
      * by the version rule the client steps share; null when the picture may be asked. An older
      * client would take the picture with what it was asked to leave out, or drop a set it cannot
      * read. The message names both versions, in the one argument an older client's own language
@@ -78,8 +84,8 @@ public final class ScreenshotSubCommand implements SubCommand {
      *
      * @param helloVersion the version the client said hello with; null before any hello
      */
-    static Object[] tooOld(String player, String helloVersion, String hide) {
-        int[] needed = ClientRequestGate.hideVersion(hide);
+    static Object[] tooOld(String player, String helloVersion, String hide, PictureOptions options) {
+        int[] needed = options.isEmpty() ? ClientRequestGate.hideVersion(hide) : ToolkitChannel.VERSION_1_14_0;
         if (needed == null || (helloVersion != null && ToolkitChannel.atLeast(helloVersion, needed))) {
             return null;
         }
@@ -135,16 +141,27 @@ public final class ScreenshotSubCommand implements SubCommand {
 
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        // hide= is the last word when given, so the positional words keep their places.
-        String hide = ScreenshotRequest.HIDE_NONE;
-        if (args.length > 1 && args[args.length - 1].startsWith(HIDE_PREFIX)) {
-            hide = HideSet.canonical(args[args.length - 1].substring(HIDE_PREFIX.length()));
-            if (hide == null || ScreenshotRequest.HIDE_NONE.equals(hide)) {
-                throw new WrongUsageException("/devtool " + getUsage());
+        // The options are the last words, in any order, so the positional words keep their places.
+        String hide = null;
+        List<String> measure = new ArrayList<String>();
+        while (args.length > 1 && args[args.length - 1].indexOf('=') > 0) {
+            String option = args[args.length - 1];
+            if (!option.startsWith(HIDE_PREFIX)) {
+                measure.add(option);
+            } else {
+                String read = HideSet.canonical(option.substring(HIDE_PREFIX.length()));
+                if (hide != null || read == null || ScreenshotRequest.HIDE_NONE.equals(read)) {
+                    throw new WrongUsageException("/devtool " + getUsage());
+                }
+                hide = read;
             }
             args = java.util.Arrays.copyOf(args, args.length - 1);
         }
-        if (args.length < 1 || args.length > 3) {
+        if (hide == null) {
+            hide = ScreenshotRequest.HIDE_NONE;
+        }
+        PictureOptions options = PictureOptions.parse(measure);
+        if (options == null || args.length < 1 || args.length > 3) {
             throw new WrongUsageException("/devtool " + getUsage());
         }
         String label = args[0];
@@ -169,15 +186,15 @@ public final class ScreenshotSubCommand implements SubCommand {
             ToolkitLog.error("Screenshot target has no toolkit", target.getName());
             throw new CommandException(KEY_NO_CLIENT, target.getName());
         }
-        Object[] arguments = tooOld(target.getName(), ClientCapabilities.helloVersion(target), hide);
+        Object[] arguments = tooOld(target.getName(), ClientCapabilities.helloVersion(target), hide, options);
         if (arguments != null) {
-            ToolkitLog.error("Screenshot hide needs a newer toolkit on the client", String.valueOf(arguments[0]));
+            ToolkitLog.error("This screenshot needs a newer toolkit on the client", String.valueOf(arguments[0]));
             throw new CommandException(KEY_NO_CLIENT, arguments);
         }
 
         long requestTick = target.world.getTotalWorldTime();
         refuseIfAsked(target, label, requestTick);
-        ScreenshotRequest request = new ScreenshotRequest(label, delay, requestTick, hide);
+        ScreenshotRequest request = new ScreenshotRequest(label, delay, requestTick, hide, options);
         ToolkitChannel.send(request, target);
 
         LogRecord record = RecordContext.stamp(LogRecord.of(EventType.SCREENSHOT), sender);
@@ -190,6 +207,9 @@ public final class ScreenshotSubCommand implements SubCommand {
         record.add("file", "screenshots/" + request.fileName());
         if (!ScreenshotRequest.HIDE_NONE.equals(hide)) {
             record.add("hide", hide);
+        }
+        if (!options.isEmpty()) {
+            record.add("options", options.toText());
         }
         ToolkitLog.write(record);
         BundleExecution run = Bundles.scheduler().getCurrentExecution();
@@ -224,6 +244,12 @@ public final class ScreenshotSubCommand implements SubCommand {
             ToolkitLog.write(record);
             ClientReports.pictureReported(player.getUniqueID(), report.getLabel(), report.getRequestTick(),
                     report.isSaved(), report.getFile(), report.getFrameClientTick(), report.getReason());
+        }
+
+        /** Kept for the run's own assertions; the client's log has the records. */
+        @Override
+        public void receive(EntityPlayerMP player, PictureReport report) {
+            ClientReports.pictureMeasured(player.getUniqueID(), report);
         }
     }
 }

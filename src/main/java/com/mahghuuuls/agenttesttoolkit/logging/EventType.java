@@ -267,6 +267,24 @@ public enum EventType {
     /** {@code side=CLIENT}: one sound the client was about to play, while {@code sounds} records. From 1.14.0. */
     SOUND,
 
+    /**
+     * {@code side=CLIENT}: the particles asked of the world and those really added in one client
+     * tick, while {@code particles} records. From 1.14.0.
+     */
+    PARTICLES,
+
+    /** {@code side=CLIENT}: the camera's angles in one client tick, while {@code camera} records. From 1.14.0. */
+    CAMERA_TRACE,
+
+    /** {@code side=CLIENT}: how often one colour is in a saved picture, and where. From 1.14.0. */
+    PICTURE_COLOR,
+
+    /** {@code side=CLIENT}: the mean colour and the hash of one region of a saved picture. From 1.14.0. */
+    PICTURE_REGION,
+
+    /** {@code side=CLIENT}: the angles a player's model was drawn with, for {@code client pose}. From 1.14.0. */
+    POSE,
+
     /** {@code side=CLIENT}: the frame times of a {@code frames} recording, once at its end. From 1.14.0. */
     FRAME_TIME,
 

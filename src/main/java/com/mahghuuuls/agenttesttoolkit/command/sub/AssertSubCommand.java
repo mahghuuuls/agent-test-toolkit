@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
+import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
@@ -62,6 +63,8 @@ import java.util.UUID;
  * assert nbt entity &lt;selector|uuid|entityId&gt; &lt;path&gt; &lt;value&gt;
  * assert nbt block &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;path&gt; &lt;value&gt;
  * assert nbt held &lt;path&gt; &lt;value&gt;
+ * assert picture &lt;label&gt; color &lt;#RRGGBB&gt; min &lt;n&gt; [max &lt;n&gt;]
+ * assert picture &lt;label&gt; same &lt;otherLabel&gt;
  * </pre>
  *
  * <p>An attribute target that matches nothing, several entities, or a non-living one fails
@@ -70,7 +73,7 @@ import java.util.UUID;
  */
 public final class AssertSubCommand implements SubCommand {
 
-    private static final List<String> SUBJECTS = Arrays.asList("entities", "entity", "player", "attribute", "nbt");
+    private static final List<String> SUBJECTS = Arrays.asList("entities", "entity", "player", "attribute", "nbt", "picture");
     private static final double MAX_RADIUS = 256.0D;
 
     @Override
@@ -90,7 +93,8 @@ public final class AssertSubCommand implements SubCommand {
                 + " | entity <selector|uuid> <health <n> | passengers <n> | passenger <uuid>>"
                 + " | player <name> <dimension <d> | gamemode <mode> | health <n> | riding <uuid|none>>"
                 + " | attribute <target> <attribute> <value <n> | modifier <uuid|name> [amount <n>]>"
-                + " | nbt <entity <target> | block <x> <y> <z> | held> <path> <value>>";
+                + " | nbt <entity <target> | block <x> <y> <z> | held> <path> <value>"
+                + " | " + PictureAsserts.USAGE + ">";
     }
 
     @Override
@@ -119,6 +123,8 @@ public final class AssertSubCommand implements SubCommand {
             result = attribute(server, sender, args, record);
         } else if ("nbt".equals(subject)) {
             result = nbt(server, sender, args, record);
+        } else if ("picture".equals(subject)) {
+            result = PictureAsserts.check(Bundles.scheduler().getCurrentExecution(), args, record);
         } else {
             throw new WrongUsageException("/devtool " + getUsage());
         }
