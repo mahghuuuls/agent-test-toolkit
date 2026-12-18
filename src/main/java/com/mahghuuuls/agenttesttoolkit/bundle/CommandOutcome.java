@@ -27,18 +27,21 @@ public final class CommandOutcome {
     private final String toleratedSource;
     /** For a failure, the key it failed with, such as a command's translation key; null when none is known. */
     private final String failureKey;
+    /** For a tolerated failure, the detail it would have had untolerated, when that says more than its key. */
+    private final String toleratedDetail;
 
     private CommandOutcome(boolean succeeded, String detail, String toleratedKey, String toleratedSource) {
-        this(succeeded, detail, toleratedKey, toleratedSource, null);
+        this(succeeded, detail, toleratedKey, toleratedSource, null, null);
     }
 
     private CommandOutcome(boolean succeeded, String detail, String toleratedKey, String toleratedSource,
-                           String failureKey) {
+                           String failureKey, String toleratedDetail) {
         this.succeeded = succeeded;
         this.detail = detail;
         this.toleratedKey = toleratedKey;
         this.toleratedSource = toleratedSource;
         this.failureKey = failureKey;
+        this.toleratedDetail = toleratedDetail;
     }
 
     public static CommandOutcome success() {
@@ -62,6 +65,15 @@ public final class CommandOutcome {
      * made once, by the classifier.
      */
     public static CommandOutcome tolerated(String key, String note, String source) {
+        return tolerated(key, note, source, null);
+    }
+
+    /**
+     * The same, with what the failure would have said had it not been tolerated.
+     *
+     * @param failureDetail the untolerated failure's detail; kept only when it says more than the key
+     */
+    public static CommandOutcome tolerated(String key, String note, String source, String failureDetail) {
         if (key == null || key.isEmpty()) {
             // A tolerated outcome without its key would record nothing a reader could use,
             // and would quietly become an ordinary success with a note.
@@ -71,7 +83,7 @@ public final class CommandOutcome {
             // The records count the two apart; an outcome that is neither would be counted as neither.
             throw new IllegalArgumentException("a tolerated outcome is built in or declared: " + source);
         }
-        return new CommandOutcome(true, note, key, source);
+        return new CommandOutcome(true, note, key, source, null, key.equals(failureDetail) ? null : failureDetail);
     }
 
     public static CommandOutcome failure(String detail) {
@@ -85,7 +97,7 @@ public final class CommandOutcome {
      * @param key the failure's key, such as the command's translation key; null when none is known
      */
     public static CommandOutcome failure(String detail, String key) {
-        return new CommandOutcome(false, detail, null, null, key);
+        return new CommandOutcome(false, detail, null, null, key, null);
     }
 
     public boolean succeeded() {
@@ -100,6 +112,11 @@ public final class CommandOutcome {
     /** @return {@link #SOURCE_BUILT_IN} or {@link #SOURCE_DECLARED} for a tolerated failure; null otherwise. */
     public String getToleratedSource() {
         return toleratedSource;
+    }
+
+    /** @return what a tolerated failure would have said, when that is more than its key; null otherwise. */
+    public String getToleratedDetail() {
+        return toleratedDetail;
     }
 
     /** @return the key a failure failed with; null for a success, a tolerated failure, or a failure without one. */

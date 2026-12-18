@@ -126,13 +126,13 @@ public final class CommandOutcomes {
             // Named rather than summarised. A reader must be able to tell a tolerated failure
             // from a command that simply worked, and to see which failure was expected.
             return CommandOutcome.tolerated(translationKey, "tolerated failure: " + translationKey,
-                    CommandOutcome.SOURCE_DECLARED);
+                    CommandOutcome.SOURCE_DECLARED, describe(translationKey));
         }
         if (BuiltInTolerance.tolerates(commandName, args, translationKey)) {
             // Recorded as a note rather than discarded. An agent looking at a bundle that
             // "worked" but changed nothing needs to see that there was nothing to remove.
             return CommandOutcome.tolerated(translationKey, builtInNote(translationKey),
-                    CommandOutcome.SOURCE_BUILT_IN);
+                    CommandOutcome.SOURCE_BUILT_IN, describe(translationKey));
         }
         return CommandOutcome.failure(describe(translationKey), translationKey);
     }

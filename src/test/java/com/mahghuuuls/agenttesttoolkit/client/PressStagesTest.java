@@ -17,6 +17,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The life of a press, of a queued click or key, and of a queued hold, the cancelled paths included. */
 class PressStagesTest {
 
+    @Test
+    @DisplayName("the queue is told of every end without a key-up, and of no other act")
+    void endsWithoutKeyUp() {
+        for (PressStages.Act act : PressStages.Act.values()) {
+            assertEquals(act == PressStages.Act.UNPRESS || act == PressStages.Act.DROP,
+                    PressStages.endsWithoutKeyUp(act), act.toString());
+        }
+        assertTrue(PressStages.endsWithoutKeyUp(PressStages.onFocusLost(PressStages.Stage.QUEUE_UP_DUE)));
+        assertTrue(PressStages.endsWithoutKeyUp(PressStages.onKeyTaken(PressStages.Stage.QUEUE_UP_DUE)));
+        assertFalse(PressStages.endsWithoutKeyUp(PressStages.atStart(PressStages.Stage.QUEUE_UP_DUE, null)));
+    }
+
     /** Runs one tick start or end and returns what was done. */
     private static Act start(Stage[] stage, String blocked, boolean queued) {
         Act act = PressStages.atStart(stage[0], blocked);

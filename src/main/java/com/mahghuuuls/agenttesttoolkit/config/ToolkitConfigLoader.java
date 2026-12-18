@@ -286,6 +286,14 @@ public final class ToolkitConfigLoader {
                             + "server start: change it, then restart the server. Use it on a development "
                             + "or test server only.");
 
+            boolean serverInboxSinglePlayer = cfg.getBoolean("serverInboxSinglePlayer", CATEGORY_INBOX,
+                    d.isInboxServerInboxSinglePlayer(),
+                    "Whether a single-player world opens the server inbox at its start, in "
+                            + "config/devtool/server-inbox, which runs requests as the server: for a test "
+                            + "that must run while the player's own commands are blocked, or the player is "
+                            + "dead. Off by default. Closes when the world is opened to LAN. Read when a "
+                            + "world starts; does nothing on a dedicated server. Use it for test worlds only.");
+
             boolean hudHeights = cfg.getBoolean("hudHeights", CATEGORY_CLIENT, d.isClientHudHeights(),
                     "Whether this client records Forge's HUD heights (HUD_HEIGHT) from game start, when "
                             + "they change. Off by default; 'devtool client hud on|off' turns it on and off "
@@ -315,6 +323,7 @@ public final class ToolkitConfigLoader {
                     .inboxLocalJoinOperator(localJoinOperator)
                     .removeIncludeUnloads(removeIncludeUnloads)
                     .inboxServerInbox(serverInbox)
+                    .inboxServerInboxSinglePlayer(serverInboxSinglePlayer)
                     .clientHudHeights(hudHeights);
             for (ToolkitConfig.Volume volume : ToolkitConfig.Volume.values()) {
                 builder.clientVolume(volume, volumes[volume.ordinal()]);

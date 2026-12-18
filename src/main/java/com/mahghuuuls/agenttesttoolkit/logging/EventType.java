@@ -246,6 +246,9 @@ public enum EventType {
      */
     HURT,
 
+    /** {@code devtool heldslot}: the hotbar slot the server made a player hold, and the one before. From 1.14.0. */
+    HELD_SLOT,
+
     /**
      * {@code side=CLIENT}: the forced game focus of {@code client focus gained force=true} ended,
      * {@code forced=false} with why. From 1.13.0.

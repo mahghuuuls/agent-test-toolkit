@@ -16,10 +16,10 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 
 /**
- * Keeps a note beside the command inbox while a single-player game is paused.
+ * Keeps a note beside the command inbox, and beside the server inbox, while a single-player game is paused.
  *
  * <p>A screen that pauses single player (a book, the pause menu, many mods' own screens) stops
- * the integrated server's ticks, and the command inbox is read on those ticks, so a request
+ * the integrated server's ticks, and both inboxes are read on those ticks, so a request
  * written then gets no answer and no record. Only this client can see the pause; its own ticks
  * go on. The note names the open screen, so the reason for a slow answer can be read at once.
  * It is written only when the pause starts or another screen pauses the game, and removed when
@@ -56,10 +56,6 @@ public final class PauseNote {
         if (change == PauseState.Change.REMOVE) {
             remove();
         } else if (change == PauseState.Change.WRITE) {
-            File directory = InboxFiles.inboxDirectory(ToolkitConfigLoader.getConfigDirectory());
-            if (directory == null || !directory.isDirectory()) {
-                return;
-            }
             JsonObject root = new JsonObject();
             root.addProperty("schemaVersion", 1);
             root.addProperty("paused", true);
@@ -67,8 +63,11 @@ public final class PauseNote {
             root.addProperty("sinceMillis", System.currentTimeMillis());
             root.addProperty("worldTick", mc.world.getTotalWorldTime());
             byte[] bytes = new GsonBuilder().setPrettyPrinting().create().toJson(root).getBytes(UTF8);
-            if (!InboxFiles.writeAtomically(new File(directory, InboxFiles.PAUSE_NOTE), bytes)) {
-                ToolkitLog.error("Pause note could not be written", directory.getPath());
+            for (File directory : directories(ToolkitConfigLoader.getConfigDirectory())) {
+                if (directory != null && directory.isDirectory()
+                        && !InboxFiles.writeAtomically(new File(directory, InboxFiles.PAUSE_NOTE), bytes)) {
+                    ToolkitLog.error("Pause note could not be written", directory.getPath());
+                }
             }
         }
     }
@@ -79,14 +78,23 @@ public final class PauseNote {
     }
 
     private static void remove() {
-        File directory = InboxFiles.inboxDirectory(ToolkitConfigLoader.getConfigDirectory());
-        if (directory == null) {
-            return;
+        for (File directory : directories(ToolkitConfigLoader.getConfigDirectory())) {
+            if (directory == null) {
+                continue;
+            }
+            try {
+                Files.deleteIfExists(new File(directory, InboxFiles.PAUSE_NOTE).toPath());
+            } catch (IOException | RuntimeException e) {
+                ToolkitLog.error("Pause note could not be removed", String.valueOf(e));
+            }
         }
-        try {
-            Files.deleteIfExists(new File(directory, InboxFiles.PAUSE_NOTE).toPath());
-        } catch (IOException | RuntimeException e) {
-            ToolkitLog.error("Pause note could not be removed", String.valueOf(e));
-        }
+    }
+
+    /**
+     * The folders a program may wait in: the command inbox's and, for single player, the server
+     * inbox's, both read on the ticks a pause stops. Either may be null or missing.
+     */
+    static File[] directories(File config) {
+        return new File[] {InboxFiles.inboxDirectory(config), InboxFiles.serverInboxDirectory(config)};
     }
 }

@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -61,6 +62,9 @@ class BundleToleratedTest {
             }
             if (command.startsWith("handled")) {
                 return CommandOutcome.success("handled by another mod");
+            }
+            if (command.startsWith("denied")) {
+                return CommandOutcomes.classify(0, "commands.generic.permission", tolerated, parts[0], args);
             }
             if (command.startsWith("broken")) {
                 return CommandOutcomes.classify(0, "commands.generic.syntax", tolerated);
@@ -167,6 +171,49 @@ class BundleToleratedTest {
         assertTrue(tolerated.get(0).contains("source=declared"), tolerated.get(0));
         assertTrue(endRecord().contains("toleratedDeclared=1"), endRecord());
         assertTrue(endRecord().contains("toleratedBuiltIn=0"), endRecord());
+    }
+
+    @Test
+    @DisplayName("TOLERATED says what the failure would have said, and has no detail when that is only the key")
+    void toleratedDetail() {
+        CommandOutcome plain = CommandOutcomes.classify(0, "commands.fill.failed",
+                Collections.singletonList("commands.fill.failed"));
+        assertEquals(null, plain.getToleratedDetail());
+        CommandOutcome permission = CommandOutcomes.classify(0, "commands.generic.permission",
+                Collections.singletonList("commands.generic.permission"));
+        assertEquals(CommandOutcomes.classify(0, "commands.generic.permission").getDetail(),
+                permission.getToleratedDetail(), "the same words as untolerated");
+
+        run(new BundleCommand("effect @s clear", 0,
+                Collections.singletonList("commands.effect.failure.notActive.all")));
+        assertFalse(recordsOfType("TOLERATED").get(0).contains("detail="), recordsOfType("TOLERATED").get(0));
+
+        run(new BundleCommand("denied", 0, Collections.singletonList("commands.generic.permission")));
+        String denied = recordsOfType("TOLERATED").get(1);
+        assertTrue(denied.contains("detail=\"caller lacks permission\""), "through the record: " + denied);
+    }
+
+    @Test
+    @DisplayName("a tolerated placeholder failure records the step to run first")
+    void toleratedPlaceholderDetail() {
+        CommandDispatcher unbound = new CommandDispatcher() {
+            @Override
+            public CommandOutcome dispatch(String command) {
+                throw new AssertionError("never dispatched");
+            }
+
+            @Override
+            public String resolve(String command) throws PlaceholderException {
+                throw new PlaceholderException(PlaceholderException.KEY_UNBOUND, "${operator.name}",
+                        "Placeholder ${operator.name} has no value.", "devtool session start <name>");
+            }
+        };
+        BundleDefinition definition = new BundleDefinition("tolerance", null, true, Collections.singletonList(
+                new BundleCommand("say ${operator.name}", 0,
+                        Collections.singletonList(PlaceholderException.KEY_UNBOUND))));
+        new BundleExecution(definition, unbound, CONTEXT).advance(new BundleRecorder());
+        String record = recordsOfType("TOLERATED").get(0);
+        assertTrue(record.contains("run devtool session start <name> first"), record);
     }
 
     @Test

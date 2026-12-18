@@ -66,7 +66,7 @@ interface RawKeys {
 
         /** Writing failed in use; the route is refused from now on. */
         static synchronized void failed(RuntimeException failure) {
-            STATE.fail(failure.getClass().getSimpleName());
+            STATE.fail(QueueChoice.describe(failure));
         }
 
         /**
@@ -96,7 +96,7 @@ interface RawKeys {
                 }
                 lwjgl2Failure = "readBack";
             } catch (ReflectiveOperationException | RuntimeException | LinkageError notLwjgl2) {
-                lwjgl2Failure = notLwjgl2.getClass().getSimpleName();
+                lwjgl2Failure = QueueChoice.describe(notLwjgl2);
             }
             try {
                 RawKeys cleanroom = Cleanroom.find();
@@ -106,7 +106,7 @@ interface RawKeys {
                 STATE.fail("readBack");
             } catch (ReflectiveOperationException | RuntimeException | LinkageError notCleanroom) {
                 // Named after the game's own library first: that is the one a development client has.
-                STATE.fail(lwjgl2Failure + "," + notCleanroom.getClass().getSimpleName());
+                STATE.fail(lwjgl2Failure + "; " + QueueChoice.describe(notCleanroom));
             }
             return null;
         }

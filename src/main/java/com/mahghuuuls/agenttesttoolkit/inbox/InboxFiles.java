@@ -29,9 +29,17 @@ public final class InboxFiles {
     /** The command inbox folder's name under the toolkit's configuration folder. */
     public static final String INBOX_FOLDER = "inbox";
 
+    /** The server inbox folder's name, beside the command inbox's. */
+    public static final String SERVER_INBOX_FOLDER = "server-inbox";
+
     /** The command inbox folder under this configuration folder; null when there is none. */
     public static File inboxDirectory(File configDirectory) {
         return configDirectory == null ? null : new File(configDirectory, INBOX_FOLDER);
+    }
+
+    /** The server inbox folder under this configuration folder; null when there is none. */
+    public static File serverInboxDirectory(File configDirectory) {
+        return configDirectory == null ? null : new File(configDirectory, SERVER_INBOX_FOLDER);
     }
 
     /**

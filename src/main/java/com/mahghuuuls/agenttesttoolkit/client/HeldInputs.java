@@ -225,6 +225,7 @@ final class HeldInputs {
             }
             PressStages.Act act = PressStages.onKeyTaken(input.stage);
             input.stage = PressStages.after(input.stage, act, true);
+            forgetUnlessReleased(input, act);
             if (input.stage == PressStages.Stage.OVER) {
                 if (input instanceof Press) {
                     presses.remove(input);
@@ -471,6 +472,7 @@ final class HeldInputs {
             unpress(input.keyCode);
         }
         input.stage = PressStages.after(input.stage, done, input.queued);
+        forgetUnlessReleased(input, done);
         if (input.stage == PressStages.Stage.OVER) {
             if (input instanceof Press) {
                 presses.remove(input);
@@ -523,6 +525,13 @@ final class HeldInputs {
             return KeyQueue.CHOICE.add(queue -> queue.add(input.keyCode, down));
         }
         return MouseQueue.CHOICE.add(queue -> queue.add(MouseQueue.button(input.keyCode), down));
+    }
+
+    /** A queued key that ends without its key-up: the queue no longer counts it as a held modifier. */
+    private static void forgetUnlessReleased(Input input, PressStages.Act act) {
+        if (input.queued && input.keyboard && PressStages.endsWithoutKeyUp(act)) {
+            KeyQueue.CHOICE.add(queue -> queue.forget(input.keyCode));
+        }
     }
 
     /** Whether the real button or key is down, so letting the binding go would undo a person's input. */

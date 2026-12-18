@@ -285,6 +285,13 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_13_0 = {1, 13, 0};
 
+    /**
+     * 1.14.0: a client that records its own input, sounds, particles, camera and frames, reads a
+     * body's pose, and takes a picture with the measuring, burst, camera and clip options. A
+     * word that needs it must be refused to an older client before anything is sent.
+     */
+    public static final int[] VERSION_1_14_0 = {1, 14, 0};
+
     /** Whether a client or server that said hello with this version is at least that version; null is no hello. */
     public static boolean saidAtLeast(String helloVersion, int[] minimum) {
         return helloVersion != null && atLeast(helloVersion, minimum);

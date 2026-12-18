@@ -145,7 +145,7 @@ class PointerTest {
         pointer.follow(SCREEN, true);
         assertFalse(pointer.holds(id));
         assertFalse(pointer.available());
-        assertEquals("IllegalStateException", pointer.takeFailureName());
+        assertEquals("IllegalStateException: broken", pointer.takeFailureName());
         assertNull(pointer.takeFailureName());
         assertEquals(0, pointer.holdAt(SCREEN, 1, 1, false), "no hold once refused");
     }
@@ -162,7 +162,7 @@ class PointerTest {
                 }));
         assertFalse(pointer.available());
         assertEquals(0, pointer.holdAt(SCREEN, 1, 1, false));
-        assertEquals("NoSuchFieldException,ClassNotFoundException", pointer.takeFailureName());
+        assertEquals("NoSuchFieldException: x; ClassNotFoundException: Window", pointer.takeFailureName());
     }
 
     @Test

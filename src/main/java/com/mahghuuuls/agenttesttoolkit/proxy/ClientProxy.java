@@ -64,7 +64,7 @@ public class ClientProxy extends CommonProxy {
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setInputReceiver(input);
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setScreenReceiver(input);
         MinecraftForge.EVENT_BUS.register(input);
-        // And the note beside the command inbox while single player is paused. Registered before
+        // And the note beside the two inboxes while single player is paused. Registered before
         // the request channel: listeners of one priority run in the order registered, and the
         // channel's close reads the pause state this note updates in the same tick.
         com.mahghuuuls.agenttesttoolkit.client.PauseNote pauseNote = new com.mahghuuuls.agenttesttoolkit.client.PauseNote();
@@ -156,6 +156,12 @@ public class ClientProxy extends CommonProxy {
             record.add("pauseOnLostFocusWas", previousPause).add("pauseOnLostFocusNow", settings.pauseOnLostFocus);
         }
         ToolkitLog.write(record);
+    }
+
+    @Override
+    public boolean isOpenToLan(net.minecraft.server.MinecraftServer server) {
+        return server instanceof net.minecraft.server.integrated.IntegratedServer
+                && ((net.minecraft.server.integrated.IntegratedServer) server).getPublic();
     }
 
     private static SoundCategory category(ToolkitConfig.Volume volume) {

@@ -37,7 +37,36 @@ class QueueChoiceTest {
         assertNull(QueueChoice.find(() -> {
             throw new NoSuchFieldException("readBuffer");
         }, NO_LIBRARY, state));
-        assertEquals("NoSuchFieldException,ClassNotFoundException", state.takeFailureName());
+        assertEquals("NoSuchFieldException: readBuffer; ClassNotFoundException: absent", state.takeFailureName());
+    }
+
+    /** Stands in for a library whose queue takes a key in another way than the toolkit knows. */
+    private static final class OtherQueues {
+    }
+
+    @Test
+    @DisplayName("a refusal names the member that was not found, a long signature cut at its arguments, both halves in one report field")
+    void namesTheMissingMember() {
+        RouteState state = new RouteState();
+        assertNull(QueueChoice.find(() -> {
+            throw new NoSuchFieldException("readBuffer");
+        }, () -> KeyQueue.Cleanroom.keyMethod(OtherQueues.class).getName(), state));
+        String detail = state.takeFailureName();
+        assertTrue(detail.startsWith("NoSuchFieldException: readBuffer; NoSuchMethodException: "), detail);
+        assertTrue(detail.endsWith("QueueChoiceTest$OtherQueues.key"), detail);
+        assertTrue(detail.length() <= 256, "fits a report's field: " + detail.length());
+        assertEquals("IllegalStateException", QueueChoice.describe(new IllegalStateException()));
+        assertEquals("NoSuchFieldException: gone", QueueChoice.describe(new IllegalStateException(
+                "InvocationTargetException", new java.lang.reflect.InvocationTargetException(
+                        new NoSuchFieldException("gone")))), "the failure inside a reflective call");
+        assertEquals("IllegalStateException: a b", QueueChoice.describe(new IllegalStateException("a\nb")),
+                "never a second line in a record");
+        StringBuilder wide = new StringBuilder();
+        for (int i = 0; i < 300; i++) {
+            wide.append('x');
+        }
+        assertTrue(QueueChoice.describe(new IllegalStateException(wide + ".last")).endsWith(".last"));
+        assertTrue(QueueChoice.describe(new IllegalStateException(wide.toString())).length() <= 120);
     }
 
     @Test
@@ -67,7 +96,7 @@ class QueueChoiceTest {
         }));
         assertNull(choice.get());
         assertFalse(choice.add(queue -> queue.add("up")), "never tried again");
-        assertEquals("IllegalStateException", choice.state().takeFailureName());
+        assertEquals("IllegalStateException: queueFull", choice.state().takeFailureName());
         assertNull(choice.state().takeFailureName());
     }
 

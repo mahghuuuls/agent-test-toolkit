@@ -134,6 +134,13 @@ class PackageRulesTest {
     private static final Pattern GAME_FOCUS_WRITE = Pattern.compile("\\binGameHasFocus\\s*=(?!=)");
     private static final String GAME_FOCUS_OWNER = "client/ForcedFocus.java";
 
+    /**
+     * The clip writers use nothing but Java, not even another package of the toolkit, so they can be
+     * checked, and replaced by a library one day, without the game.
+     */
+    private static final Pattern NOT_JAVA = Pattern.compile(
+            "(?m)^import\\s+(?:static\\s+)?(?!java\\.|javax\\.)|\\b(?:net\\.minecraft|org\\.lwjgl|com\\.mahghuuuls\\.agenttesttoolkit\\.(?!clip\\b))");
+
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
         List<String> out = new ArrayList<String>();
@@ -165,6 +172,9 @@ class PackageRulesTest {
             if (hold) {
                 out.add(unixPath + ": hold uses " + root.group(1));
             }
+        }
+        if (unixPath.startsWith("clip/") && NOT_JAVA.matcher(text).find()) {
+            out.add(unixPath + ": clip uses more than Java");
         }
         if (Arrays.asList(PURE).contains(unixPath)) {
             String code = STRING_LITERAL.matcher(text).replaceAll("\"\"");
@@ -399,6 +409,11 @@ class PackageRulesTest {
                 "only the forced focus writes the game's focus");
         assertTrue(violations("client/ForcedFocus.java", "mc.inGameHasFocus = true;").isEmpty(),
                 "the forced focus may");
+        assertFalse(violations("clip/Mp4File.java", "import net.minecraft.client.Minecraft;").isEmpty(), "the game in a clip");
+        assertFalse(violations("clip/Mp4File.java", "com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog.error(a, b);")
+                .isEmpty(), "the toolkit's log in a clip");
+        assertTrue(violations("clip/Mp4File.java", "package com.mahghuuuls.agenttesttoolkit.clip;\n"
+                + "import java.io.IOException;\nimport javax.imageio.ImageIO;").isEmpty(), "Java alone");
         assertTrue(violations("client/PlayerInput.java", "boolean f = mc.inGameHasFocus == true;").isEmpty(),
                 "reading it is no write");
     }

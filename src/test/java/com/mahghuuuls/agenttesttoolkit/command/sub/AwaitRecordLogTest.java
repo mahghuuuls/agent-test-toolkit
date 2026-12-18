@@ -279,6 +279,11 @@ class AwaitRecordLogTest {
     void refusedAtOnce() {
         runInBundle("devtool await log client \"Saved screenshot\"", "devtool await record screenshot");
         assertEquals(AwaitSubCommand.KEY_NO_CLIENT_REPORT, failures.get(0));
+        String await = lastAwait();
+        assertTrue(await.contains("outcome=failed") && await.contains("key=devtool.await.noClientReport")
+                && await.contains("condition=log") && await.contains("source=client")
+                && await.contains("waitedFor=\"Saved screenshot\"") && await.contains("waitedTicks=0")
+                && await.contains("index=0"), "a refused wait has its record too: " + await);
         assertTrue(failures.get(1).contains("No record type screenshot"), failures.toString());
     }
 }

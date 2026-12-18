@@ -32,7 +32,7 @@ public final class Inbox {
     });
 
     /**
-     * The server inbox, opened by a dedicated server at start, whose requests run as the server
+     * The server inbox, opened at start by a dedicated server or a single-player world, whose requests run as the server
      * with no player online.
      */
     public static final Inbox SERVER = new Inbox("server", new Supplier<File>() {

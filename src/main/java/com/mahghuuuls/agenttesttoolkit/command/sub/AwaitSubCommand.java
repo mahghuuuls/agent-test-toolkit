@@ -375,6 +375,7 @@ public final class AwaitSubCommand implements SubCommand {
                     + (helloVersion == null ? "none" : helloVersion) + ", watching the client's log needs "
                     + ToolkitChannel.versionText(ToolkitChannel.VERSION_1_11_0) + ")";
             ToolkitLog.error("A client log line cannot be awaited, the client cannot watch its log", who);
+            recordRefusedWatch(sender, execution, args, operator, text, timeout);
             throw new CommandException(KEY_NO_CLIENT_REPORT, who);
         }
         String token = ClientSubCommand.newToken();
@@ -385,11 +386,26 @@ public final class AwaitSubCommand implements SubCommand {
             // The version was checked above; a client the channel still will not send to is refused
             // the same way, rather than left to time out.
             condition.ended();
+            recordRefusedWatch(sender, execution, args, operator, text, timeout);
             throw new CommandException(KEY_NO_CLIENT_REPORT, operator.getName());
         }
         park(execution, condition, timeout);
         // Without the text: the client logs its chat, and the reply must not be a line the watch matches.
         Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for a line in your client's log.");
+    }
+
+    /**
+     * The {@code AWAIT} record of a client log wait that failed before the run could park on it, so
+     * a reader who counts waits by their records finds this one too.
+     */
+    private void recordRefusedWatch(ICommandSender sender, BundleExecution execution, String[] args,
+                                    EntityPlayerMP operator, String text, int timeout) {
+        RecordContext.Snapshot context = sender.getEntityWorld() == null ? execution.getContext()
+                : RecordContext.snapshot(sender);
+        BundleRecorder.recordAwait(context, execution.getBundleName(), execution.getHash(),
+                execution.getLastDispatchedIndex(), "devtool " + getName() + " " + String.join(" ", args),
+                LogLineWait.refusedClient(operator == null ? null : operator.getName(), text), "failed",
+                KEY_NO_CLIENT_REPORT, 0, timeout);
     }
 
     /**

@@ -131,18 +131,66 @@ class KeyQueueTest {
     }
 
     @Test
-    @DisplayName("Cleanroom 0.7.16 and later: the key method with the modifier argument is found and called with no modifiers; 0.7.14's form is still found")
+    @DisplayName("Cleanroom 0.7.16 and later: the key method with the modifier argument is found and called with the modifiers held; 0.7.14's form is still found")
     void cleanroomNewerKeyMethod() throws Exception {
         java.lang.reflect.Method newer = KeyQueue.Cleanroom.keyMethod(NewerQueues.class);
         assertEquals(7, newer.getParameterTypes().length);
         java.lang.reflect.Method older = KeyQueue.Cleanroom.keyMethod(FakeQueues.class);
         assertEquals(6, older.getParameterTypes().length);
         NewerQueues queues = new NewerQueues();
+        java.util.Set<Integer> held = new java.util.HashSet<Integer>();
         newer.setAccessible(true);
-        KeyQueue queue = new KeyQueue.Cleanroom(queues, newer, KeyQueueTest.class.getMethod("toSdl", int.class));
+        KeyQueue queue = new KeyQueue.Cleanroom(queues, newer, KeyQueueTest.class.getMethod("toSdl", int.class),
+                held::contains);
         queue.add(Keyboard.KEY_E, true);
         queue.addTyped(Keyboard.KEY_E, 'e', false);
         assertEquals(Arrays.asList("1018,0,true,false,0,mods=0", "1018,0,false,false,101,mods=0"), queues.events);
+
+        queues.events.clear();
+        held.add(Keyboard.KEY_LSHIFT);
+        queue.add(Keyboard.KEY_E, true);
+        held.clear();
+        held.addAll(Arrays.asList(Keyboard.KEY_LCONTROL, Keyboard.KEY_LMETA));
+        queue.add(Keyboard.KEY_E, false);
+        held.clear();
+        held.add(Keyboard.KEY_LMETA);
+        queue.add(Keyboard.KEY_E, true);
+        assertEquals(Arrays.asList("1018,0,true,false,0,mods=1", "1018,0,false,false,0,mods=64",
+                "1018,0,true,false,0,mods=1024"), queues.events,
+                "Shift; Ctrl without the Command key the toolkit holds beside it; Command alone");
+    }
+
+    @Test
+    @DisplayName("Cleanroom: a modifier key queued by the toolkit counts in its own key-down and until its key-up")
+    void cleanroomQueuedModifier() throws Exception {
+        NewerQueues queues = new NewerQueues();
+        KeyQueue queue = new KeyQueue.Cleanroom(queues, KeyQueue.Cleanroom.keyMethod(NewerQueues.class),
+                KeyQueueTest.class.getMethod("toSdl", int.class), code -> false);
+        queue.add(Keyboard.KEY_LSHIFT, true);
+        queue.add(Keyboard.KEY_E, true);
+        queue.add(Keyboard.KEY_LSHIFT, false);
+        queue.add(Keyboard.KEY_E, false);
+        List<String> mods = new ArrayList<String>();
+        for (String event : queues.events) {
+            mods.add(event.substring(event.indexOf("mods=")));
+        }
+        assertEquals(Arrays.asList("mods=1", "mods=1", "mods=0", "mods=0"), mods);
+    }
+
+    @Test
+    @DisplayName("Cleanroom: a queued Shift that a screen ends without its key-up is in no later event")
+    void cleanroomModifierEndedByAScreen() throws Exception {
+        NewerQueues queues = new NewerQueues();
+        KeyQueue queue = new KeyQueue.Cleanroom(queues, KeyQueue.Cleanroom.keyMethod(NewerQueues.class),
+                KeyQueueTest.class.getMethod("toSdl", int.class), code -> false);
+        queue.add(Keyboard.KEY_LSHIFT, true);
+        queue.add(Keyboard.KEY_RCONTROL, true);
+        PressStages.Act act = PressStages.atStart(PressStages.Stage.QUEUE_UP_DUE, "screenOpen");
+        assertTrue(PressStages.endsWithoutKeyUp(act), "no key-up goes into the queue: " + act);
+        queue.forget(Keyboard.KEY_LSHIFT);
+        queues.events.clear();
+        queue.add(Keyboard.KEY_E, true);
+        assertTrue(queues.events.get(0).endsWith("mods=128"), "the right Ctrl alone: " + queues.events);
     }
 
     /** A stand-in for Cleanroom's scan code table: the game's key code plus 1000. */
@@ -155,7 +203,8 @@ class KeyQueueTest {
     void cleanroomTyped() throws Exception {
         FakeQueues queues = new FakeQueues();
         java.lang.reflect.Method key = KeyQueue.Cleanroom.keyMethod(FakeQueues.class);
-        KeyQueue queue = new KeyQueue.Cleanroom(queues, key, KeyQueueTest.class.getMethod("toSdl", int.class));
+        KeyQueue queue = new KeyQueue.Cleanroom(queues, key, KeyQueueTest.class.getMethod("toSdl", int.class),
+                code -> false);
         queue.addTyped(Keyboard.KEY_E, 'e', true);
         queue.addTyped(Keyboard.KEY_E, (char) 0, false);
         queue.addTyped(0, '\u00e9', true);
@@ -186,7 +235,7 @@ class KeyQueueTest {
         assertNull(QueueChoice.find(KeyQueue.Lwjgl2::find, KeyQueue.Cleanroom::find, state));
         assertEquals("routeUnavailable", state.refusal());
         String named = state.takeFailureName();
-        assertTrue(named.matches("[A-Za-z]+,ClassNotFoundException"), named);
+        assertTrue(named.matches("[A-Za-z]+(: [^;]+)?; ClassNotFoundException: com\\.cleanroommc\\.client\\.sdl\\.Window"), named);
     }
 
     @Test

@@ -78,9 +78,10 @@ public final class BundleExecution implements QuietScope.Run {
          * record that makes a tolerated step visible.
          *
          * @param source {@link CommandOutcome#SOURCE_BUILT_IN} or {@link CommandOutcome#SOURCE_DECLARED}
+         * @param detail what the failure would have said untolerated; null when that is only its key
          */
         default void onCommandTolerated(BundleExecution execution, int index, String command,
-                                        String key, String source) {
+                                        String key, String source, String detail) {
         }
 
         /** Called only for a genuine command failure, never for a command that ran and
@@ -380,10 +381,11 @@ public final class BundleExecution implements QuietScope.Run {
                 String detail = outcome == WaitOutcome.FAILED ? failureDetail(poll) : withSubject(key, subject);
                 if (commands.get(waitIndex).getToleratedFailures().contains(key)) {
                     countTolerated(CommandOutcome.SOURCE_DECLARED);
-                    listener.onCommandTolerated(this, waitIndex, command, key, CommandOutcome.SOURCE_DECLARED);
+                    listener.onCommandTolerated(this, waitIndex, command, key, CommandOutcome.SOURCE_DECLARED,
+                            beyondKey(key, detail));
                 } else {
                     failed++;
-                    noteFailure(key, key, detail.equals(key) ? null : detail);
+                    noteFailure(key, key, beyondKey(key, detail));
                     listener.onCommandFailed(this, waitIndex, command, detail);
                     announceFailure(waitIndex, detail);
                     if (stopOnFailure) {
@@ -433,7 +435,7 @@ public final class BundleExecution implements QuietScope.Run {
                 if (command.getToleratedFailures().contains(e.getKey())) {
                     countTolerated(CommandOutcome.SOURCE_DECLARED);
                     listener.onCommandTolerated(this, index, command.getCommand(), e.getKey(),
-                            CommandOutcome.SOURCE_DECLARED);
+                            CommandOutcome.SOURCE_DECLARED, beyondKey(e.getKey(), e.getDetail()));
                     continue;
                 }
                 failed++;
@@ -485,7 +487,7 @@ public final class BundleExecution implements QuietScope.Run {
                 if (outcome != null && outcome.getToleratedKey() != null) {
                     countTolerated(outcome.getToleratedSource());
                     listener.onCommandTolerated(this, index, text, outcome.getToleratedKey(),
-                            outcome.getToleratedSource());
+                            outcome.getToleratedSource(), outcome.getToleratedDetail());
                 }
                 continue;
             }
@@ -559,6 +561,11 @@ public final class BundleExecution implements QuietScope.Run {
     /** A timeout's or cancellation's key, then what the wait was on, when the condition names it. */
     private static String withSubject(String key, String subject) {
         return subject == null || subject.isEmpty() ? key : key + ": " + subject;
+    }
+
+    /** A failure's detail when it says more than its key; null otherwise. */
+    private static String beyondKey(String key, String detail) {
+        return detail == null || detail.equals(key) ? null : detail;
     }
 
     /** A failed poll's key, then its detail when it has one. */

@@ -22,4 +22,12 @@ public class CommonProxy {
     /** Called from mod initialization. Does nothing on a server; on a client, also installs the screenshot taker. */
     public void applyClientDefaults() {
     }
+
+    /**
+     * Whether a single-player world is open to LAN. Asked through the proxy because only a client
+     * has the integrated server's class; a dedicated server has no such state.
+     */
+    public boolean isOpenToLan(net.minecraft.server.MinecraftServer server) {
+        return false;
+    }
 }

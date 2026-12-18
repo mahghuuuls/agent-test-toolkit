@@ -63,7 +63,7 @@ final class QueueChoice<T> {
 
     /** Adding an event failed in use; the route is refused from now on. */
     synchronized void failed(RuntimeException failure) {
-        state.fail(failure.getClass().getSimpleName());
+        state.fail(describe(failure));
     }
 
     /**
@@ -84,21 +84,56 @@ final class QueueChoice<T> {
         }
     }
 
-    /** Tries LWJGL 2, then Cleanroom; when neither works, {@code state} fails naming both exceptions. */
+    /**
+     * Tries LWJGL 2, then Cleanroom; when neither works, {@code state} fails naming both exceptions
+     * and what each did not find.
+     */
     static <T> T find(Finder<T> lwjgl2, Finder<T> cleanroom, RouteState state) {
         String lwjgl2Failure;
         try {
             return lwjgl2.find();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError notLwjgl2) {
-            lwjgl2Failure = notLwjgl2.getClass().getSimpleName();
+            lwjgl2Failure = describe(notLwjgl2);
         }
         try {
             return cleanroom.find();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError notCleanroom) {
             // Named after the game's own library first: that is the one a development client has.
-            state.fail(lwjgl2Failure + "," + notCleanroom.getClass().getSimpleName());
+            state.fail(lwjgl2Failure + "; " + describe(notCleanroom));
         }
         return null;
+    }
+
+    /** The longest part of a failure's message kept, so both halves of a refusal fit one report field. */
+    private static final int MAX_MESSAGE = 90;
+
+    /**
+     * A failure as a refusal's detail names it: the exception's class, then its message, which for a
+     * missing class, field or method is the name that was not found. A long method signature is cut
+     * at its arguments, and what is still too long keeps its end, where the member's own name is.
+     * A failure wrapped in another, as a reflective call does, is named by the one inside.
+     */
+    static String describe(Throwable thrown) {
+        Throwable failure = thrown;
+        while (failure.getCause() != null) {
+            failure = failure.getCause();
+        }
+        String name = failure.getClass().getSimpleName();
+        String message = failure.getMessage();
+        if (message == null || message.trim().isEmpty()) {
+            return name;
+        }
+        StringBuilder plain = new StringBuilder();
+        for (int i = 0; i < message.length(); i++) {
+            // A line break in a value would look like a second record.
+            plain.append(Character.isISOControl(message.charAt(i)) ? ' ' : message.charAt(i));
+        }
+        String text = plain.toString().trim();
+        int arguments = text.indexOf('(');
+        if (text.length() > MAX_MESSAGE && arguments > 0) {
+            text = text.substring(0, arguments);
+        }
+        return name + ": " + (text.length() <= MAX_MESSAGE ? text : text.substring(text.length() - MAX_MESSAGE));
     }
 
     /**

@@ -498,7 +498,8 @@ class DocumentationCoverageTest {
                 "docs/commands.md gives the RCON cause by the server inbox");
 
         // The config keys, the HUD heights' fields and the result file's inbox.
-        for (String key : new String[] {"`client.hudHeights`", "`inbox.serverInbox`", "`diagnostics.removeIncludeUnloads`"}) {
+        for (String key : new String[] {"`client.hudHeights`", "`inbox.serverInbox`",
+                "`inbox.serverInboxSinglePlayer`", "`diagnostics.removeIncludeUnloads`"}) {
             assertTrue(section(agents, "\n## Configuration\n", "\n## ").contains("| " + key + " |"), "the config table has " + key);
         }
         assertTrue(readme.contains("`inbox.serverInbox`") && readme.contains("`client.hudHeights`"), "README's Configuration");

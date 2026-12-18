@@ -185,7 +185,7 @@ class QueuedScreenClickTest {
         frame();
         click.tickStart();
         assertEquals("noPointer", outcome.fallback);
-        assertEquals("IllegalStateException", outcome.detail, "the library's exception, named once");
+        assertEquals("IllegalStateException: broken", outcome.detail, "the library's exception, named once");
         assertTrue(game.queued.isEmpty());
         assertNull(outcome.result, "no record of its own: the direct click writes it");
         assertTrue(click.isFinished());

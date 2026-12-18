@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.14.0
+
+### Fixed
+
+- **A button keeps its id.** A `screen` request of the client request channel wrote the request's id over each `SCREEN_BUTTON`'s own `id`. Now `id` is the button's, and the three screen records carry the request's id in the new field `requestId`.
+- **A tolerated failure says why.** `TOLERATED`, and the result file's `toleratedSteps`, have `detail` when the failure says more than its key, such as `step-refused:screenOpen`.
+- **A refused `await log client` has its `AWAIT` record**, with `outcome=failed` and the key, as other failed waits have.
+- **`routeUnavailable` names what is missing.** Its `detail` now gives the class, field or method that the game's input library does not have, beside the exception.
+- **Queued keys on Cleanroom carry the held modifier keys**, so `Keyboard.getModifiers()` returns them during the event.
+
+### Added
+
+- **The server inbox in single player.** `B:serverInboxSinglePlayer=true` under `inbox` opens it when a world starts, so a bundle can run while a mod cancels the host's commands or the host is dead. Opening the world to LAN closes it. A paused game writes `paused.json` in its folder too.
+- **`devtool heldslot <player> <0-8>`** sets the held hotbar slot from the server, whatever screen is open.
+
 ## 1.13.0
 
 The theme is fewer guesses: a test can hurt an entity with a named source, read an attribute's limits, wait for a screen, a step's picture and a ready client, hold Shift, Ctrl or Alt through a hover or a click, and give a window in the back the game's focus. It also fixes queued keys on Cleanroom 0.7.16 and later. The items came from other projects' test sessions with the toolkit.

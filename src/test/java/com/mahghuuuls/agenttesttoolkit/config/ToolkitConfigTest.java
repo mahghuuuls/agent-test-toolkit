@@ -211,6 +211,11 @@ class ToolkitConfigTest {
         assertFalse(unloads.isClientHudHeights());
         ToolkitConfig server = ToolkitConfig.builder().inboxServerInbox(true).build();
         assertTrue(server.isInboxServerInbox());
+        assertFalse(server.isInboxServerInboxSinglePlayer(), "each key is its own");
+        ToolkitConfig single = ToolkitConfig.builder().inboxServerInboxSinglePlayer(true).build();
+        assertTrue(single.isInboxServerInboxSinglePlayer());
+        assertFalse(single.isInboxServerInbox());
+        assertFalse(single.isClientHudHeights());
         assertFalse(server.isRemoveIncludeUnloads());
         assertFalse(server.isInboxEnabled(), "the server inbox does not turn the command inbox on");
         ToolkitConfig hud = ToolkitConfig.builder().clientHudHeights(true).build();

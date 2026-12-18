@@ -16,7 +16,7 @@ The toolkit sets the world up, takes player input such as a key, a click, a turn
 | Parsing the log | [docs/logging.md](docs/logging.md) |
 | Deciding whether to install it | [MOD-PAGE.md](MOD-PAGE.md) |
 
-`AGENTS.md` is the one that matters most, and it is deliberately self-contained: an AI assistant pointed at that file alone has the whole command surface, the bundle format, all 75 record types, and twenty worked examples of testing a freshly implemented feature, one of them run entirely through the command inbox, one with a reconnect in the middle, and one a whole launch from the title screen to the game closing, with nobody typing. The `docs/` pages are the same material written for a person.
+`AGENTS.md` is the one that matters most, and it is deliberately self-contained: an AI assistant pointed at that file alone has the whole command surface, the bundle format, all 76 record types, and twenty worked examples of testing a freshly implemented feature, one of them run entirely through the command inbox, one with a reconnect in the middle, and one a whole launch from the title screen to the game closing, with nobody typing. The `docs/` pages are the same material written for a person.
 
 It also covers the traps that waste a test run: why an absent record is ambiguous, why `entity_spawn` floods, and why `latest.log` may not be the file you think it is.
 
@@ -86,7 +86,7 @@ Off by default, and opened by you typing it, once each time you open a world, or
 
 Turn it on with `B:enabled=true` under `inbox` in the configuration, in a development or test instance only.
 
-From 1.12.0 a dedicated server can also open a server inbox at start, with `B:serverInbox=true` under `inbox`. It reads `config/devtool/server-inbox/` and runs each request as the server, so it works with no player online. It does nothing in single player. Vanilla RCON cannot do this job in 1.12.2: each RCON connection closes its socket after the login packet, so the command that follows is never read.
+From 1.12.0 a dedicated server can also open a server inbox at start, with `B:serverInbox=true` under `inbox`; from 1.14.0 a single-player world can, with `B:serverInboxSinglePlayer=true`. It reads `config/devtool/server-inbox/` and runs each request as the server, so it works with no player online, and in single player also while a mod blocks your own commands. Vanilla RCON cannot do this job in 1.12.2: each RCON connection closes its socket after the login packet, so the command that follows is never read.
 
 ### Event logging
 
@@ -202,7 +202,7 @@ Put a mark before each step you ask a human to perform. Then a missing record me
 
 ## Configuration
 
-`config/devtool/devtool.cfg`. Arena defaults and construction block, the NBT truncation limit, whether a bundle runs when an operator joins, whether spawn logging includes dropped items (from 1.12.0 also for removals and cancelled joins), whether removal logging includes chunk unloads (from 1.12.0), whether the command inbox may be opened, whether a dedicated server opens its server inbox (`inbox.serverInbox`, from 1.12.0), whether it opens by itself at your own join, and how long it waits for you across a reconnect, whether your client allows client actions, whether it reads client request channel requests, and optional client defaults: brightness, music, master, weather, hostile, friendly and ambient volume, keeping the game running when its window loses focus, and dismissing the tutorial's hints; whether a development dedicated server gives you operator rights at your own join from the same game folder, whether your client hides the chat history (from 1.10.0; the "Toggle chat history" key, unbound by default, switches it while the game runs), and whether your client records Forge's HUD heights (`client.hudHeights`, from 1.12.0).
+`config/devtool/devtool.cfg`. Arena defaults and construction block, the NBT truncation limit, whether a bundle runs when an operator joins, whether spawn logging includes dropped items (from 1.12.0 also for removals and cancelled joins), whether removal logging includes chunk unloads (from 1.12.0), whether the command inbox may be opened, whether a dedicated server opens its server inbox (`inbox.serverInbox`, from 1.12.0) or a single-player world does (`inbox.serverInboxSinglePlayer`, from 1.14.0), whether it opens by itself at your own join, and how long it waits for you across a reconnect, whether your client allows client actions, whether it reads client request channel requests, and optional client defaults: brightness, music, master, weather, hostile, friendly and ambient volume, keeping the game running when its window loses focus, and dismissing the tutorial's hints; whether a development dedicated server gives you operator rights at your own join from the same game folder, whether your client hides the chat history (from 1.10.0; the "Toggle chat history" key, unbound by default, switches it while the game runs), and whether your client records Forge's HUD heights (`client.hudHeights`, from 1.12.0).
 
 Everything that could change your world or your settings without being asked is off until you turn it on.
 

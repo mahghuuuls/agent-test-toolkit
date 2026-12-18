@@ -252,9 +252,8 @@ public class AgentTestToolkitMod {
 
     /**
      * Once the server has started and its worlds are loaded: a dedicated server with
-     * {@code inbox.serverInbox} opens the server inbox, which runs requests with no player online;
-     * an integrated server with the key on writes one refusal and opens nothing, so a
-     * single-player world never runs requests without its player. The key is read here, at each start.
+     * {@code inbox.serverInbox}, or a single-player world with {@code inbox.serverInboxSinglePlayer},
+     * opens the server inbox, which runs requests as the server. The keys are read here, at each start.
      */
     @Mod.EventHandler
     public void serverStarted(net.minecraftforge.fml.common.event.FMLServerStartedEvent event) {
@@ -265,7 +264,9 @@ public class AgentTestToolkitMod {
         }
         net.minecraft.world.World overworld = server.getEntityWorld();
         com.mahghuuuls.agenttesttoolkit.inbox.ServerInbox.atServerStart(server.isDedicatedServer(),
-                ToolkitConfigLoader.get().isInboxServerInbox(), server.getFolderName(),
+                ToolkitConfigLoader.get().isInboxServerInbox(),
+                ToolkitConfigLoader.get().isInboxServerInboxSinglePlayer(), () -> proxy.isOpenToLan(server),
+                server.getFolderName(),
                 overworld == null ? com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot.NONE
                         : com.mahghuuuls.agenttesttoolkit.logging.RecordContext.snapshot(overworld));
     }
@@ -351,7 +352,7 @@ public class AgentTestToolkitMod {
                 com.mahghuuuls.agenttesttoolkit.inbox.InboxGate.close("serverStopped",
                         com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot.NONE);
             }
-            // The server inbox lives exactly as long as its server.
+            // The server inbox never outlives its server; opening the world to LAN may have closed it already.
             com.mahghuuuls.agenttesttoolkit.inbox.ServerInbox.close("serverStopped",
                     com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot.NONE);
         }

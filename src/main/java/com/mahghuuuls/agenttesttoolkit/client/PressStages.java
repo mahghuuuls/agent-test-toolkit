@@ -171,6 +171,11 @@ final class PressStages {
         return !queued && (hold || setsState);
     }
 
+    /** Whether an act ends an input whose key-up never goes into the queue, so the queue must be told. */
+    static boolean endsWithoutKeyUp(Act act) {
+        return act == Act.UNPRESS || act == Act.DROP;
+    }
+
     /** The stage after an act; {@code queued} for one through an input queue. */
     static Stage after(Stage stage, Act act, boolean queued) {
         switch (act) {

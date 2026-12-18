@@ -381,6 +381,9 @@ class BundleWaitTest {
         assertTrue(records("AWAIT").get(0).contains("outcome=failed"), records("AWAIT").toString());
         assertTrue(records("TOLERATED").get(0).contains("key=devtool.client.actionFailed"),
                 records("TOLERATED").toString());
+        assertTrue(records("TOLERATED").get(0)
+                .contains("detail=\"devtool.client.actionFailed: result=refused reason=screenOpen"),
+                "why the tolerated wait failed: " + records("TOLERATED"));
         assertTrue(records("ERROR").isEmpty(), records("ERROR").toString());
     }
 

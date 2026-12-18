@@ -5,6 +5,7 @@ import org.lwjgl.input.Keyboard;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.util.function.IntPredicate;
 
 /**
  * The keyboard library's queue of key events, the one the game reads each tick.
@@ -112,12 +113,19 @@ interface KeyQueue {
     }
 
     /**
+     * A key this queue put down was let go without a key-up event, as when a screen opened first:
+     * the events after it no longer carry it as a held modifier.
+     */
+    default void forget(int keyCode) {
+    }
+
+    /**
      * Cleanroom: the package-private {@code key} of the main window's {@code legacy} input queues
      * ({@code com.cleanroommc.client.sdl.LegacyInputQueues}): the SDL scan code, SDL's key symbol,
      * down, repeat, the character and the time, as the window's own key handler gives them. From
-     * Cleanroom 0.7.16 it also takes SDL's modifier state as a last {@code short}, which is passed
-     * as 0 (nothing in Cleanroom's keyboard bridge reads it; held modifiers are seen through the
-     * raw key state); 0.7.14 has the six-argument form. See {@link #keyMethod}. The keyboard bridge turns the scan code back into the
+     * Cleanroom 0.7.16 it also takes SDL's modifier state as a last {@code short}, which
+     * {@code Keyboard.getModifiers()} returns during the event (see {@link #modifiers}); 0.7.14 has
+     * the six-argument form. See {@link #keyMethod}. The keyboard bridge turns the scan code back into the
      * game's key code ({@code Scancodes.toLwjgl}) and reads nothing of the key symbol, so it is 0,
      * as in the window's own release of every key when it loses focus.
      *
@@ -134,10 +142,22 @@ interface KeyQueue {
         private final Method key;
         private final Method toSdl;
         private final boolean withModifiers;
+        /** Whether the game reads a key as down, by its own key code. */
+        private final IntPredicate keyDown;
+        /** The SDL bits of the modifier keys this queue put down, until their key-up or {@link #forget}. */
+        private int queuedDown;
 
-        /** For {@link #find}, and for tests with stand-ins of the queues and the scan code table. */
-        Cleanroom(Object queues, Method key, Method toSdl) {
+        /** SDL's bit of each modifier key ({@code SDL_Keymod}), by the game's key code. */
+        private static final int[][] MODIFIER_BITS = {
+                {Keyboard.KEY_LSHIFT, 0x0001}, {Keyboard.KEY_RSHIFT, 0x0002},
+                {Keyboard.KEY_LCONTROL, 0x0040}, {Keyboard.KEY_RCONTROL, 0x0080},
+                {Keyboard.KEY_LMENU, 0x0100}, {Keyboard.KEY_RMENU, 0x0200},
+                {Keyboard.KEY_LMETA, 0x0400}, {Keyboard.KEY_RMETA, 0x0800}};
+
+        /** For {@link #find}, and for tests with stand-ins of the queues, the scan code table and the key state. */
+        Cleanroom(Object queues, Method key, Method toSdl, IntPredicate keyDown) {
             this.queues = queues;
+            this.keyDown = keyDown;
             this.key = key;
             this.toSdl = toSdl;
             this.withModifiers = key.getParameterTypes().length == 7;
@@ -152,7 +172,45 @@ interface KeyQueue {
             key.setAccessible(true);
             Class<?> scancodes = Class.forName("com.cleanroommc.lwjgly.rt.Scancodes", false,
                     KeyQueue.class.getClassLoader());
-            return new Cleanroom(queues, key, scancodes.getMethod("toSdl", int.class));
+            return new Cleanroom(queues, key, scancodes.getMethod("toSdl", int.class), Keyboard::isKeyDown);
+        }
+
+        /**
+         * The modifier state SDL would give with this event: the modifier keys the game reads as
+         * down, where the toolkit's held keys are written, and those an earlier event of this queue
+         * put down; the event's own key counts as it is after the event. The toolkit holds Ctrl
+         * together with the Command key, which the game reads for Ctrl on macOS; a person's Ctrl
+         * never sets the Command bit, so that bit is left out while Ctrl is down.
+         */
+        private short modifiers(int eventKey, boolean down) {
+            int bits = queuedDown;
+            for (int[] modifier : MODIFIER_BITS) {
+                boolean withCtrl = modifier[0] == Keyboard.KEY_LMETA && keyDown.test(Keyboard.KEY_LCONTROL);
+                if (keyDown.test(modifier[0]) && !withCtrl) {
+                    bits |= modifier[1];
+                }
+            }
+            for (int[] modifier : MODIFIER_BITS) {
+                if (modifier[0] == eventKey) {
+                    bits = down ? bits | modifier[1] : bits & ~modifier[1];
+                    if (down) {
+                        queuedDown |= modifier[1];
+                    }
+                }
+            }
+            if (!down) {
+                forget(eventKey);
+            }
+            return (short) bits;
+        }
+
+        @Override
+        public void forget(int keyCode) {
+            for (int[] modifier : MODIFIER_BITS) {
+                if (modifier[0] == keyCode) {
+                    queuedDown &= ~modifier[1];
+                }
+            }
         }
 
         /**
@@ -178,19 +236,19 @@ interface KeyQueue {
 
         @Override
         public void add(int keyCode, boolean down) {
-            invoke(scancode(keyCode), down, (char) 0);
+            invoke(keyCode, scancode(keyCode), down, (char) 0);
         }
 
         @Override
         public void addTyped(int keyCode, char character, boolean down) {
-            invoke(keyCode == 0 ? 0 : scancode(keyCode), down, character);
+            invoke(keyCode, keyCode == 0 ? 0 : scancode(keyCode), down, character);
         }
 
-        private void invoke(int scancode, boolean down, char character) {
+        private void invoke(int keyCode, int scancode, boolean down, char character) {
             try {
                 if (withModifiers) {
-                    // No modifier state: a held Shift or Ctrl reaches the game as its own key.
-                    key.invoke(queues, scancode, 0, down, false, character, System.nanoTime(), (short) 0);
+                    key.invoke(queues, scancode, 0, down, false, character, System.nanoTime(),
+                            modifiers(keyCode, down));
                 } else {
                     key.invoke(queues, scancode, 0, down, false, character, System.nanoTime());
                 }

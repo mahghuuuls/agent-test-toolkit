@@ -78,6 +78,14 @@ class FalseSuccessTest {
     }
 
     @Test
+    @DisplayName("heldslot is a known subcommand: without its words it says how to use it")
+    void heldSlotIsRegistered() {
+        CommandException e = assertThrows(CommandException.class,
+                () -> new DevToolCommand().execute(null, console(), new String[]{"heldslot"}));
+        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("heldslot <player>"), e.getMessage());
+    }
+
+    @Test
     @DisplayName("the unknown-subcommand message names the offending word")
     void unknownSubcommandIsIdentifiable() throws Exception {
         CommandException e = assertThrows(CommandException.class,

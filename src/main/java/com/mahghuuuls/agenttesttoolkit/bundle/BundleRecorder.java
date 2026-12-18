@@ -148,7 +148,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
      */
     @Override
     public void onCommandTolerated(BundleExecution execution, int index, String command,
-                                   String key, String source) {
+                                   String key, String source, String detail) {
         LogRecord record = RecordContext.stamp(
                 LogRecord.of(EventType.TOLERATED), execution.getContext());
         SessionStamp.apply(record);
@@ -160,6 +160,8 @@ public final class BundleRecorder implements BundleExecution.Listener {
         // Built in or declared, so a reader can tell a removal that found nothing from a
         // failure the author said to expect.
         record.add("source", source);
+        // Why it failed, such as the reason a client step was refused: the key alone does not say.
+        record.add("detail", detail);
         ToolkitLog.write(record);
     }
 

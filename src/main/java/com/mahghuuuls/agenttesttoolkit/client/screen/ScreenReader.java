@@ -161,9 +161,11 @@ public final class ScreenReader {
 
     /**
      * Writes {@code SCREEN_INFO}, then one {@code SCREEN_BUTTON} per button and one
-     * {@code SCREEN_SLOT} per slot, within their caps. Each record carries the request's own
-     * field ({@code requestTick} for a server's step, {@code id} for a channel request) so the
-     * records of one reading can be told from another's.
+     * {@code SCREEN_SLOT} per slot, within their caps. Each record carries a field of the
+     * request, so the records of one reading can be told from another's: {@code requestTick} for a
+     * server's step; for a channel request, whose key is {@code id}, its id in {@code requestId}.
+     * The two records without an id of their own also keep the request's in {@code id}; a button's
+     * {@code id} is the button's.
      */
     public static void write(Info info, String requestKey, String requestValue) {
         LogRecord head = LogRecord.of(EventType.SCREEN_INFO).add("side", "CLIENT").add("screen", info.screenName());
@@ -179,10 +181,10 @@ public final class ScreenReader {
                 head.add("truncated", true);
             }
         }
-        ToolkitLog.write(head.add(requestKey, requestValue));
+        ToolkitLog.write(asked(head, requestKey, requestValue, false));
         for (int i = 0; i < info.buttons.size() && i < MAX_BUTTONS; i++) {
             ScreenTargets.Button b = info.buttons.get(i);
-            ToolkitLog.write(LogRecord.of(EventType.SCREEN_BUTTON)
+            ToolkitLog.write(asked(LogRecord.of(EventType.SCREEN_BUTTON)
                     .add("side", "CLIENT")
                     .add("id", b.id)
                     .add("label", b.label)
@@ -191,12 +193,11 @@ public final class ScreenReader {
                     .add("width", b.width)
                     .add("height", b.height)
                     .add("enabled", b.enabled)
-                    .add("visible", b.visible)
-                    .add(requestKey, requestValue));
+                    .add("visible", b.visible), requestKey, requestValue, true));
         }
         for (int i = 0; i < info.slots.size() && i < MAX_SLOTS; i++) {
             ScreenTargets.SlotView s = info.slots.get(i);
-            ToolkitLog.write(LogRecord.of(EventType.SCREEN_SLOT)
+            ToolkitLog.write(asked(LogRecord.of(EventType.SCREEN_SLOT)
                     .add("side", "CLIENT")
                     .add("slot", s.number)
                     .add("index", s.index)
@@ -204,9 +205,19 @@ public final class ScreenReader {
                     .add("y", s.y)
                     .add("item", s.item)
                     .add("count", s.count)
-                    .add("enabled", s.enabled)
-                    .add(requestKey, requestValue));
+                    .add("enabled", s.enabled), requestKey, requestValue, false));
         }
+    }
+
+    /** Adds the request's field to one record; a record with an {@code id} of its own keeps it. */
+    private static LogRecord asked(LogRecord record, String key, String value, boolean hasOwnId) {
+        if (!"id".equals(key)) {
+            return record.add(key, value);
+        }
+        if (!hasOwnId) {
+            record.add(key, value);
+        }
+        return record.add("requestId", value);
     }
 
     /** The summary a step's own record and answer carry. */

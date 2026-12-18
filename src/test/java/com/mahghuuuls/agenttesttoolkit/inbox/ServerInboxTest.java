@@ -73,12 +73,19 @@ class ServerInboxTest {
     }
 
     @Test
-    @DisplayName("only a dedicated server with the key on opens it; an integrated server with the key on is refused")
+    @DisplayName("each kind of server opens it with its own key; single player with only the server's key is refused")
     void openingRule() {
-        assertEquals(ServerInboxRules.Start.OPEN, ServerInboxRules.decide(true, true));
-        assertEquals(ServerInboxRules.Start.REFUSED_INTEGRATED, ServerInboxRules.decide(false, true));
-        assertEquals(ServerInboxRules.Start.OFF, ServerInboxRules.decide(true, false), "off by default means nothing opens");
-        assertEquals(ServerInboxRules.Start.OFF, ServerInboxRules.decide(false, false));
+        assertEquals(ServerInboxRules.Start.OPEN, ServerInboxRules.decide(true, true, false));
+        assertEquals(ServerInboxRules.Start.OPEN, ServerInboxRules.decide(true, true, true));
+        assertEquals(ServerInboxRules.Start.OFF, ServerInboxRules.decide(true, false, false), "off by default means nothing opens");
+        assertEquals(ServerInboxRules.Start.OFF, ServerInboxRules.decide(true, false, true),
+                "the single-player key does nothing on a dedicated server");
+        assertEquals(ServerInboxRules.Start.REFUSED_INTEGRATED, ServerInboxRules.decide(false, true, false));
+        assertEquals(ServerInboxRules.Start.OFF, ServerInboxRules.decide(false, false, false));
+        assertEquals(ServerInboxRules.Start.OPEN, ServerInboxRules.decide(false, false, true));
+        assertEquals(ServerInboxRules.Start.OPEN, ServerInboxRules.decide(false, true, true));
+        assertFalse(com.mahghuuuls.agenttesttoolkit.config.ToolkitConfig.DEFAULTS.isInboxServerInboxSinglePlayer(),
+                "the single-player key is off by default");
         assertFalse(com.mahghuuuls.agenttesttoolkit.config.ToolkitConfig.DEFAULTS.isInboxServerInbox(),
                 "the key is off by default");
     }
@@ -88,7 +95,8 @@ class ServerInboxTest {
     void integratedServerRefused(@TempDir File dir) throws Exception {
         write(dir, "a1.req", "run gamerule_check");
 
-        assertEquals(ServerInboxRules.Start.REFUSED_INTEGRATED, ServerInbox.atServerStart(false, true, dir, "World", CONTEXT));
+        assertEquals(ServerInboxRules.Start.REFUSED_INTEGRATED, ServerInbox.atServerStart(false, true, false,
+                () -> false, dir, "World", CONTEXT));
 
         assertFalse(ServerInbox.isOpen());
         List<String> records = inboxRecords();
@@ -106,7 +114,8 @@ class ServerInboxTest {
     void keyOffWritesNothing(@TempDir File dir) throws Exception {
         write(dir, InboxStatus.FILE_NAME, "{\"open\": true}");
 
-        assertEquals(ServerInboxRules.Start.OFF, ServerInbox.atServerStart(true, false, dir, "world", CONTEXT));
+        assertEquals(ServerInboxRules.Start.OFF, ServerInbox.atServerStart(true, false, false,
+                null, dir, "world", CONTEXT));
 
         assertFalse(ServerInbox.isOpen());
         assertTrue(inboxRecords().isEmpty());
@@ -116,11 +125,12 @@ class ServerInboxTest {
     @Test
     @DisplayName("a dedicated server with the key on opens it as the server, refuses waiting requests, and writes its status")
     void dedicatedServerOpens(@TempDir File parent) throws Exception {
-        File dir = new File(parent, ServerInbox.FOLDER);
+        File dir = new File(parent, InboxFiles.SERVER_INBOX_FOLDER);
         assertTrue(dir.mkdirs());
         write(dir, "old.req", "run gamerule_check");
 
-        assertEquals(ServerInboxRules.Start.OPEN, ServerInbox.atServerStart(true, true, dir, "world", CONTEXT));
+        assertEquals(ServerInboxRules.Start.OPEN, ServerInbox.atServerStart(true, true, false,
+                null, dir, "world", CONTEXT));
 
         assertTrue(ServerInbox.isOpen());
         assertTrue(Inbox.SERVER.current().isServer());
@@ -142,6 +152,36 @@ class ServerInboxTest {
         assertTrue(closed.contains("action=closed") && closed.contains("reason=serverStopped")
                 && closed.contains("inbox=server"), closed);
         assertFalse(ServerInbox.close("serverStopped", dir, CONTEXT), "closing twice does nothing");
+    }
+
+    @Test
+    @DisplayName("single player with its own key opens it, runs requests, and closes before the first pass after the world is opened to LAN")
+    void singlePlayerOpensAndLanCloses(@TempDir File dir) throws Exception {
+        boolean[] lan = {false};
+        assertEquals(ServerInboxRules.Start.OPEN, ServerInbox.atServerStart(false, false, true,
+                () -> lan[0], dir, "World", CONTEXT));
+        assertTrue(ServerInbox.isOpen());
+        String opened = inboxRecords().get(0);
+        assertTrue(opened.contains("action=opened") && opened.contains("world=singlePlayer")
+                && opened.contains("operator=server"), opened);
+
+        Recorder handler = new Recorder();
+        write(dir, "a1.req", "run check");
+        assertEquals(1, InboxPoller.pollServerOnce(new InboxFiles(dir), handler, null, CONTEXT));
+        assertEquals(1, handler.lines.size());
+
+        lan[0] = true;
+        write(dir, "a2.req", "run check");
+        assertEquals(0, InboxPoller.pollServerOnce(new InboxFiles(dir), handler, null, CONTEXT));
+        assertFalse(ServerInbox.isOpen());
+        assertEquals(1, handler.lines.size(), "nothing runs once others can join");
+        assertTrue(new File(dir, "a2.req").exists());
+        String closed = inboxRecords().get(inboxRecords().size() - 1);
+        assertTrue(closed.contains("action=closed") && closed.contains("reason=openedToLan"), closed);
+        assertFalse(closed.contains("world=singlePlayer"), closed);
+
+        lan[0] = false;
+        assertEquals(0, InboxPoller.pollServerOnce(new InboxFiles(dir), handler, null, CONTEXT), "closed for good");
     }
 
     private static InboxRequest accepted(String line) {
@@ -171,7 +211,7 @@ class ServerInboxTest {
     @Test
     @DisplayName("one pass: a screenshot with no player named is refused needsPlayer and never handed on; a run and client for are")
     void pollRefusesNeedsPlayer(@TempDir File dir) throws Exception {
-        ServerInbox.atServerStart(true, true, dir, "world", CONTEXT);
+        ServerInbox.atServerStart(true, true, false, null, dir, "world", CONTEXT);
         write(dir, "a1.req", "screenshot a");
         write(dir, "a2.req", "run gamerule_check");
         write(dir, "a3.req", "client for Bob use");

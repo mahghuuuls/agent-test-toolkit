@@ -98,13 +98,14 @@ public final class InboxPoller {
     }
 
     /**
-     * The server inbox's rules: it is open for the whole server run, and it refuses the lines
+     * The server inbox's rules: once open it needs no operator and is never suspended, and it refuses the lines
      * that need a player, since from the server they would fail with each step's own message or
      * act on nobody; one key and one detail say why instead.
      */
     private static final PassRules SERVER_RULES = new PassRules() {
         @Override
         public boolean startPass(RecordContext.Snapshot context) {
+            ServerInbox.closeIfOpenedToLan(context);
             return Inbox.SERVER.current() != null;
         }
 

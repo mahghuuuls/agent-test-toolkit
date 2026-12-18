@@ -8,16 +8,18 @@ public final class ServerInboxRules {
 
     /** Why an integrated server with the key on opens nothing. */
     public static final String REASON_INTEGRATED_SERVER = "integratedServer";
+    /** Why it closed in single player: the world was opened to LAN, so other players could join it. */
+    public static final String REASON_OPENED_TO_LAN = "openedToLan";
     /** The detail of a {@code badArguments} refusal for a line that needs a player. */
     public static final String DETAIL_NEEDS_PLAYER = "needsPlayer";
 
     /** What a server start does with the server inbox. */
     public enum Start {
-        /** A dedicated server with the key on: it opens. */
+        /** A dedicated server with the key on, or single player with its own key on: it opens. */
         OPEN,
-        /** An integrated server with the key on: nothing opens, one refusal is written. */
+        /** An integrated server with only the dedicated server's key on: nothing opens, one refusal is written. */
         REFUSED_INTEGRATED,
-        /** The key is off: nothing opens and nothing is written. */
+        /** The key for this kind of server is off: nothing opens and nothing is written. */
         OFF
     }
 
@@ -25,14 +27,18 @@ public final class ServerInboxRules {
     }
 
     /**
-     * Only a dedicated server with the key on opens it. A single-player world never runs
-     * requests without its player, so an integrated server refuses even with the key on.
+     * Each kind of server has its own key, so a server's configuration copied to a client never
+     * makes a person's single-player worlds take requests: there the server's key alone is
+     * refused, and the single-player key does nothing on a dedicated server.
      */
-    public static Start decide(boolean dedicatedServer, boolean keyOn) {
-        if (!keyOn) {
-            return Start.OFF;
+    public static Start decide(boolean dedicatedServer, boolean keyOn, boolean singlePlayerKeyOn) {
+        if (dedicatedServer) {
+            return keyOn ? Start.OPEN : Start.OFF;
         }
-        return dedicatedServer ? Start.OPEN : Start.REFUSED_INTEGRATED;
+        if (singlePlayerKeyOn) {
+            return Start.OPEN;
+        }
+        return keyOn ? Start.REFUSED_INTEGRATED : Start.OFF;
     }
 
     /**

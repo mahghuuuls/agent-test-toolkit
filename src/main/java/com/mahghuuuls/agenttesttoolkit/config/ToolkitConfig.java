@@ -62,6 +62,7 @@ public final class ToolkitConfig {
     private final int inboxRejoinWindowSeconds;
     private final boolean removeIncludeUnloads;
     private final boolean inboxServerInbox;
+    private final boolean inboxServerInboxSinglePlayer;
     private final boolean clientHudHeights;
 
     /**
@@ -103,6 +104,7 @@ public final class ToolkitConfig {
         private int rejoinWindowSeconds = DEFAULT_REJOIN_WINDOW_SECONDS;
         private boolean removeIncludeUnloads;
         private boolean serverInbox;
+        private boolean serverInboxSinglePlayer;
         private boolean hudHeights;
 
         public Builder arenaSize(int w, int h, int l) {
@@ -239,6 +241,12 @@ public final class ToolkitConfig {
             return this;
         }
 
+        /** Whether a single-player world opens the server inbox at its start. Off by default. */
+        public Builder inboxServerInboxSinglePlayer(boolean value) {
+            this.serverInboxSinglePlayer = value;
+            return this;
+        }
+
         /** Whether the client records Forge's HUD heights from game start. Off by default. */
         public Builder clientHudHeights(boolean value) {
             this.hudHeights = value;
@@ -259,7 +267,8 @@ public final class ToolkitConfig {
                 b.nbtLimit, b.joinEnabled, b.spawnItems, b.setsRespawn, b.joinBundle,
                 b.clientDefaults, b.brightness, b.musicVolume, b.volumes, b.noPauseOnLostFocus, b.allowActions,
                 b.inbox, b.rejoinWindowSeconds, b.requestChannel, b.openOnLocalJoin, b.localJoinOperator,
-                b.dismissTutorial, b.hideChatHistory, b.removeIncludeUnloads, b.serverInbox, b.hudHeights);
+                b.dismissTutorial, b.hideChatHistory, b.removeIncludeUnloads, b.serverInbox,
+                b.serverInboxSinglePlayer, b.hudHeights);
     }
 
     ToolkitConfig(int defaultArenaWidth,
@@ -288,9 +297,11 @@ public final class ToolkitConfig {
                   boolean clientHideChatHistory,
                   boolean removeIncludeUnloads,
                   boolean inboxServerInbox,
+                  boolean inboxServerInboxSinglePlayer,
                   boolean clientHudHeights) {
         this.removeIncludeUnloads = removeIncludeUnloads;
         this.inboxServerInbox = inboxServerInbox;
+        this.inboxServerInboxSinglePlayer = inboxServerInboxSinglePlayer;
         this.clientHudHeights = clientHudHeights;
         this.clientDismissTutorial = clientDismissTutorial;
         this.clientHideChatHistory = clientHideChatHistory;
@@ -613,6 +624,15 @@ public final class ToolkitConfig {
      */
     public boolean isInboxServerInbox() {
         return inboxServerInbox;
+    }
+
+    /**
+     * Whether a single-player world opens the server inbox at its start. A key of its own, off by
+     * default, so a server's configuration copied to a client does not open a person's own worlds
+     * to request files.
+     */
+    public boolean isInboxServerInboxSinglePlayer() {
+        return inboxServerInboxSinglePlayer;
     }
 
     /**

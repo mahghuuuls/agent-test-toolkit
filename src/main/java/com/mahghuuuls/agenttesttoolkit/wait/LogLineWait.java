@@ -95,6 +95,16 @@ public final class LogLineWait implements WaitCondition {
     }
 
     /**
+     * A client watch that was refused before it was asked, only to describe itself in the record
+     * of the failed wait: it holds no token and is never polled.
+     *
+     * @param playerName the player whose client was to watch; null when the sender is no player
+     */
+    public static LogLineWait refusedClient(String playerName, String text) {
+        return new LogLineWait(SOURCE_CLIENT, text, null, null, null, null, playerName);
+    }
+
+    /**
      * A client's first matching line for a watch. Ignored when no wait holds that token, or when
      * the token belongs to another player's watch.
      */
