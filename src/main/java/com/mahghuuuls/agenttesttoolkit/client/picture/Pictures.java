@@ -121,14 +121,21 @@ public final class Pictures {
     static PictureReport write(PictureMeasure measure, PictureOptions options, String label, long requestTick,
                                int frame) {
         PictureReport report = new PictureReport(label, requestTick, options.getTolerance());
-        int[] region = options.getRegion();
+        int[] region = measure.region;
         if (region != null) {
-            LogRecord record = record(EventType.PICTURE_REGION, label, requestTick, frame)
-                    .add("gui", four(region[0], region[1], region[2], region[3]));
+            LogRecord record = record(EventType.PICTURE_REGION, label, requestTick, frame);
+            if (options.getAnchor() != null) {
+                int[] asked = options.getRegion();
+                record.add("anchor", options.getAnchor())
+                        .add("asked", four(asked[0], asked[1], asked[2], asked[3]));
+            }
+            // The place in the picture, also with an anchor, and the size it was worked out from, so
+            // the same test at two window sizes can be compared from the records alone.
+            record.add("gui", four(region[0], region[1], region[2], region[3]))
+                    .add("pictureGui", measure.guiWidth + "," + measure.guiHeight)
+                    .add("picturePx", measure.width + "," + measure.height);
             if (measure.outside) {
-                ToolkitLog.write(record.add("reason", REASON_OUTSIDE)
-                        .add("pictureGui", measure.guiWidth + "," + measure.guiHeight)
-                        .add("guiScale", measure.guiScale));
+                ToolkitLog.write(record.add("reason", REASON_OUTSIDE).add("guiScale", measure.guiScale));
                 return report;
             }
             ToolkitLog.write(record.add("px", four(measure.area[0], measure.area[1], measure.area[2], measure.area[3]))

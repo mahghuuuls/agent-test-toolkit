@@ -32,6 +32,32 @@ class PictureOptionsTest {
     }
 
     @Test
+    @DisplayName("a region is counted from its anchor, at each of the nine points and at any size")
+    void anchors() {
+        PictureOptions options = PictureOptions.parseText("region=90,-35,40,20 anchor=bottom_center");
+        assertEquals("region=90,-35,40,20 anchor=bottom_center", options.toText());
+        assertEquals("region=90,-35,40,20 anchor=bottom_center",
+                PictureOptions.parseText("anchor=bottom_center region=90,-35,40,20").toText());
+        assertArrayEquals(new int[] {90, -35, 40, 20}, options.getRegion(), "as asked");
+        assertArrayEquals(new int[] {303, 205, 40, 20}, options.regionIn(427, 240), "427 halved is 213");
+        assertArrayEquals(new int[] {330, 235, 40, 20}, options.regionIn(480, 270));
+        int[][] at = {{0, 0}, {50, 0}, {101, 0}, {0, 30}, {50, 30}, {101, 30}, {0, 60}, {50, 60}, {101, 60}};
+        String[] names = {"top_left", "top_center", "top_right", "center_left", "center", "center_right",
+                "bottom_left", "bottom_center", "bottom_right"};
+        for (int i = 0; i < names.length; i++) {
+            assertArrayEquals(new int[] {at[i][0] - 1, at[i][1] + 2, 3, 4},
+                    PictureOptions.parseText("region=-1,2,3,4 anchor=" + names[i]).regionIn(101, 60), names[i]);
+        }
+        assertArrayEquals(new int[] {1, 2, 3, 4}, PictureOptions.parseText("region=1,2,3,4").regionIn(101, 60));
+        assertNull(PictureOptions.parseText("find=#000001").regionIn(101, 60));
+        for (String text : new String[] {"anchor=center", "find=#000001 anchor=center", "region=1,2,3,4 anchor=middle",
+                "region=1,2,3,4 anchor=", "region=1,2,3,4 anchor=center anchor=center", "region=1,-2,3,4",
+                "region=-0,2,3,4 anchor=center", "region=1,2,-3,4 anchor=center", "region=-16385,2,3,4 anchor=center"}) {
+            assertNull(PictureOptions.parseText(text), text);
+        }
+    }
+
+    @Test
     @DisplayName("burst, camera and clip come back the same, and only the first two kinds of words measure")
     void burstWords() {
         String text = "region=1,2,3,4 burst=14 every=2 camera=90,-12.5,4 clip=mp4,gif,sheet slow=10";

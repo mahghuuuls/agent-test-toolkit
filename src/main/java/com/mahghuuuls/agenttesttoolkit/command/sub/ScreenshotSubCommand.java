@@ -66,7 +66,7 @@ public final class ScreenshotSubCommand implements SubCommand {
     @Override
     public String getUsage() {
         return "screenshot <label> [delayTicks] [player] [hide=chat|hud|toasts[,...]]"
-                + " [find=#RRGGBB[,...] [tolerance=<0-64>]] [region=<x>,<y>,<width>,<height>]"
+                + " [find=#RRGGBB[,...] [tolerance=<0-64>]] [region=<x>,<y>,<width>,<height> [anchor=<point>]]"
                 + " [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4|gif|sheet[,...] [slow=<1-20>]]]";
     }
 

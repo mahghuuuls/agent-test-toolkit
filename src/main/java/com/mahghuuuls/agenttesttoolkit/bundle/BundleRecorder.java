@@ -165,6 +165,30 @@ public final class BundleRecorder implements BundleExecution.Listener {
         ToolkitLog.write(record);
     }
 
+    /**
+     * A step that had to fail is a check, so it is written as one, and a result file lists it
+     * among its assertions. The real failure's key and detail stay in the record either way.
+     */
+    @Override
+    public void onExpectedFailure(BundleExecution execution, int index, String command, ExpectedFailure expected,
+                                  boolean met, boolean failed, String key, String detail) {
+        LogRecord record = RecordContext.stamp(
+                LogRecord.of(EventType.ASSERT), execution.getContext());
+        SessionStamp.apply(record);
+        record.add("predicate", "command.failure");
+        record.add("bundle", execution.getBundleName());
+        record.add("hash", execution.getHash());
+        record.add("index", index);
+        record.add("command", command);
+        record.add("by", expected.getBy());
+        record.add("expected", expected.getText());
+        record.add("observed", failed ? "failed" : "succeeded");
+        record.add("key", key);
+        record.add(failed ? "detail" : "note", detail);
+        record.add("outcome", met ? "pass" : "fail");
+        ToolkitLog.write(record);
+    }
+
     @Override
     public void onCommandFailed(BundleExecution execution, int index, String command,
                                 String detail) {

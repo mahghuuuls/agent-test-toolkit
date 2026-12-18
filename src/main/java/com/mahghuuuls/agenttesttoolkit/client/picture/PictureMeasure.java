@@ -46,6 +46,11 @@ final class PictureMeasure {
     /** The picture's size in GUI points; the last one may be cut by the picture's edge. */
     final int guiWidth;
     final int guiHeight;
+    /** The picture's size in pixels. */
+    final int width;
+    final int height;
+    /** The region asked, as a place in this picture in GUI points; null when none was asked. */
+    final int[] region;
     /** The region asked does not lie inside the picture; nothing was measured then. */
     final boolean outside;
     /** Left, top, width and height in pixels of what was searched. */
@@ -58,10 +63,13 @@ final class PictureMeasure {
     /** @param pixels row by row, each {@code 0xRRGGBB}; the highest byte is ignored */
     PictureMeasure(int[] pixels, int width, int height, int guiScale, PictureOptions options) {
         this.guiScale = guiScale;
+        this.width = width;
+        this.height = height;
         this.guiWidth = (width + guiScale - 1) / guiScale;
         this.guiHeight = (height + guiScale - 1) / guiScale;
-        int[] region = options.getRegion();
-        outside = region != null && (region[0] + region[2] > guiWidth || region[1] + region[3] > guiHeight);
+        region = options.regionIn(guiWidth, guiHeight);
+        outside = region != null && (region[0] < 0 || region[1] < 0
+                || region[0] + region[2] > guiWidth || region[1] + region[3] > guiHeight);
         if (outside) {
             area = null;
             average = 0;

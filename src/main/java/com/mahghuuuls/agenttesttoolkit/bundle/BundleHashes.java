@@ -10,7 +10,8 @@ import java.security.NoSuchAlgorithmException;
  * <p>Two hashes, because they answer two questions. The raw hash of a file's bytes answers
  * "is this the exact file I audited", and changes when a comment or a space does. The
  * normalized hash of one parsed bundle answers "would this bundle do the same thing", and
- * changes only when a command, a delay, a tolerated key, or the stop or trace rule changes.
+ * changes only when a command, a delay, a tolerated key, an expected failure, or the stop or
+ * trace rule changes.
  * Evidence tooling wants the second; a reviewer comparing files wants the first.
  *
  * <p>The normalized form is versioned, and the version is part of the hashed text, so a
@@ -78,6 +79,11 @@ public final class BundleHashes {
             out.append("tolerated=").append(command.getToleratedFailures().size()).append('\n');
             for (String key : command.getToleratedFailures()) {
                 field(out, "key", key);
+            }
+            ExpectedFailure expected = command.getExpectedFailure();
+            if (expected != null) {
+                // Only when set, so every bundle written before the option keeps its hash.
+                field(out, "expectFailure." + expected.getBy(), expected.getText());
             }
         }
         return out.toString();

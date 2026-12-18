@@ -115,7 +115,7 @@ public final class CommandRunner {
         CommandEvent event = new CommandEvent(command, sender, args);
         if (MinecraftForge.EVENT_BUS.post(event)) {
             if (event.getException() != null) {
-                return CommandOutcome.failure(describeThrowable(event.getException()));
+                return refusedByEvent(event.getException());
             }
             return CommandOutcome.success("handled by another mod");
         }
@@ -220,6 +220,17 @@ public final class CommandRunner {
             ToolkitLog.error("Command threw", input + ": " + describeThrowable(t));
             return "commands.generic.exception";
         }
+    }
+
+    /**
+     * A command another mod refused through Forge's event, with the error it gave. The detail names
+     * the exception, since such an error need not be a command's; a command error also has its key,
+     * the same one it would have had if the command itself had thrown it.
+     */
+    static CommandOutcome refusedByEvent(Throwable refusal) {
+        String key = refusal instanceof WrongUsageException ? "commands.generic.usage"
+                : refusal instanceof CommandException ? refusal.getMessage() : null;
+        return CommandOutcome.failure(describeThrowable(refusal), key);
     }
 
     /** Sends the message and classifies in one step, for the two pre-execution refusals. */

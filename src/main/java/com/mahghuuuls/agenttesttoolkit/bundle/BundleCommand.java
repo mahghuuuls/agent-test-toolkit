@@ -14,6 +14,7 @@ public final class BundleCommand {
     private final String command;
     private final int delayTicks;
     private final java.util.Set<String> toleratedFailures;
+    private final ExpectedFailure expectedFailure;
 
     public BundleCommand(String command, int delayTicks) {
         this(command, delayTicks, java.util.Collections.<String>emptySet());
@@ -25,12 +26,26 @@ public final class BundleCommand {
      */
     public BundleCommand(String command, int delayTicks,
                          java.util.Collection<String> toleratedFailures) {
+        this(command, delayTicks, toleratedFailures, null);
+    }
+
+    /**
+     * @param expectedFailure the failure this command must end with to pass; null when it must not
+     *                        fail. Never beside tolerated failures, which say the opposite: that a
+     *                        success is fine too
+     */
+    public BundleCommand(String command, int delayTicks, java.util.Collection<String> toleratedFailures,
+                         ExpectedFailure expectedFailure) {
         if (command == null || command.trim().isEmpty()) {
             throw new IllegalArgumentException("command must not be null or blank");
         }
         if (delayTicks < 0) {
             throw new IllegalArgumentException("delayTicks must not be negative: " + delayTicks);
         }
+        if (expectedFailure != null && toleratedFailures != null && !toleratedFailures.isEmpty()) {
+            throw new IllegalArgumentException("a command cannot both expect a failure and tolerate some");
+        }
+        this.expectedFailure = expectedFailure;
         this.command = command.trim();
         this.delayTicks = delayTicks;
         this.toleratedFailures = toleratedFailures == null || toleratedFailures.isEmpty()
@@ -48,6 +63,11 @@ public final class BundleCommand {
      */
     public java.util.Set<String> getToleratedFailures() {
         return toleratedFailures;
+    }
+
+    /** The failure this command must end with to pass; null for almost every command. */
+    public ExpectedFailure getExpectedFailure() {
+        return expectedFailure;
     }
 
     public String getCommand() {

@@ -20,6 +20,7 @@ public final class PictureOptions {
     public static final String FIND = "find";
     public static final String TOLERANCE = "tolerance";
     public static final String REGION = "region";
+    public static final String ANCHOR = "anchor";
     public static final String BURST = "burst";
     public static final String EVERY = "every";
     public static final String CAMERA = "camera";
@@ -29,6 +30,11 @@ public final class PictureOptions {
     public static final String CLIP_MP4 = "mp4";
     public static final String CLIP_GIF = "gif";
     public static final String CLIP_SHEET = "sheet";
+
+    /** Where a region may be counted from: three columns in each of three rows, left to right, top to bottom. */
+    private static final List<String> ANCHORS = Collections.unmodifiableList(Arrays.asList(
+            "top_left", "top_center", "top_right", "center_left", "center", "center_right",
+            "bottom_left", "bottom_center", "bottom_right"));
 
     private static final int TICK_MILLIS = 50;
     private static final List<String> CLIP_FORMATS =
@@ -45,13 +51,15 @@ public final class PictureOptions {
     private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
     /** 0 to 64, without leading zeros. */
     private static final Pattern TOLERANCES = Pattern.compile("[0-9]|[1-5][0-9]|6[0-4]");
-    private static final Pattern POINT = Pattern.compile("0|[1-9][0-9]{0,4}");
+    private static final Pattern POINT = Pattern.compile("0|-?[1-9][0-9]{0,4}");
 
     private List<Integer> colors = Collections.emptyList();
     private int tolerance;
     /** Whether {@code tolerance} was written, also as 0: without a colour to find it is refused. */
     private boolean toleranceGiven;
     private int[] region;
+    /** One of {@link #ANCHORS}; null when the region is counted from the top left corner, as without one. */
+    private String anchor;
     /** The number of pictures and their distance in ticks; 0 for a single picture. */
     private int burst;
     private int every;
@@ -75,9 +83,13 @@ public final class PictureOptions {
         return options.fitTogether() ? options : null;
     }
 
-    /** A tolerance needs a colour, a burst its distance and the other way round, a clip a burst, and slow a clip. */
+    /**
+     * An anchor needs a region, and only with one may the region start left of or above its point.
+     * A tolerance needs a colour, a burst its distance and the other way round, a clip a burst, and slow a clip.
+     */
     private boolean fitTogether() {
-        return !(toleranceGiven && colors.isEmpty()) && (burst > 0) == (every > 0)
+        return (anchor == null ? region == null || region[0] >= 0 && region[1] >= 0 : region != null)
+                && !(toleranceGiven && colors.isEmpty()) && (burst > 0) == (every > 0)
                 && (clips.isEmpty() || burst > 0) && (slow == 0 || !clips.isEmpty());
     }
 
@@ -104,6 +116,13 @@ public final class PictureOptions {
         }
         if (REGION.equals(key)) {
             return region == null && readRegion(value);
+        }
+        if (ANCHOR.equals(key)) {
+            if (anchor != null || !ANCHORS.contains(value)) {
+                return false;
+            }
+            anchor = value;
+            return true;
         }
         if (BURST.equals(key)) {
             return burst == 0 && (burst = count(value, 2, 100)) > 0;
@@ -181,7 +200,7 @@ public final class PictureOptions {
                 return false;
             }
             read[i] = Integer.parseInt(parts[i]);
-            if (read[i] > MAX_POINT || (i >= 2 && read[i] == 0)) {
+            if (Math.abs(read[i]) > MAX_POINT || (i >= 2 && read[i] <= 0)) {
                 return false;
             }
         }
@@ -252,9 +271,36 @@ public final class PictureOptions {
         return tolerance;
     }
 
-    /** Left, top, width and height in GUI points; null when the whole picture is meant. */
+    /**
+     * Left, top, width and height in GUI points, as they were asked: left and top are counted from
+     * the anchor when there is one. Null when the whole picture is meant.
+     */
     public int[] getRegion() {
         return region == null ? null : region.clone();
+    }
+
+    /** The point the region is counted from; null when none was given, which is the top left corner. */
+    public String getAnchor() {
+        return anchor;
+    }
+
+    /**
+     * The region as a place in a picture of this size in GUI points; null when none was asked. The
+     * middle is the size halved and rounded down, as the game itself places its hotbar and
+     * crosshair, so a HUD measured from the middle is found at the same numbers at every size.
+     */
+    public int[] regionIn(int guiWidth, int guiHeight) {
+        if (region == null || anchor == null) {
+            return getRegion();
+        }
+        int at = ANCHORS.indexOf(anchor);
+        return new int[] {along(at % 3, guiWidth) + region[0], along(at / 3, guiHeight) + region[1],
+                region[2], region[3]};
+    }
+
+    /** The start, the middle or the end of a side of this length. */
+    private static int along(int third, int size) {
+        return third == 0 ? 0 : third == 1 ? size / 2 : size;
     }
 
     /** The words {@link #parseText} reads back into the same options; empty for none. */
@@ -269,6 +315,9 @@ public final class PictureOptions {
         if (region != null) {
             out.append(out.length() == 0 ? "" : " ").append(REGION).append('=').append(region[0]).append(',')
                     .append(region[1]).append(',').append(region[2]).append(',').append(region[3]);
+        }
+        if (anchor != null) {
+            word(out, ANCHOR, anchor);
         }
         if (burst > 0) {
             word(out, BURST, Integer.toString(burst));

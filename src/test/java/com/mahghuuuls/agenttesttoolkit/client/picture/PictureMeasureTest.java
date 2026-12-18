@@ -49,6 +49,27 @@ class PictureMeasureTest {
     }
 
     @Test
+    @DisplayName("the same anchored region finds the same bar at two sizes and two scales, and may leave the picture")
+    void anchored() {
+        // The bar's left top corner, 7 and 3, is 13 left of the middle and 17 above the bottom of 40 by 20.
+        String asked = "find=#CC3300 region=-13,-17,20,5 anchor=bottom_center";
+        PictureMeasure small = measure(withBar(40, 20, 1), 40, 20, 1, asked);
+        assertArrayEquals(new int[] {7, 3, 20, 5}, small.region);
+        assertTrue(small.found.get(0).isSolid());
+        assertEquals(100, small.found.get(0).count);
+        PictureMeasure large = measure(withBar(40, 20, 3), 120, 60, 3, asked);
+        assertArrayEquals(new int[] {21, 9, 60, 15}, large.area);
+        assertEquals(900, large.found.get(0).count);
+        assertEquals(120, large.width);
+        assertEquals(60, large.height);
+        for (String out : new String[] {"region=-1,0,5,5 anchor=top_left", "region=0,-1,5,5 anchor=top_left",
+                "region=-4,0,5,5 anchor=center_right", "region=0,0,1,1 anchor=bottom_left"}) {
+            assertTrue(measure(withBar(40, 20, 1), 40, 20, 1, out).outside, out);
+        }
+        assertFalse(measure(withBar(40, 20, 1), 40, 20, 1, "region=-5,-5,5,5 anchor=bottom_right").outside);
+    }
+
+    @Test
     @DisplayName("a hole makes it not solid, an absent colour has no box, and only the region is searched")
     void holesAndRegion() {
         int[] pixels = withBar(40, 20, 2);

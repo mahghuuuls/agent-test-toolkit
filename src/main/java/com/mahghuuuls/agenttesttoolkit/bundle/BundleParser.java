@@ -36,6 +36,7 @@ public final class BundleParser {
     private static final String KEY_COMMAND = "command";
     private static final String KEY_DELAY_TICKS = "delayTicks";
     private static final String KEY_TOLERATED_FAILURES = "toleratedFailures";
+    private static final String KEY_EXPECT_FAILURE = "expectFailure";
 
     /** Enabled unless the file says otherwise. */
     private static final boolean DEFAULT_STOP_ON_FAILURE = true;
@@ -234,8 +235,40 @@ public final class BundleParser {
         }
 
         rejectUnknownPlaceholders(where, commandValue.getAsString());
-        return new BundleCommand(commandValue.getAsString(), delayTicks,
-                parseToleratedFailures(object, where));
+        java.util.List<String> tolerated = parseToleratedFailures(object, where);
+        ExpectedFailure expected = parseExpectedFailure(object, where);
+        if (expected != null && !tolerated.isEmpty()) {
+            throw new BundleParseException(where + ": " + KEY_EXPECT_FAILURE + " and " + KEY_TOLERATED_FAILURES
+                    + " cannot both be given; the first says the command must fail, the second that it may");
+        }
+        return new BundleCommand(commandValue.getAsString(), delayTicks, tolerated, expected);
+    }
+
+    /**
+     * Reads the optional failure the command must end with: an object with exactly one of
+     * {@code key} and {@code detail}. Anything else in it is refused, so a mistyped word cannot
+     * leave a check that never looks at what its author wrote.
+     */
+    private static ExpectedFailure parseExpectedFailure(JsonObject object, String where)
+            throws BundleParseException {
+        if (!object.has(KEY_EXPECT_FAILURE) || object.get(KEY_EXPECT_FAILURE).isJsonNull()) {
+            return null;
+        }
+        JsonElement value = object.get(KEY_EXPECT_FAILURE);
+        if (value.isJsonObject() && value.getAsJsonObject().entrySet().size() == 1) {
+            Map.Entry<String, JsonElement> only = value.getAsJsonObject().entrySet().iterator().next();
+            if (isString(only.getValue()) && !only.getValue().getAsString().trim().isEmpty()) {
+                String text = only.getValue().getAsString();
+                if (ExpectedFailure.BY_KEY.equals(only.getKey())) {
+                    return ExpectedFailure.byKey(text);
+                }
+                if (ExpectedFailure.BY_DETAIL.equals(only.getKey())) {
+                    return ExpectedFailure.byDetail(text);
+                }
+            }
+        }
+        throw new BundleParseException(where + ": " + KEY_EXPECT_FAILURE + " must be an object with either "
+                + ExpectedFailure.BY_KEY + " or " + ExpectedFailure.BY_DETAIL + ", a non-empty string");
     }
 
     /**

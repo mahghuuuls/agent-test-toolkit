@@ -23,7 +23,7 @@ A file is a JSON object mapping bundle names to definitions.
 
 - `description` is optional.
 - `stopOnFailure` defaults to **true**. Setup bundles build on each other, so continuing past a failure usually produces a half prepared environment.
-- `commands` is required. Each entry is either a bare string or an object with `command` and an optional `delayTicks` and `toleratedFailures`.
+- `commands` is required. Each entry is either a bare string or an object with `command` and an optional `delayTicks` and `toleratedFailures`, or from 1.14.0 `expectFailure`: the failure the command must end with to pass.
 - `operatorMayDie` is optional and defaults to `false` (from 1.11.0). See [When the operator dies](#when-the-operator-dies).
 - `trace` is optional and defaults to `false`. When `true`, a `BUNDLE_STEP` record is written just before each command runs, carrying the tick it became due and the tick it ran on. Turn it on when a delay is not doing what you expected.
 - `result` is optional and defaults to `false`. When `true`, a JSON file is written when the run ends, under `results` beside the toolkit configuration, named `<bundle>-<startTick>.json`. It lists the run's assertions, failures, markers, checkpoints, waits and tolerated steps, copied from the same records the log received. The log stays complete without it.
@@ -132,6 +132,26 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.ride.notRiding` | From 1.12.0, `ride dismount` of a player who rides nothing |
 
 A screenshot label with a forbidden character fails with a message, not a key, so it cannot be tolerated.
+
+### A command that must fail
+
+From 1.14.0. A tolerated failure may happen. To prove that a mod refuses something, the failure has to happen:
+
+```json
+{
+  "command": "xp 14L @s",
+  "expectFailure": { "detail": "Vanilla XP is disabled." }
+}
+```
+
+- The command fails with exactly this: the step passes, and the bundle goes on.
+- The command succeeds, or fails for another reason: the step fails with `devtool.assert.failed`.
+
+Give either `key` or `detail`, the failure's whole text. To learn them, run the step once with any `key` and copy `key` or `detail` from the `ASSERT` record of that try. The key is the better choice: a mod that refuses through Forge's command event has `CommandException: ` before its text in `detail`, and its plain text as `key`. Both are compared as written, without a pattern and without placeholders. `expectFailure` and `toleratedFailures` cannot stand on one command.
+
+It also judges a wait (`devtool.wait.timeout` proves that something did not happen), a placeholder without a value, and a nested `devtool run`, by that run's first failure.
+
+Each such step writes one `ASSERT` record with `predicate=command.failure` and the real failure's `key` and `detail`, and a result file lists it among the assertions. Only a step cut off before it ended, by the operator's death or leaving or a server stop, writes none. An expected failure is counted neither as failed nor as tolerated. A command that another mod cancels without an error counts as a success, as in the game itself, and the record says `note="handled by another mod"`. A toolkit older than 1.14.0 does not know the word, so there the failing command fails the bundle.
 
 ## You cannot comment a bundle file
 
