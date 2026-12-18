@@ -18,6 +18,7 @@
 - **Recording an animation.** `devtool screenshot <label> burst=14 every=1` takes a row of pictures, `camera=90,0,4` takes them from the player's side, and `clip=mp4,gif,sheet` makes a video, a GIF and one image with all pictures side by side. `slow=10` plays it ten times slower.
 - **`devtool client pose [player]`** writes the angles of the head, body, arms and legs a player was drawn with, to check an animation by number.
 - **`devtool heldslot <player> <0-8>`** sets the held hotbar slot from the server, whatever screen is open.
+- **Twelve new record types**, `HELD_SLOT`, `RECORDING`, `INPUT_TRACE`, `INPUT_CLICK`, `SOUND`, `PARTICLES`, `CAMERA_TRACE`, `FRAME_TIME`, `POSE`, `PICTURE_COLOR`, `PICTURE_REGION` and `CLIP`, for 87 in total.
 
 ## 1.13.0
 
