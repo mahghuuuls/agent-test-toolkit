@@ -1,16 +1,23 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
+import com.mahghuuuls.agenttesttoolkit.client.picture.BurstRun;
+import com.mahghuuuls.agenttesttoolkit.client.picture.CaptureCamera;
 import com.mahghuuuls.agenttesttoolkit.client.picture.Pictures;
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
+import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.net.PictureReport;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenshotReport;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenshotRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.util.ScreenShotHelper;
+import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
@@ -66,9 +73,10 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
 
     /**
      * At most this many waiting at once. Any server with the toolkit can send requests, and each
-     * capture writes a file; more are refused with a record rather than queued without end.
+     * capture writes files; more are refused with a record rather than queued without end.
      */
     static final int MAX_WAITING = 8;
+    private static final String REASON_DISCONNECTED = "disconnected";
 
     /** What became of a capture asked on this client; told to whoever asked, on the client thread. */
     public interface Taken {
@@ -91,7 +99,16 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     private final FrameHide frame = new FrameHide();
     private final ToastHide toasts = new ToastHide();
     private final Pictures pictures = new Pictures();
-    /** The capture that frame was armed for, taken at the frame's end. */
+    /** The side a frame is drawn from when its capture asks {@code camera}; client thread only. */
+    private final CaptureCamera camera = new CaptureCamera();
+    /**
+     * The one burst of this client, from its arrival until its last file is written: a second one
+     * beside it would share the memory, the frames and the picture thread, and both would be late.
+     */
+    private BurstRun burst;
+    /** The client ticks a burst counts in: those the game was not paused in. */
+    private long playTicks;
+    /** The capture due in the frame being drawn, taken at the frame's end. */
     private Pending armedFor;
     /** Whether the toasts asked out of that frame could be reached; a record says when they could not. */
     private boolean toastsHidden;
@@ -104,12 +121,18 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         final Taken local;
         /** Which server is told how it went. */
         final Report reported;
+        final PictureOptions options;
+        /** The burst it started when it arrived; null for a single picture. */
+        BurstRun burst;
+        /** The connection it arrived on; null at a menu. What comes of it later is told to no other server. */
+        NetHandlerPlayClient connection;
         int remaining;
 
         Pending(ScreenshotRequest request, Taken local, Report reported) {
             this.request = request;
             this.local = local;
             this.reported = reported;
+            this.options = PictureOptions.parseText(request.getOptions());
             this.remaining = request.getDelayTicks();
         }
     }
@@ -177,9 +200,15 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
                 Pending p = it.next();
                 if (p.local == null) {
                     it.remove();
-                    failed(p, "disconnected");
+                    if (p.burst != null) {
+                        p.burst.stop(REASON_DISCONNECTED);
+                    } else {
+                        failed(p, REASON_DISCONNECTED);
+                    }
                 }
             }
+        } else if (!Minecraft.getMinecraft().isGamePaused()) {
+            playTicks++;
         }
         // Counted before the new arrivals join, so a delay of n waits n whole ticks.
         for (Pending p : pending) {
@@ -189,9 +218,15 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         }
         Pending arrived;
         while ((arrived = incoming.poll()) != null) {
+            arrived.connection = Minecraft.getMinecraft().getConnection();
             if (pending.size() >= MAX_WAITING) {
                 failed(arrived, "queueFull");
+            } else if (arrived.options.getBurst() > 0 && burst != null) {
+                failed(arrived, "burstRunning");
             } else {
+                if (arrived.options.getBurst() > 0) {
+                    burst = arrived.burst = pictures.burst(arrived.request, arrived.options, new BurstOutcome(arrived));
+                }
                 pending.add(arrived);
             }
         }
@@ -203,18 +238,32 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
             armFrame();
             return;
         }
-        if (pending.isEmpty() && !frame.isArmed()) {
+        if (armedFor == null) {
             return;
         }
-        // One capture per frame: each is a synchronous file write. The capture armed at this
-        // frame's start is the one taken, so what the frame left out is what the picture shows.
-        Pending due = armedFor != null ? armedFor : firstDue();
+        // One capture per frame: each has its own side and its own things left out, and copying a
+        // frame takes time. The capture armed at this frame's start is the one taken, so what the
+        // frame left out is what the picture shows.
+        Pending due = armedFor;
         boolean hidOk = toastsHidden;
         try {
             // Only a capture still waiting is taken: one the world's end already failed is not
             // taken late, even if its frame was armed.
-            if (due != null && pending.remove(due)) {
-                capture(due, hidOk);
+            if (due.burst != null) {
+                if (!due.burst.isOver() && Minecraft.getMinecraft().world != null) {
+                    due.burst.take(Minecraft.getMinecraft(), started(due, hidOk), playTicks, event.renderTickTime,
+                            cameraRefusal(due));
+                    if (due.burst.isOver()) {
+                        pending.remove(due);
+                    }
+                }
+            } else if (pending.remove(due)) {
+                String refused = cameraRefusal(due);
+                if (refused == null) {
+                    capture(due, hidOk);
+                } else {
+                    failed(due, refused);
+                }
             }
         } finally {
             disarmFrame();
@@ -236,38 +285,73 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         }
     }
 
+    /** After every other listener, so the side a picture asked for is the one the frame is drawn from. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onCameraSetup(EntityViewRenderEvent.CameraSetup event) {
+        camera.place(event);
+    }
+
+    /** Why the frame just drawn is not from the side its picture asks; null when it is, or none was asked. */
+    private String cameraRefusal(Pending due) {
+        if (due.options.getCamera() == null || camera.isSet()) {
+            return null;
+        }
+        if (isSleeping()) {
+            return "sleeping";
+        }
+        return isOwnView() ? "worldNotDrawn" : "viewIsNotYourOwn";
+    }
+
+    private static boolean isSleeping() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.player != null && mc.player.isPlayerSleeping();
+    }
+
+    /** False while the player looks through another entity's eyes: the game then does not draw the player. */
+    private static boolean isOwnView() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.getRenderViewEntity() == mc.player;
+    }
+
     /** The first waiting capture whose delay has run out; null when none is due. */
     private Pending firstDue() {
         Iterator<Pending> it = pending.iterator();
         while (it.hasNext()) {
             Pending p = it.next();
-            if (p.remaining <= 0) {
+            if (p.remaining <= 0 && (p.burst == null || p.burst.isDue(playTicks))) {
                 return p;
             }
         }
         return null;
     }
 
-    /** At a frame's start: when the capture due in it asks {@code hide}, the frame is drawn without that. */
+    /** At a frame's start: the capture due in it says what the frame leaves out and from which side it is drawn. */
     private void armFrame() {
         // A frame whose end never came (the game recovering from an error) is put back first.
         disarmFrame();
         Pending due = firstDue();
-        if (due == null || ScreenshotRequest.HIDE_NONE.equals(due.request.getHide())) {
+        if (due == null) {
             return;
         }
-        Minecraft mc = Minecraft.getMinecraft();
-        mc.gameSettings.hideGUI = frame.arm(due.request.getHide(), mc.gameSettings.hideGUI);
-        if (frame.hidesToasts()) {
-            toastsHidden = toasts.hide(mc);
-        }
         armedFor = due;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!ScreenshotRequest.HIDE_NONE.equals(due.request.getHide())) {
+            mc.gameSettings.hideGUI = frame.arm(due.request.getHide(), mc.gameSettings.hideGUI);
+            if (frame.hidesToasts()) {
+                toastsHidden = toasts.hide(mc);
+            }
+        }
+        double[] side = due.options.getCamera();
+        if (side != null && mc.world != null && !isSleeping() && isOwnView()) {
+            camera.arm(mc, side);
+        }
     }
 
-    /** At the frame's end, after the capture: the player's own F1 state and the toasts come back. */
+    /** At the frame's end, after the capture: the player's own view, F1 state and the toasts come back. */
     private void disarmFrame() {
+        Minecraft mc = Minecraft.getMinecraft();
+        camera.disarm(mc);
         if (frame.isArmed()) {
-            Minecraft mc = Minecraft.getMinecraft();
             try {
                 toasts.restore();
             } finally {
@@ -276,6 +360,43 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         }
         toastsHidden = false;
         armedFor = null;
+    }
+
+    /** What a burst says on its way: counted here and told to the server like a single picture. */
+    private final class BurstOutcome implements BurstRun.Listener {
+        private final Pending asked;
+
+        BurstOutcome(Pending asked) {
+            this.asked = asked;
+        }
+
+        @Override
+        public void saved() {
+            picturesSaved++;
+        }
+
+        @Override
+        public void measured(PictureReport report) {
+            tellMeasured(asked, report);
+        }
+
+        @Override
+        public void ended(boolean whole, String file, String reason, long lastTick) {
+            burst = null;
+            report(asked, whole, file, reason, lastTick);
+        }
+    }
+
+    private void tellMeasured(Pending p, PictureReport report) {
+        if (isStillThere(p)
+                && ToolkitChannel.measuresPictures(server.connectedServerVersion())) {
+            ToolkitChannel.sendToServer(report);
+        }
+    }
+
+    /** Whether the server that asked is still the one connected: files take a while, and the player may move on. */
+    private static boolean isStillThere(Pending p) {
+        return p.connection != null && p.connection == Minecraft.getMinecraft().getConnection();
     }
 
     private void failed(Pending p, String reason) {
@@ -307,18 +428,17 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     }
 
     private void report(Pending p, boolean saved, String file, String reason, long frameTick) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.getConnection() == null || !p.reported.goesTo(server.connectedServerVersion())) {
+        if (!isStillThere(p) || !p.reported.goesTo(server.connectedServerVersion())) {
             return;
         }
         ToolkitChannel.sendToServer(new ScreenshotReport(p.request.getLabel(), p.request.getRequestTick(), file,
                 saved, frameTick, reason));
     }
 
-    private void capture(Pending p, boolean toastsLeftOut) {
+    /** The record of a picture just taken: what it is of and how its frame was drawn, without its outcome. */
+    private LogRecord started(Pending p, boolean toastsLeftOut) {
         ScreenshotRequest request = p.request;
         Minecraft mc = Minecraft.getMinecraft();
-        String name = request.fileName();
         LogRecord record = LogRecord.of(EventType.SCREENSHOT)
                 .add("side", "CLIENT")
                 .add("label", request.getLabel())
@@ -335,10 +455,22 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
             // An open screen is drawn whatever the frame leaves out; at a menu it is the picture.
             record.add("screen", mc.currentScreen.getClass().getName());
         }
+        if (camera.isSet()) {
+            record.add("camera", p.options.cameraText()).add("cameraInBlock", camera.isInBlock());
+        }
+        return record;
+    }
+
+    private void capture(Pending p, boolean toastsLeftOut) {
+        ScreenshotRequest request = p.request;
+        Minecraft mc = Minecraft.getMinecraft();
+        String name = request.fileName();
+        LogRecord record = started(p, toastsLeftOut);
+        boolean hidden = !ScreenshotRequest.HIDE_NONE.equals(request.getHide());
         boolean saved = false;
         String file = null;
         String reason = null;
-        boolean measured = !request.getOptions().isEmpty();
+        boolean measured = p.options.measures();
         BufferedImage image;
         if (measured) {
             pictures.keepNext();
@@ -385,9 +517,8 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         final long frameTick = frameTick();
         final String savedFile = file;
         pictures.measure(request, image, numbers -> {
-            if (numbers != null && Minecraft.getMinecraft().getConnection() != null
-                    && ToolkitChannel.measuresPictures(server.connectedServerVersion())) {
-                ToolkitChannel.sendToServer(numbers);
+            if (numbers != null) {
+                tellMeasured(p, numbers);
             }
             report(p, true, savedFile, null, frameTick);
         });

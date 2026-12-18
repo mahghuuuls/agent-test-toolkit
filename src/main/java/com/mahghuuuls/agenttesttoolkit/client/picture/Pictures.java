@@ -53,6 +53,11 @@ public final class Pictures {
         return image;
     }
 
+    /** Starts a burst; the caller has each picture taken in its turn. */
+    public BurstRun burst(ScreenshotRequest request, PictureOptions options, BurstRun.Listener listener) {
+        return new BurstRun(request, options, writer, listener);
+    }
+
     /**
      * Measures a saved picture on the picture thread, then writes its records and tells.
      *
@@ -66,16 +71,13 @@ public final class Pictures {
             notMeasured(options, label, requestTick, REASON_NO_IMAGE, told);
             return;
         }
-        final int guiScale = new ScaledResolution(Minecraft.getMinecraft()).getScaleFactor();
+        final int guiScale = guiScale();
         writer.submit(new PictureWriter.Job() {
             private PictureMeasure measure;
 
             @Override
             public void work() {
-                int width = image.getWidth();
-                int height = image.getHeight();
-                measure = new PictureMeasure(image.getRGB(0, 0, width, height, null, 0, width), width, height,
-                        guiScale, options);
+                measure = Pictures.measure(image, guiScale, options);
             }
 
             @Override
@@ -84,9 +86,19 @@ public final class Pictures {
                     notMeasured(options, label, requestTick, failed.getClass().getSimpleName(), told);
                     return;
                 }
-                told.measured(write(measure, options, label, requestTick));
+                told.measured(write(measure, options, label, requestTick, 0));
             }
         });
+    }
+
+    static int guiScale() {
+        return new ScaledResolution(Minecraft.getMinecraft()).getScaleFactor();
+    }
+
+    static PictureMeasure measure(BufferedImage image, int guiScale, PictureOptions options) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        return new PictureMeasure(image.getRGB(0, 0, width, height, null, 0, width), width, height, guiScale, options);
     }
 
     private static void notMeasured(PictureOptions options, String label, long requestTick, String reason,
@@ -96,15 +108,22 @@ public final class Pictures {
         told.measured(null);
     }
 
-    private static LogRecord record(EventType type, String label, long requestTick) {
+    static LogRecord record(EventType type, String label, long requestTick) {
         return LogRecord.of(type).add("side", "CLIENT").add("label", label).add("requestTick", requestTick);
     }
 
-    private static PictureReport write(PictureMeasure measure, PictureOptions options, String label, long requestTick) {
+    private static LogRecord record(EventType type, String label, long requestTick, int frame) {
+        LogRecord record = record(type, label, requestTick);
+        return frame == 0 ? record : record.add("frame", frame);
+    }
+
+    /** @param frame the picture's number in its burst; 0 for a single picture */
+    static PictureReport write(PictureMeasure measure, PictureOptions options, String label, long requestTick,
+                               int frame) {
         PictureReport report = new PictureReport(label, requestTick, options.getTolerance());
         int[] region = options.getRegion();
         if (region != null) {
-            LogRecord record = record(EventType.PICTURE_REGION, label, requestTick)
+            LogRecord record = record(EventType.PICTURE_REGION, label, requestTick, frame)
                     .add("gui", four(region[0], region[1], region[2], region[3]));
             if (measure.outside) {
                 ToolkitLog.write(record.add("reason", REASON_OUTSIDE)
@@ -120,7 +139,7 @@ public final class Pictures {
         }
         int scale = measure.guiScale;
         for (PictureMeasure.Found one : measure.found) {
-            LogRecord record = record(EventType.PICTURE_COLOR, label, requestTick)
+            LogRecord record = record(EventType.PICTURE_COLOR, label, requestTick, frame)
                     .add("color", PictureOptions.colorText(one.color))
                     .add("tolerance", options.getTolerance())
                     .add("count", one.count);

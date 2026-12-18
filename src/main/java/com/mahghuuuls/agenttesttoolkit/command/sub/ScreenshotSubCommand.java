@@ -66,7 +66,8 @@ public final class ScreenshotSubCommand implements SubCommand {
     @Override
     public String getUsage() {
         return "screenshot <label> [delayTicks] [player] [hide=chat|hud|toasts[,...]]"
-                + " [find=#RRGGBB[,...] [tolerance=<0-64>]] [region=<x>,<y>,<width>,<height>]";
+                + " [find=#RRGGBB[,...] [tolerance=<0-64>]] [region=<x>,<y>,<width>,<height>]"
+                + " [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4|gif|sheet[,...] [slow=<1-20>]]]";
     }
 
     @Override
@@ -76,7 +77,7 @@ public final class ScreenshotSubCommand implements SubCommand {
     }
 
     /**
-     * The refusal's arguments when the client's hello is older than what this {@code hide} or a measurement needs,
+     * The refusal's arguments when the client's hello is older than what this {@code hide} or an option needs,
      * by the version rule the client steps share; null when the picture may be asked. An older
      * client would take the picture with what it was asked to leave out, or drop a set it cannot
      * read. The message names both versions, in the one argument an older client's own language
@@ -143,11 +144,11 @@ public final class ScreenshotSubCommand implements SubCommand {
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         // The options are the last words, in any order, so the positional words keep their places.
         String hide = null;
-        List<String> measure = new ArrayList<String>();
+        List<String> words = new ArrayList<String>();
         while (args.length > 1 && args[args.length - 1].indexOf('=') > 0) {
             String option = args[args.length - 1];
             if (!option.startsWith(HIDE_PREFIX)) {
-                measure.add(option);
+                words.add(option);
             } else {
                 String read = HideSet.canonical(option.substring(HIDE_PREFIX.length()));
                 if (hide != null || read == null || ScreenshotRequest.HIDE_NONE.equals(read)) {
@@ -160,7 +161,7 @@ public final class ScreenshotSubCommand implements SubCommand {
         if (hide == null) {
             hide = ScreenshotRequest.HIDE_NONE;
         }
-        PictureOptions options = PictureOptions.parse(measure);
+        PictureOptions options = PictureOptions.parse(words);
         if (options == null || args.length < 1 || args.length > 3) {
             throw new WrongUsageException("/devtool " + getUsage());
         }
@@ -204,7 +205,8 @@ public final class ScreenshotSubCommand implements SubCommand {
         record.add("delayTicks", delay);
         record.add("target", target.getName());
         record.add("requestTick", requestTick);
-        record.add("file", "screenshots/" + request.fileName());
+        // The first picture's, for a burst; the others count up from it.
+        record.add("file", "screenshots/" + (options.getBurst() > 0 ? request.fileName(1) : request.fileName()));
         if (!ScreenshotRequest.HIDE_NONE.equals(hide)) {
             record.add("hide", hide);
         }
@@ -219,7 +221,8 @@ public final class ScreenshotSubCommand implements SubCommand {
             ClientReports.requestedPicture(run, target.getUniqueID(), target.getName(),
                     self == null || !self.getUniqueID().equals(target.getUniqueID()), label, requestTick);
         }
-        Replies.send(sender, "[DevToolkit] Screenshot '" + label + "' requested from "
+        Replies.send(sender, "[DevToolkit] " + (options.getBurst() > 0 ? options.getBurst() + " screenshots '" : "Screenshot '")
+                + label + "' requested from "
                 + target.getName() + (delay > 0 ? " in " + delay + " ticks." : "."));
     }
 

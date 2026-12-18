@@ -27,7 +27,7 @@ public final class ScreenshotRequest implements IMessage {
     private int delayTicks;
     private long requestTick;
     private String hide = HIDE_NONE;
-    /** What to measure, in {@link PictureOptions}' words; empty for nothing. */
+    /** What to measure, the burst, the side and the clips, in {@link PictureOptions}' words; empty for none. */
     private String options = "";
 
     /** For Forge, which builds the message before reading it. */
@@ -72,6 +72,16 @@ public final class ScreenshotRequest implements IMessage {
         return label + "-" + requestTick + ".png";
     }
 
+    /** {@code <label>_<NN>-<requestTick>.png}, the file of one picture of a burst, counted from 1. */
+    public String fileName(int frame) {
+        return label + String.format(java.util.Locale.ROOT, "_%02d-", frame) + requestTick + ".png";
+    }
+
+    /** {@code <label>-<requestTick>}, which the files made of a whole burst begin with. */
+    public String baseName() {
+        return label + "-" + requestTick;
+    }
+
     public String getLabel() {
         return label;
     }
@@ -89,7 +99,7 @@ public final class ScreenshotRequest implements IMessage {
         return hide;
     }
 
-    /** What to measure in the picture, in {@link PictureOptions}' words; empty for nothing. */
+    /** What to measure, the burst, the side and the clips, in {@link PictureOptions}' words; empty for none. */
     public String getOptions() {
         return options;
     }

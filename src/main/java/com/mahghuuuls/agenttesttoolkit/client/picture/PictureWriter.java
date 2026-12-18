@@ -14,14 +14,32 @@ final class PictureWriter {
 
     /** A job: the first part on the picture thread, the second on the game's own thread after it. */
     interface Job {
-        void work();
+        void work() throws Exception;
 
         /** @param failed what stopped {@link #work}; null when it ended well */
         void done(Throwable failed);
     }
 
-    private ExecutorService thread;
+    /** The most memory the pictures waiting for the thread may take, the one it works on included. */
+    static final long MAX_HELD_BYTES = 256L << 20;
 
+    private ExecutorService thread;
+    private long held;
+
+    /** Sets memory aside for a picture's pixels; false when that is more than may be held. */
+    boolean hold(long bytes) {
+        if (held + bytes > MAX_HELD_BYTES) {
+            return false;
+        }
+        held += bytes;
+        return true;
+    }
+
+    void release(long bytes) {
+        held -= bytes;
+    }
+
+    /** Client thread only. A job the thread cannot take is told so at once, so its caller always hears of it. */
     void submit(Job job) {
         if (thread == null) {
             thread = Executors.newSingleThreadExecutor(work -> {
@@ -30,7 +48,7 @@ final class PictureWriter {
                 return made;
             });
         }
-        thread.execute(() -> {
+        Runnable work = () -> {
             Throwable failed = null;
             try {
                 job.work();
@@ -40,6 +58,12 @@ final class PictureWriter {
             }
             Throwable result = failed;
             Minecraft.getMinecraft().addScheduledTask(() -> job.done(result));
-        });
+        };
+        try {
+            thread.execute(work);
+        } catch (RuntimeException | OutOfMemoryError refused) {
+            // The system had no room for one more thread; the game goes on without it.
+            job.done(refused);
+        }
     }
 }

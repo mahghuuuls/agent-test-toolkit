@@ -83,6 +83,15 @@ class PictureReportTest {
     }
 
     @Test
+    @DisplayName("a burst's files count up from 01 and its clips begin with the plain name")
+    void burstNames() {
+        ScreenshotRequest request = new ScreenshotRequest("swing", 0, 9L, "");
+        assertEquals("swing_01-9.png", request.fileName(1));
+        assertEquals("swing_100-9.png", request.fileName(100));
+        assertEquals("swing-9", request.baseName());
+    }
+
+    @Test
     @DisplayName("only a client of 1.14.0 or later measures")
     void version() {
         assertFalse(ToolkitChannel.measuresPictures(null));

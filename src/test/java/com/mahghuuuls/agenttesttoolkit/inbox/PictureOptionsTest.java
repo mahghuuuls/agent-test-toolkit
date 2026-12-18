@@ -32,6 +32,41 @@ class PictureOptionsTest {
     }
 
     @Test
+    @DisplayName("burst, camera and clip come back the same, and only the first two kinds of words measure")
+    void burstWords() {
+        String text = "region=1,2,3,4 burst=14 every=2 camera=90,-12.5,4 clip=mp4,gif,sheet slow=10";
+        PictureOptions options = PictureOptions.parseText(text);
+        assertEquals(text, options.toText());
+        assertEquals(14, options.getBurst());
+        assertEquals(2, options.getEvery());
+        assertArrayEquals(new double[] {90, -12.5, 4}, options.getCamera());
+        assertEquals(Arrays.asList("mp4", "gif", "sheet"), options.getClips());
+        assertEquals(1000, options.shownMillis(), "two ticks, ten times as long");
+        assertTrue(options.measures());
+        PictureOptions side = PictureOptions.parseText("camera=-0,90.00,1.50");
+        assertEquals("camera=0,90,1.5", side.toText());
+        assertFalse(side.measures());
+        assertFalse(side.isEmpty());
+        assertEquals(50, PictureOptions.parseText("burst=2 every=1 clip=gif").shownMillis());
+    }
+
+    @Test
+    @DisplayName("words out of their limits or without the one they need are refused")
+    void burstRefused() {
+        assertNotNull(PictureOptions.parseText("burst=100 every=20 clip=sheet slow=20"));
+        assertNotNull(PictureOptions.parseText("camera=-180,-90,1"));
+        assertNotNull(PictureOptions.parseText("camera=180,90,16"));
+        for (String text : new String[] {"burst=5", "every=5", "burst=1 every=1", "burst=101 every=1",
+                "burst=5 every=0", "burst=5 every=21", "burst=05 every=1", "burst=5 every=1 burst=5",
+                "clip=mp4", "slow=2", "burst=5 every=1 slow=2", "burst=5 every=1 clip=mp4 slow=21",
+                "burst=5 every=1 clip=", "burst=5 every=1 clip=mp4,mp4", "burst=5 every=1 clip=avi",
+                "camera=181,0,4", "camera=0,91,4", "camera=0,0,0.5", "camera=0,0,17", "camera=0,0",
+                "camera=0,0,4,5", "camera=a,0,4", "camera=0,0,NaN", "camera=1e1,0,4", "camera=0,0,4 camera=0,0,4"}) {
+            assertNull(PictureOptions.parseText(text), text);
+        }
+    }
+
+    @Test
     @DisplayName("eight colours are the most; repeated, wrong and unknown words are refused")
     void refused() {
         String eight = "find=#000001,#000002,#000003,#000004,#000005,#000006,#000007,#000008";

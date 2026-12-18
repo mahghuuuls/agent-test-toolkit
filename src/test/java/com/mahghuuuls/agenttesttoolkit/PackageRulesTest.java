@@ -83,7 +83,7 @@ class PackageRulesTest {
             "client/ForcedFocusRule.java", "client/screen/ScreenWait.java", "client/record/LineBudget.java",
             "client/record/FrameTimes.java", "client/record/InputLine.java", "client/record/KeyNaming.java",
             "client/record/EventClock.java", "client/record/TopCounts.java", "client/record/CameraAngles.java",
-            "inbox/PictureOptions.java", "client/picture/PictureMeasure.java"};
+            "inbox/PictureOptions.java", "client/picture/PictureMeasure.java", "client/picture/Burst.java"};
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -171,7 +171,8 @@ class PackageRulesTest {
             String pkg = reference.group(1);
             String name = reference.group(2);
             if (client && !CLIENT_MAY_USE.contains(pkg)
-                    && !("inbox".equals(pkg) && CLIENT_MAY_USE_FROM_INBOX.contains(name))) {
+                    && !("inbox".equals(pkg) && CLIENT_MAY_USE_FROM_INBOX.contains(name))
+                    && !("clip".equals(pkg) && unixPath.startsWith("client/picture/"))) {
                 out.add(unixPath + ": client uses " + pkg + "." + name);
             }
             if (session && "inbox".equals(pkg) && !SESSION_MAY_USE_FROM_INBOX.contains(name)) {
@@ -451,6 +452,9 @@ class PackageRulesTest {
                 "a recorder that reads what a person types");
         assertFalse(violations("client/record/Recordings.java", "event.setCanceled(true);").isEmpty(),
                 "nobody there cancels an event");
+        String clip = "import com.mahghuuuls.agenttesttoolkit.clip.ClipPlan;";
+        assertTrue(violations("client/picture/ClipFiles.java", clip).isEmpty());
+        assertFalse(violations("client/ScreenshotTaker.java", clip).isEmpty(), "clips are the picture package's");
         assertFalse(violations("client/ScreenshotTaker.java", "new Thread(work).start();").isEmpty(), "a second thread");
         assertTrue(violations("client/picture/PictureWriter.java", "Executors.newSingleThreadExecutor(f);").isEmpty());
         assertFalse(violations("clip/Mp4File.java", "import net.minecraft.client.Minecraft;").isEmpty(), "the game in a clip");

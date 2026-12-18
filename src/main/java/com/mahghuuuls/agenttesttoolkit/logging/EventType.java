@@ -282,6 +282,9 @@ public enum EventType {
     /** {@code side=CLIENT}: the mean colour and the hash of one region of a saved picture. From 1.14.0. */
     PICTURE_REGION,
 
+    /** {@code side=CLIENT}: a video, GIF or sheet made of a burst of pictures, or why it was not. From 1.14.0. */
+    CLIP,
+
     /** {@code side=CLIENT}: the angles a player's model was drawn with, for {@code client pose}. From 1.14.0. */
     POSE,
 

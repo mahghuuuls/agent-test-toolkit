@@ -21,7 +21,7 @@ final class PlainH264 {
     static final int MAX_WIDTH = 1920;
     static final int MAX_HEIGHT = 1080;
 
-    private static final int BLOCK = 16;
+    static final int BLOCK = 16;
     /** One block: its type in two bytes, then 256 brightness and two times 64 colour samples. */
     private static final int BLOCK_BYTES = 2 + 256 + 64 + 64;
     /**
