@@ -7,8 +7,9 @@
 - **A button keeps its id.** A `screen` request of the client request channel wrote the request's id over each `SCREEN_BUTTON`'s own `id`. Now `id` is the button's, and the three screen records carry the request's id in the new field `requestId`.
 - **A tolerated failure says why.** `TOLERATED`, and the result file's `toleratedSteps`, have `detail` when the failure says more than its key, such as `step-refused:screenOpen`.
 - **A refused `await log client` has its `AWAIT` record**, with `outcome=failed` and the key, as other failed waits have.
-- **`routeUnavailable` names what is missing.** Its `detail` now gives the class, field or method that the game's input library does not have, beside the exception.
-- **Queued keys on Cleanroom carry the held modifier keys**, so `Keyboard.getModifiers()` returns them during the event.
+- **`routeUnavailable` names what is missing.** Its `detail` now gives the class, field or method that the game's input library does not have, beside the exception; two failures in it are parted by `; `, not by a comma.
+- **A command refused by another mod has its key.** When a mod refuses a command through Forge's command event with a command error, the failure now has `key`, the error's own, in a waited inbox answer and for `expectFailure`.
+- **Queued keys on Cleanroom 0.7.16 and later carry the held modifier keys**, so `Keyboard.getModifiers()` returns them during the event.
 
 ### Added
 
@@ -20,6 +21,13 @@
 - **`devtool client pose [player]`** writes the angles of the head, body, arms and legs a player was drawn with, to check an animation by number.
 - **`devtool heldslot <player> <0-8>`** sets the held hotbar slot from the server, whatever screen is open.
 - **Twelve new record types**, `HELD_SLOT`, `RECORDING`, `INPUT_TRACE`, `INPUT_CLICK`, `SOUND`, `PARTICLES`, `CAMERA_TRACE`, `FRAME_TIME`, `POSE`, `PICTURE_COLOR`, `PICTURE_REGION` and `CLIP`, for 87 in total.
+
+### Compatibility
+
+- **An older client on a 1.14.0 server** keeps working. `client record`, `client pose` and the new options of `devtool screenshot` need a 1.14.0 client and are refused at once for an older one, with `devtool.client.noClient` or `devtool.screenshot.noClient`. `heldslot`, `expectFailure` and the server inbox in single player need nothing from the client.
+- **A bundle with `expectFailure` on an older toolkit** fails at that step, since the older toolkit does not know the word.
+- **A log reader that finds a `SCREEN_BUTTON` of a channel request by `id`** must use `requestId` now. `SCREEN_INFO` and `SCREEN_SLOT` still have the request's id in `id` too.
+- No key, record type or reason was removed or renamed.
 
 ## 1.13.0
 

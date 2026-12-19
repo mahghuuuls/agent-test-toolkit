@@ -68,6 +68,7 @@ Named lists of commands in JSON, under `config/devtool/bundles/`, scanned recurs
 - **Waits.** `devtool await chunks` parks the bundle until a region is loaded, or with `populated` (from 1.8.0) loaded and decorated by the world generator, with a timeout that is always finite. From 1.11.0 `devtool await record` waits for a toolkit record with given field values, `devtool await log` for a line containing some text in the server's or your client's log, and `devtool await client <player>` until that player is online with a toolkit client. Never a guessed delay for something the toolkit can check. From 1.12.0 a wait on world time writes a `WORLD_TICKS` warning when the arena, or the operator's chunk, gets no random ticks, because only spectators or no players are within 128 blocks; the wait still runs. From 1.13.0 `devtool client await screen` waits until a screen is open on the client, `devtool await screenshot` also waits for the picture a client step takes, and `await client` records whether the player is online, has a toolkit client that has said hello, and allows actions, also when it times out.
 - **Checkpoints.** `devtool checkpoint arm` shows a label to the person and pauses until they type `devtool checkpoint ack`; `cue` shows a label without pausing. The ticks asked and answered are recorded.
 - **An operator and placeholders.** Bind one player with `devtool session operator @s`, then write `${operator.name}`, `${operator.uuid}`, `${operator.selector}` or `${fixture.<handle>.uuid}` in any command. Those four are the whole list, and an unknown one refuses the file. From 1.12.0 a bundle the command inbox runs binds the player who opened the inbox when a session is active and nobody is bound yet.
+- **A step that must fail.** From 1.14.0, `"expectFailure": { "key": "..." }` (or `"detail"`) on a command passes only when the command fails with exactly that, so a bundle can prove that a mod refuses something. A success, or another failure, fails the step.
 - **Assertions and result files.** `devtool assert` compares a count, a presence, a dimension, a game mode, a player's health or (from 1.12.0) who rides what with a value you declare, and writes the outcome; `"result": true` on a bundle also writes one JSON file per run with every assertion, failure, marker, checkpoint and wait, and which run it was: how it started, by whom, from which inbox request, when, and in which world.
 - **Fixtures.** `devtool fixture claim` names the one entity you just summoned; `list` says whether it is still there; `clear` removes exactly it, without a death, by a tag the toolkit owns, and nothing else, while its placeholder still names it so its absence can be asserted; `release` takes the tag off and leaves it in the world. From 1.12.0 a handle never moves to another entity that carries a copy of its tag: the claim is refused with the steps that fix it, and `list` reports the mismatch.
 - **Scenario checkpoints.** `devtool scenario checkpoint` stores in the world save which bundle must run next, across a stop and restart, and refuses anything else until it has run or you abandon it.
@@ -138,6 +139,15 @@ Inspection only observes. A position whose chunk is not loaded is refused, or fo
 
 `save` saves player data and every loaded world, in single player too, and leaves a `save-off` in place. `screenshot` asks a player's client to save a labelled screenshot after a delay, and with `hide=chat`, `hide=hud` or `hide=toasts` (or a list such as `hide=chat,toasts`) leaves the chat, the whole HUD or the toasts out of that one picture; that client needs the toolkit installed. With Gnetum installed, `hide=chat` leaves the chat in the picture; use `hide=hud` there.
 
+From 1.14.0 a picture can also be measured, taken from another side, and repeated into a clip:
+
+```
+/devtool screenshot hearts find=#FF1313 region=-91,-39,81,9 anchor=bottom_center
+/devtool screenshot swing burst=14 every=1 camera=90,0,4 hide=hud clip=mp4,gif,sheet slow=10
+```
+
+The first counts the pixels of one colour in the part of the HUD where the hearts are, at any window size. In a bundle, after `devtool await screenshot`, `devtool assert picture` compares the count with a number, or two pictures' regions with each other. The second, right after a `devtool client attack` step, takes 14 pictures, one each tick, from the player's left side, and joins them into a video, a GIF and one image with all of them side by side; `slow=10` plays the video and the GIF ten times slower. The MP4 is not compressed, so use a small window.
+
 NBT goes to the log, bounded by a configurable limit, and truncation is always reported along with the original length.
 
 ### Client actions
@@ -174,6 +184,18 @@ From 1.7.0, small player actions on your own client, so a test whose action is a
 From 1.12.0 the server can also hold a player at a place for a time (`devtool hold`), move a player to another dimension without a portal (`devtool dimension move`), and mount or dismount a player (`devtool ride`). A hold may make block clicks do nothing while it runs; to keep a player on a ladder, hold the sneak key instead.
 
 From 1.13.0 `devtool hurt` hits one living entity once with a set amount and one of 20 vanilla damage sources, and its `HURT` record says whether the game took the hit, with the health before and after. `inspect player` gives the ticks left of the game's protection after a join or respawn.
+
+### Recordings
+
+```
+/devtool client record sounds on seconds=20
+/devtool client record input on
+/devtool client record off
+```
+
+From 1.14.0, your client can record what only a client knows: `input` (your keys, mouse and the target of each attack and use, for a test you play by hand), `sounds`, `particles`, `camera` (the angles as mods left them and as drawn) and `frames` (one record with the frame times). Each recording ends by itself, after 60 seconds if you give no time, and only reads. What you type in a screen is never recorded, only that something was typed, and a chat line says when an input recording starts and ends. `devtool client pose` writes the angles of the head, body, arms and legs a player was drawn with.
+
+The records are in the client's `latest.log`, and the steps need `B:allowActions=true` under `client`, as the client actions do.
 
 ### Client request channel
 
