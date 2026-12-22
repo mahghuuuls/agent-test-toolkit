@@ -244,9 +244,11 @@ public final class ScreenshotSubCommand implements SubCommand {
             record.add("file", report.getFile());
             record.add("frameClientTick", report.getFrameClientTick());
             record.add("reason", report.getReason());
+            record.add("screen", report.getScreen());
             ToolkitLog.write(record);
             ClientReports.pictureReported(player.getUniqueID(), report.getLabel(), report.getRequestTick(),
-                    report.isSaved(), report.getFile(), report.getFrameClientTick(), report.getReason());
+                    report.isSaved(), report.getFile(), report.getFrameClientTick(), report.getReason(),
+                    report.getScreen());
         }
 
         /** Kept for the run's own assertions; the client's log has the records. */

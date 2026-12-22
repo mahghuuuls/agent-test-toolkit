@@ -19,6 +19,26 @@ import com.mahghuuuls.agenttesttoolkit.state.SessionStamp;
  */
 public final class BundleRecorder implements BundleExecution.Listener {
 
+    /** Said for a player whose client gave no word, and before anything knows the clients' screens. */
+    public static final String UNKNOWN_SCREEN = "unknown";
+    /** A client's word for no open screen; anything else it says is a screen's class. */
+    public static final String NO_SCREEN = "none";
+
+    private static java.util.function.Function<java.util.UUID, String> openScreens = player -> UNKNOWN_SCREEN;
+
+    /** What tells the screen a player's client has open: its class, {@code none} or {@code unknown}. */
+    public static void setOpenScreens(java.util.function.Function<java.util.UUID, String> source) {
+        openScreens = source;
+    }
+
+    /**
+     * The screen a run leaves open on its operator's client; null for a run that acts as no player.
+     * What the client last said, so the run's end waits for nobody.
+     */
+    private static String openScreen(BundleExecution execution) {
+        return execution.getOperator() == null ? null : openScreens.apply(execution.getOperator());
+    }
+
     /**
      * {@code inbox=server} on the boundaries of a run the server inbox started, or null for any
      * other run. Both inboxes record {@code channel=inbox}, so a request id alone does not say
@@ -240,6 +260,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
             record.add("quiet", execution.isQuiet());
             record.add("chatSuppressed", execution.getChatSuppressed());
             record.add("inbox", serverInbox(execution));
+            record.add("openScreen", openScreen(execution));
             ToolkitLog.write(record);
             ToolkitLog.error("Bundle abandoned, server stopping", execution.getBundleName());
         } finally {
@@ -312,7 +333,14 @@ public final class BundleRecorder implements BundleExecution.Listener {
             record.add("reason", BundleExecution.REASON_OPERATOR_DIED);
         }
         record.add("inbox", serverInbox(execution));
+        String openScreen = openScreen(execution);
+        record.add("openScreen", openScreen);
         ToolkitLog.write(record);
+        if (openScreen != null && !NO_SCREEN.equals(openScreen) && !UNKNOWN_SCREEN.equals(openScreen)) {
+            // Not a failure, but the next run's first step would be refused by it.
+            execution.tellAtEnd("[DevToolkit] Bundle '" + execution.getBundleName() + "' ended with a screen open: "
+                    + openScreen);
+        }
         if (execution.isSenderLost()) {
             ToolkitLog.error("Bundle terminated, caller no longer available",
                     execution.getBundleName());

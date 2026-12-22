@@ -83,6 +83,8 @@ public final class MenuChannel {
     static final int DEFAULT_PORT = 25565;
     /** A step not finished by its deadline. */
     static final String REASON_TIMEOUT = "timeout";
+    /** The world never started: its start ended back at a menu. */
+    public static final String REASON_LOAD_ABORTED = "loadAborted";
     private static final Charset UTF8 = Charset.forName("UTF-8");
     /** The Disconnected screen's title, in the obfuscated game; the helper maps it in a development game. */
     private static final String DISCONNECT_TITLE = "field_146306_a";
@@ -112,6 +114,8 @@ public final class MenuChannel {
     private WorldQuit worldQuit;
     /** Reused ids already said once this launch. */
     private final java.util.Set<String> reportedDuplicates = new java.util.HashSet<String>();
+    /** File names already said to be no request. */
+    private final InboxFiles.SaidNames refusedNames = new InboxFiles.SaidNames();
 
     private static final class Step {
         final MenuRequest request;
@@ -209,6 +213,7 @@ public final class MenuChannel {
     private void start(InboxFiles files) {
         started = true;
         startedAtMillis = System.currentTimeMillis();
+        refusedNames.clear();
         files.ensureDirectory();
         for (String id : files.pendingIds()) {
             InboxFiles.Claim claim = files.claim(id);
@@ -224,7 +229,9 @@ public final class MenuChannel {
     }
 
     private void poll(Minecraft mc, InboxFiles files) {
-        for (String id : files.pendingIds()) {
+        List<String> pending = files.pendingIds();
+        reportRefusedNames(files);
+        for (String id : pending) {
             if (quitting) {
                 // The game is closing: the rest stay unread, and the next launch refuses them.
                 return;
@@ -344,6 +351,20 @@ public final class MenuChannel {
     private String pauseDetail(Minecraft mc) {
         return "paused=" + mc.isGamePaused()
                 + (mc.currentScreen == null ? "" : " screen=" + mc.currentScreen.getClass().getName());
+    }
+
+    /** Says once per start of the channel that a file here is no request, as the inboxes do. */
+    private void reportRefusedNames(InboxFiles files) {
+        for (String name : files.refusedNames()) {
+            if (refusedNames.first(name)) {
+                ToolkitLog.write(LogRecord.of(EventType.MENU_STEP)
+                        .add("side", "CLIENT")
+                        .add("action", "ignored")
+                        .add("file", name)
+                        .add("reason", InboxFiles.SaidNames.REASON)
+                        .add("limitReached", refusedNames.limitReached() ? "true" : null));
+            }
+        }
     }
 
     /**
@@ -620,7 +641,7 @@ public final class MenuChannel {
         } catch (net.minecraftforge.fml.common.StartupQuery.AbortedException e) {
             // FML aborts a start this way; the open path catches the same inside FML. Anything
             // else is a real crash and goes on to the game's crash report.
-            finish(step, "failed", "loadAborted", null);
+            finish(step, "failed", REASON_LOAD_ABORTED, abortFields());
         }
     }
 
@@ -804,7 +825,11 @@ public final class MenuChannel {
         } else if (mc.world == null && isAtMenu(mc) && ++s.idleTicks >= LOAD_ABORT_TICKS) {
             // Back at a menu with nothing starting: the world never started, a Forge question
             // was answered with cancel, or the connection was cancelled.
-            finish(s, "failed", s.folder == null ? "connectAborted" : "loadAborted", null);
+            if (s.folder == null) {
+                finish(s, "failed", "connectAborted", null);
+            } else {
+                finish(s, "failed", REASON_LOAD_ABORTED, abortFields());
+            }
         } else if (elapsed > STEP_DEADLINE_MS + (worldLoading ? WORLD_LOAD_EXTRA_MS : 0L)) {
             // Said; a world or a connection still under way may yet finish, so the agent reads
             // the client's state before the next step.
@@ -863,6 +888,20 @@ public final class MenuChannel {
         } catch (RuntimeException notFound) {
             return null;
         }
+    }
+
+    /** What an aborted world start is explained with; null when there is nothing to say. */
+    private static Map<String, String> abortFields() {
+        String detail = abortDetail();
+        return detail == null ? null : Collections.singletonMap("detail", detail);
+    }
+
+    /**
+     * The detail of {@link #REASON_LOAD_ABORTED}, the same wherever a world's start ends with it:
+     * Forge's launch setting when the game has one, else null.
+     */
+    public static String abortDetail() {
+        return QuestionAnswers.launchSetting();
     }
 
     /**

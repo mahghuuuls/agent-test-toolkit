@@ -38,6 +38,9 @@ public final class HoverStep {
 
     /** How the hover ended, for its owner's own record and answer. */
     public interface Done {
+        /** The first frame was drawn with the pointer in place; the hover goes on. Told at most once. */
+        void started();
+
         void finished(String result, String reason, Map<String, String> fields);
     }
 
@@ -74,6 +77,7 @@ public final class HoverStep {
     private long holdId;
     private int ticksLeft;
     private boolean ended;
+    private boolean started;
 
     private boolean seen;
     private String seenItem = HoverDecision.NO_ITEM;
@@ -214,6 +218,10 @@ public final class HoverStep {
             end(mc, "failed", REASON_ROUTE_UNAVAILABLE, failure != null ? failure : HoverDecision.DETAIL_POINTER_LET_GO,
                     true, false);
             return;
+        }
+        if (!started && pointer.frames() >= 1) {
+            started = true;
+            done.started();
         }
         if (ticksLeft > 0 && --ticksLeft > 0) {
             return;

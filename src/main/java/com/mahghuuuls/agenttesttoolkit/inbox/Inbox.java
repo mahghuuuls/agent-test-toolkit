@@ -53,6 +53,8 @@ public final class Inbox {
     private volatile InboxRequestHandler handler;
     /** Ids already reported as duplicates during the current opening, so each is said once. */
     private final Set<String> reportedDuplicates = new HashSet<String>();
+    /** File names already reported as unfit for a request during the current opening. */
+    private final InboxFiles.SaidNames refusedNames = new InboxFiles.SaidNames();
 
     private Inbox(String kind, Supplier<File> folder, Supplier<InboxOpening> opening) {
         this.kind = kind;
@@ -85,8 +87,14 @@ public final class Inbox {
         return handler;
     }
 
-    /** Forgets the reported duplicates, at an opening. */
-    void forgetDuplicates() {
+    /** The refused file names said during the opening. */
+    InboxFiles.SaidNames refusedNames() {
+        return refusedNames;
+    }
+
+    /** Forgets the reported duplicates and refused names, at an opening. */
+    void forgetReported() {
+        refusedNames.clear();
         synchronized (reportedDuplicates) {
             reportedDuplicates.clear();
         }

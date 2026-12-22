@@ -17,6 +17,7 @@ import com.mahghuuuls.agenttesttoolkit.inbox.InboxResult;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.state.InboxOpening;
+import com.mahghuuuls.agenttesttoolkit.wait.ClientReports;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -165,7 +166,8 @@ public final class InboxDispatch implements InboxRequestHandler {
             InboxResult.failed(request, InboxResult.REASON_RUN_NOT_STARTED)
                     .with("detail", outcome.getDetail()).writeTo(directory);
         } else {
-            InboxResult.done(request).writeTo(directory);
+            ("client".equals(request.getVerb()) ? InboxResult.sentToClient(request) : InboxResult.done(request))
+                    .writeTo(directory);
         }
     }
 
@@ -239,20 +241,28 @@ public final class InboxDispatch implements InboxRequestHandler {
     }
 
     /**
-     * The one-step run of a waited request: the request's own command line, at once. The run may
+     * The run of a waited request: the request's own command line, at once, and for a picture the
+     * command that waits for it, so there is one way to wait for a picture. The run may
      * go on with its operator dead, since a step such as {@code respawn} is asked of a dead
      * player, and its own failure, not the operator's death, is what answers the request.
      */
     static BundleDefinition waitedBundle(InboxRequest request, String line) {
-        return new BundleDefinition(waitedRunName(request), null, true, false, false, null, true,
-                java.util.Collections.singletonList(new BundleCommand(line, 0)));
+        java.util.List<BundleCommand> commands = new java.util.ArrayList<BundleCommand>();
+        commands.add(new BundleCommand(line, 0));
+        if (request.getWaitLine() != null) {
+            // Under the same root name as the request's own command, which may be the alias.
+            commands.add(new BundleCommand(line.substring(0, line.indexOf(' '))
+                    + request.getWaitLine().substring(DevToolCommand.NAME.length()), 0));
+        }
+        return new BundleDefinition(waitedRunName(request), null, true, false, false, null, true, commands);
     }
 
     /**
      * Writes the result of a waited request from its one-step run: {@code done} when the step and
      * its wait passed; otherwise {@code failed} with {@code serverStopped}, {@code senderLost} or
      * {@code commandFailed}, the step's failure key in {@code key} and its detail in
-     * {@code detail}, as the run's first failure names them.
+     * {@code detail}, as the run's first failure names them. For a picture also its file and the
+     * screen open in it.
      */
     static void answerWaited(InboxRequest request, BundleExecution execution, boolean discarded, File directory) {
         boolean senderLost = execution.isSenderLost();
@@ -262,6 +272,11 @@ public final class InboxDispatch implements InboxRequestHandler {
                         : senderLost ? InboxResult.REASON_SENDER_LOST : InboxResult.REASON_COMMAND_FAILED);
         String firstFailure = execution.getFirstFailure();
         String detail = execution.getFirstFailureDetail() != null ? execution.getFirstFailureDetail() : firstFailure;
+        ClientReports.Picture picture = clean && request.getWaitLine() != null
+                ? ClientReports.latestPicture(execution, request.getCommandLine().split(" ")[2]) : null;
+        if (picture != null) {
+            result.with("file", picture.getFile()).with("screen", picture.getScreen());
+        }
         result.with("waited", Boolean.TRUE)
                 .with("durationTicks", execution.getDurationTicks())
                 .with("key", clean ? null : execution.getFirstFailureKey())

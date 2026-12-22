@@ -50,6 +50,11 @@ public final class InboxRequest {
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     /** A screenshot's {@code hide}: what the captured frame leaves out. */
     private static final String SCREENSHOT_HIDE = "hide=";
+    private static final String WAIT_DONE = "wait=done";
+    private static final String WAIT_TICKS = "waitTicks=";
+    private static final int MAX_WAIT_TICKS = 1200;
+    /** How long a picture is waited for after its delay when the request does not say. */
+    private static final int DEFAULT_WAIT_TICKS = 200;
     private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9_.\\-]{1,64}");
 
     private final String id;
@@ -62,10 +67,15 @@ public final class InboxRequest {
     /** The player an accepted {@code client for <player>} line names; null for any other request. */
     private final String namedPlayer;
     /**
-     * A single client step with {@code wait=started} or {@code wait=done}: answered when its wait
-     * ends, by a one-step run, rather than at dispatch.
+     * A single client step with {@code wait=started} or {@code wait=done}, or a picture with
+     * {@code wait=done}: answered when its wait ends, by a run of its own, rather than at dispatch.
      */
     private final boolean waited;
+    /**
+     * The command that waits, run after the request's own; null when the request's own command
+     * waits itself, or nothing does.
+     */
+    private String waitLine;
 
     private InboxRequest(String id, String line, String verb, String commandLine, String refusal, String detail) {
         this(id, line, verb, commandLine, refusal, detail, null);
@@ -135,13 +145,35 @@ public final class InboxRequest {
         if ("screenshot".equals(verb)) {
             // screenshot <label> [delayTicks] [hide=<set>], to the operator only: no player
             // argument here.
+            // Then the wait's words, always last: wait=done [waitTicks=<1-1200>].
+            int waitTicks = 0;
+            if (args.length >= 2 && args[args.length - 1].startsWith(WAIT_TICKS)) {
+                String ticks = args[args.length - 1].substring(WAIT_TICKS.length());
+                waitTicks = ticks.matches("[0-9]{1,4}") ? Integer.parseInt(ticks) : 0;
+                args = Arrays.copyOf(args, args.length - 1);
+                if (waitTicks < 1 || waitTicks > MAX_WAIT_TICKS || !WAIT_DONE.equals(args[args.length - 1])) {
+                    return refused(id, line, verb, REASON_BAD_ARGUMENTS);
+                }
+            }
+            boolean waited = args.length >= 2 && WAIT_DONE.equals(args[args.length - 1]);
+            if (waited) {
+                args = Arrays.copyOf(args, args.length - 1);
+            }
             boolean hide = args.length >= 2 && isHideWord(args[args.length - 1]);
             int positional = hide ? args.length - 1 : args.length;
             if (positional < 1 || positional > 2 || !SCREENSHOT_LABEL.matcher(args[0]).matches()
                     || (positional == 2 && !DELAY.matcher(args[1]).matches())) {
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
-            return accepted(id, line, verb, "devtool screenshot " + join(args));
+            String command = "devtool screenshot " + join(args);
+            if (!waited) {
+                return accepted(id, line, verb, command);
+            }
+            InboxRequest request = new InboxRequest(id, line, verb, command, null, null, null, true);
+            // The picture's own delay comes on top, so a late picture does not run out of time.
+            request.waitLine = "devtool await screenshot " + args[0] + " " + (waitTicks > 0 ? waitTicks
+                    : DEFAULT_WAIT_TICKS + (positional == 2 ? Integer.parseInt(args[1]) : 0));
+            return request;
         }
         if ("client".equals(verb)) {
             // client reconnect [awaySeconds] | respawn | close | quit, a player action, or an
@@ -310,11 +342,20 @@ public final class InboxRequest {
     /**
      * Whether an accepted request is a client step with {@code wait=started} or {@code wait=done},
      * on a step that takes it in a bundle: answered when that wait ends, by a one-step run of the
-     * inbox's origin, with the step's own failure. False for any other request, which is
-     * answered at dispatch as before.
+     * inbox's origin, with the step's own failure. Also a {@code screenshot} with
+     * {@code wait=done}, answered when its picture is saved or failed. False for any other
+     * request, which is answered at dispatch as before.
      */
     public boolean isWaited() {
         return waited;
+    }
+
+    /**
+     * The command line that waits for what {@link #getCommandLine} asked, run after it, always
+     * beginning with {@code devtool }; null when there is none.
+     */
+    public String getWaitLine() {
+        return waitLine;
     }
 
     /** Why it was refused, one of the {@code REASON_} constants; null when accepted. */

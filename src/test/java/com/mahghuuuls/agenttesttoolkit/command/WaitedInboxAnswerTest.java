@@ -13,6 +13,8 @@ import com.mahghuuuls.agenttesttoolkit.inbox.InboxRequest;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.wait.ClientReports;
+import com.mahghuuuls.agenttesttoolkit.wait.ScreenshotWait;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -203,5 +205,55 @@ class WaitedInboxAnswerTest {
         assertEquals(1, answers[0]);
         assertEquals("done", read(new File(dir, "w7.result.json")).get("outcome").getAsString());
         assertEquals(1, dir.list().length);
+    }
+
+    /** A waited picture's run, its picture then reported as said. */
+    private static JsonObject picture(File dir, boolean saved) throws Exception {
+        InboxRequest request = InboxRequest.parse("p1", "screenshot shot wait=done");
+        java.util.UUID player = java.util.UUID.randomUUID();
+        BundleExecution[] self = new BundleExecution[1];
+        self[0] = new BundleExecution(InboxDispatch.waitedBundle(request, request.getCommandLine()), command -> {
+            if (command.startsWith("devtool screenshot")) {
+                ClientReports.requestedPicture(self[0], player, "Bob", false, "shot", 5L);
+            } else {
+                assertEquals("devtool await screenshot shot 200", command);
+                self[0].await(ScreenshotWait.forLatest(self[0], "shot"), 200);
+            }
+            return CommandOutcome.success();
+        }, () -> new RecordContext.Snapshot(RecordContext.SERVER, 7L));
+        // As the inbox does: at the run's end, while what the client reported is still kept.
+        self[0].addCompletionListener((ended, discarded) ->
+                InboxDispatch.answerWaited(request, ended, discarded, dir));
+        BundleRecorder.recordStart(self[0]);
+        for (int i = 0; i < 20 && !self[0].isFinished(); i++) {
+            self[0].onTick();
+            self[0].advance(new BundleRecorder());
+            if (i == 5) {
+                assertFalse(self[0].isFinished(), "the run waits for the report");
+                ClientReports.pictureReported(player, "shot", 5L, saved, "screenshots/shot-5.png", 6L,
+                        saved ? null : "queueFull", saved ? "none" : null);
+            }
+        }
+        assertTrue(self[0].isFinished());
+        return read(new File(dir, "p1.result.json"));
+    }
+
+    @Test
+    @DisplayName("a waited picture is done with its file and screen once the client reported it")
+    void pictureSaved(@TempDir File dir) throws Exception {
+        JsonObject doc = picture(dir, true);
+        assertEquals("done", doc.get("outcome").getAsString());
+        assertEquals("screenshots/shot-5.png", doc.get("file").getAsString());
+        assertEquals("none", doc.get("screen").getAsString());
+    }
+
+    @Test
+    @DisplayName("a waited picture the client could not take is failed with the client's reason")
+    void pictureFailed(@TempDir File dir) throws Exception {
+        JsonObject doc = picture(dir, false);
+        assertEquals("failed", doc.get("outcome").getAsString());
+        assertEquals("devtool.screenshot.failed", doc.get("key").getAsString());
+        assertTrue(doc.get("detail").getAsString().contains("reason=queueFull"), doc.get("detail").getAsString());
+        assertFalse(doc.has("file"));
     }
 }

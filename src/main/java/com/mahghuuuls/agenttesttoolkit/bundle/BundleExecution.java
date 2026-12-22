@@ -165,6 +165,11 @@ public final class BundleExecution implements QuietScope.Run {
      * report success while the routine it delegated to failed.
      */
     private BundleExecution child;
+    /**
+     * The last tick this run found its child still going. The child takes its turn after its parent
+     * in every tick, so that is the tick it ended in, one before the parent sees the end.
+     */
+    private int childTick;
 
     /**
      * The condition this execution is waiting for, or null.
@@ -212,6 +217,8 @@ public final class BundleExecution implements QuietScope.Run {
      * command block, which cannot die. Set by the submitter.
      */
     private java.util.UUID operator;
+    /** Another run started this one, and speaks to the caller for both. */
+    private boolean nested;
     /** Whether this run goes on when its operator dies: the file's word, or a nested run's parent's. */
     private boolean operatorMayDie;
     /** The operator died while this run was going; acted on at the next point a step could start. */
@@ -303,7 +310,13 @@ public final class BundleExecution implements QuietScope.Run {
         // advance past the command that started the child.
         if (child != null) {
             if (!child.isFinished()) {
+                childTick = ticksElapsed;
                 return;
+            }
+            // As after a wait: the nested run is the completion of the command that started it, so
+            // the next command's delay is measured from the nested run's end.
+            if (position < commands.size()) {
+                dueTick = childTick + commands.get(position).getDelayTicks();
             }
             boolean childFailed = child.getFailed() > 0 || child.isSenderLost();
             String childName = child.getBundleName();
@@ -857,6 +870,7 @@ public final class BundleExecution implements QuietScope.Run {
      */
     public void awaitChild(BundleExecution childExecution) {
         this.child = childExecution;
+        this.childTick = ticksElapsed;
     }
 
     /**
@@ -983,6 +997,7 @@ public final class BundleExecution implements QuietScope.Run {
     public void bindOperator(java.util.UUID operator, boolean operatorDead, BundleExecution parent) {
         this.operator = operator;
         this.operatorMayDie = mayDie(operatorMayDie, parent);
+        this.nested = parent != null;
         if (operator != null && operatorDead) {
             operatorDied();
         }
@@ -995,6 +1010,13 @@ public final class BundleExecution implements QuietScope.Run {
      */
     public static boolean failsAtStart(boolean operatorDead, BundleDefinition definition, BundleExecution parent) {
         return operatorDead && !mayDie(definition.isOperatorMayDie(), parent);
+    }
+
+    /** Tells the caller one line at the run's end; not from a nested run, nor from a quiet one. */
+    void tellAtEnd(String line) {
+        if (!nested && !isQuiet()) {
+            dispatcher.report(line, false);
+        }
     }
 
     /** A run's own {@code operatorMayDie}, or for a nested run its parent's. */

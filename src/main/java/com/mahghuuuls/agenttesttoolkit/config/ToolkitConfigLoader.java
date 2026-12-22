@@ -105,6 +105,13 @@ public final class ToolkitConfigLoader {
         return load(gameConfigDir);
     }
 
+    /** For tests: as before any load. */
+    static void resetForTesting() {
+        gameConfigDir = null;
+        configDirectory = null;
+        current = ToolkitConfig.DEFAULTS;
+    }
+
     /** Writes each problem as its own record, never summarised away. */
     public static void reportProblems(List<String> problems) {
         for (String problem : problems) {
@@ -174,8 +181,9 @@ public final class ToolkitConfigLoader {
                     "Whether a server with the toolkit may ask this client, for the player who asked, "
                             + "for player input (hotbar slot, clicks and held buttons, drop, inventory, "
                             + "item tooltips, keys by name, turning and facing, the camera view, "
-                            + "emulated focus, and clicks, scrolls and tooltips in the open screen) "
-                            + "and for lifecycle steps (leave and come back, respawn, close the open "
+                            + "emulated focus, and clicks, scrolls and tooltips in the open screen), "
+                            + "for recordings (input, sounds, particles, camera and frames) and the "
+                            + "pose of a player's body, and for lifecycle steps (leave and come back, respawn, close the open "
                             + "screen, quit). Off by default. Independent of applyOnJoin. In single "
                             + "player, reopening a world picks up a change; for a dedicated server, "
                             + "restart the game. Use it in a development or test instance only.");

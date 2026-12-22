@@ -127,6 +127,8 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         /** The connection it arrived on; null at a menu. What comes of it later is told to no other server. */
         NetHandlerPlayClient connection;
         int remaining;
+        /** The screen open in the frame that was taken; null before. */
+        String screen;
 
         Pending(ScreenshotRequest request, Taken local, Report reported) {
             this.request = request;
@@ -431,8 +433,12 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         if (!isStillThere(p) || !p.reported.goesTo(server.connectedServerVersion())) {
             return;
         }
-        ToolkitChannel.sendToServer(new ScreenshotReport(p.request.getLabel(), p.request.getRequestTick(), file,
-                saved, frameTick, reason));
+        ScreenshotReport report = new ScreenshotReport(p.request.getLabel(), p.request.getRequestTick(), file,
+                saved, frameTick, reason);
+        if (ToolkitChannel.saidAtLeast(server.connectedServerVersion(), ToolkitChannel.VERSION_1_15_0)) {
+            report.withScreen(p.screen);
+        }
+        ToolkitChannel.sendToServer(report);
     }
 
     /** The record of a picture just taken: what it is of and how its frame was drawn, without its outcome. */
@@ -451,9 +457,12 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
                 record.add("hideFailed", HideSet.TOASTS);
             }
         }
-        if (mc.currentScreen != null && (hidden || p.local != null)) {
-            // An open screen is drawn whatever the frame leaves out; at a menu it is the picture.
-            record.add("screen", mc.currentScreen.getClass().getName());
+        // An open screen is drawn whatever the frame leaves out, so the record says which it is.
+        String screen = PlayerInput.screenName(mc.currentScreen);
+        record.add("screen", screen);
+        if (p.screen == null) {
+            // The first frame's, for a burst: its one report stands for the whole.
+            p.screen = screen;
         }
         if (camera.isSet()) {
             record.add("camera", p.options.cameraText()).add("cameraInBlock", camera.isInBlock());

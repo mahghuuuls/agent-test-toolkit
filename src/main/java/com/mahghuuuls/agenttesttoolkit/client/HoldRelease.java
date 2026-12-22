@@ -133,4 +133,26 @@ final class HoldRelease {
         }
         return keepHold ? Ending.NONE : Ending.ALL_NEXT_ACTION;
     }
+
+    /** The longest list of ended holds a report carries whole; the rest is counted. */
+    private static final int MAX_ENDED = 200;
+
+    /**
+     * The names of what a step ended, separated by commas, for its record and report; null for
+     * none. A list too long for a report ends with how many more there were, such as {@code +3},
+     * since a value over the report's limit would lose the whole report.
+     */
+    static String endedNames(java.util.List<String> names) {
+        if (names.isEmpty()) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < names.size(); i++) {
+            if (out.length() + names.get(i).length() > MAX_ENDED) {
+                return out.append(out.length() == 0 ? "+" : ",+").append(names.size() - i).toString();
+            }
+            out.append(i == 0 ? "" : ",").append(names.get(i));
+        }
+        return out.toString();
+    }
 }

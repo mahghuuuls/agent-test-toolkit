@@ -113,6 +113,8 @@ public final class ClientReports {
         long frameClientTick;
         /** Why the client could not save it; null when saved or when it gave none. */
         String reason;
+        /** The screen open in the picture's frame, or {@code none}; null when the client did not say. */
+        String screen;
         /** The player the picture was asked of left before it was reported. */
         boolean playerLeft;
         /** What the client measured in it; null when nothing was asked, or not yet. */
@@ -131,6 +133,16 @@ public final class ClientReports {
         /** What the client measured, once the picture is reported saved; null before, or when it measured nothing. */
         public PictureReport getMeasured() {
             return Boolean.TRUE.equals(saved) ? measured : null;
+        }
+
+        /** The saved file, under the client's game folder; null while it is not saved. */
+        public String getFile() {
+            return Boolean.TRUE.equals(saved) ? file : null;
+        }
+
+        /** The screen open in the picture's frame, or {@code none}; null when the client did not say. */
+        public String getScreen() {
+            return screen;
         }
 
         /** The player whose client takes the picture. */
@@ -350,6 +362,12 @@ public final class ClientReports {
      */
     public static synchronized void pictureReported(UUID player, String label, long requestTick, boolean saved,
                                                     String file, long frameClientTick, String reason) {
+        pictureReported(player, label, requestTick, saved, file, frameClientTick, reason, null);
+    }
+
+    /** As above, with the screen open in the picture's frame; null or empty when the client did not say. */
+    public static synchronized void pictureReported(UUID player, String label, long requestTick, boolean saved,
+                                                    String file, long frameClientTick, String reason, String screen) {
         for (Map<String, Picture> pictures : PICTURES.values()) {
             Picture picture = pictures.get(label);
             if (picture != null && picture.player.equals(player) && picture.requestTick == requestTick
@@ -358,6 +376,7 @@ public final class ClientReports {
                 picture.file = file;
                 picture.frameClientTick = frameClientTick;
                 picture.reason = reason == null || reason.isEmpty() ? null : reason;
+                picture.screen = screen == null || screen.isEmpty() ? null : screen;
             }
         }
     }

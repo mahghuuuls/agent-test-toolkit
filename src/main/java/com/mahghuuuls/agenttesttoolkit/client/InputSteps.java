@@ -153,7 +153,9 @@ final class InputSteps {
         fields.put("context", KeyBindings.context(binding));
         if (InputOptions.RELEASE.equals(options.getMode())) {
             // Only this key's hold ends; the others go on.
-            fields.put("wasHeld", String.valueOf(held.release(mc, code)));
+            boolean wasHeld = held.release(mc, code);
+            fields.put("wasHeld", String.valueOf(wasHeld));
+            asked.ended(wasHeld ? options.getName() : null);
             records.finish(mc, asked, "done", null, screen, null, fields);
             return;
         }
@@ -413,7 +415,7 @@ final class InputSteps {
             // below finds none to give up and leaves the mouse as it is.
             forcedFocus.focusLost(mc);
             // The holds' and presses' records first, while their counts are still there to read.
-            held.loseFocus(mc);
+            asked.ended(held.loseFocus(mc));
             KeyBinding.unPressAllKeys();
             mc.setIngameNotInFocus();
             if (mc.gameSettings.pauseOnLostFocus) {

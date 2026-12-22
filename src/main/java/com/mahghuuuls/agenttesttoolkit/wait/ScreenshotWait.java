@@ -76,6 +76,7 @@ public final class ScreenshotWait implements WaitCondition {
             record.add("saved", picture.saved.booleanValue());
             record.add("file", picture.file);
             record.add("frameClientTick", picture.frameClientTick);
+            record.add("screen", picture.screen);
         }
     }
 }

@@ -13,6 +13,7 @@ import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.client.Minecraft;
+import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -169,7 +170,8 @@ public final class ScreenSteps {
         } else if (ScreenOptions.TOOLTIP.equals(step)) {
             tooltip(mc, asked, options);
         } else if (ScreenOptions.HOVER.equals(step)) {
-            hover(mc, options, asked.requestTick(), true, "requestTick", stamp, outcome);
+            hover(mc, options, asked.requestTick(), true, "requestTick", stamp, outcome,
+                    () -> hoverStarted(mc, asked, options));
         } else if (ScreenOptions.POINTER.equals(step)) {
             pointer(mc, options, "requestTick", stamp, outcome);
         } else if (ScreenOptions.TYPE.equals(step)) {
@@ -206,7 +208,8 @@ public final class ScreenSteps {
         if (ScreenOptions.CLICK.equals(options.getStep())) {
             click(mc, options, outcome);
         } else if (ScreenOptions.HOVER.equals(options.getStep())) {
-            hover(mc, options, System.currentTimeMillis(), false, "id", requestId, outcome);
+            // A menu's request is answered once, at the hover's end.
+            hover(mc, options, System.currentTimeMillis(), false, "id", requestId, outcome, () -> { });
         } else if (ScreenOptions.POINTER.equals(options.getStep())) {
             pointer(mc, options, "id", requestId, outcome);
         } else if (ScreenOptions.TYPE.equals(options.getStep())) {
@@ -770,9 +773,10 @@ public final class ScreenSteps {
      * {@code modifierUnavailable}, as a tooltip's are.
      *
      * @param reportPicture whether the picture is a world step's, which a server new enough is told of
+     * @param started       run once the first frame was drawn with the pointer in place
      */
     private void hover(Minecraft mc, ScreenOptions options, long pictureStamp, boolean reportPicture,
-                       String requestKey, String requestValue, final Outcome outcome) {
+                       String requestKey, String requestValue, final Outcome outcome, final Runnable started) {
         GuiScreen open = mc.currentScreen;
         Map<String, String> fields = new LinkedHashMap<String, String>();
         String refusal = ScreenTargets.screenRefusal(hierarchy(open), options.getExpect());
@@ -794,8 +798,33 @@ public final class ScreenSteps {
         endHover(mc);
         final String screenName = PlayerInput.screenName(open);
         hover = HoverStep.start(mc, pointer, open, options, pictureStamp, reportPicture, screenshots,
-                held.focused(), held.focusLosses(), requestKey, requestValue, (result, reason, out) -> outcome.finish(result, reason, screenName,
-                        PlayerInput.screenName(Minecraft.getMinecraft().currentScreen), out));
+                held.focused(), held.focusLosses(), requestKey, requestValue, new HoverStep.Done() {
+                    @Override
+                    public void started() {
+                        started.run();
+                    }
+
+                    @Override
+                    public void finished(String result, String reason, Map<String, String> out) {
+                        outcome.finish(result, reason, screenName,
+                                PlayerInput.screenName(Minecraft.getMinecraft().currentScreen), out);
+                    }
+                });
+    }
+
+    /**
+     * The first answer of a hover in a world, which lets {@code wait=started} go on while the
+     * hover lasts. Only for a server that takes two answers from a hover: an older one drops the
+     * first.
+     */
+    private void hoverStarted(Minecraft mc, Asked asked, ScreenOptions options) {
+        if (!records.serverIsAtLeast(ToolkitChannel.VERSION_1_15_0)) {
+            return;
+        }
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        fields.put("x", String.valueOf(options.getX()));
+        fields.put("y", String.valueOf(options.getY()));
+        records.finish(mc, asked, "started", null, PlayerInput.screenName(mc.currentScreen), null, fields);
     }
 
     /**

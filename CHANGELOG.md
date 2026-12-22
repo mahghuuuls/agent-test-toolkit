@@ -5,6 +5,19 @@
 ### Added
 
 - **A test game that leaves your mouse alone.** With `B:leaveMouseAlone=true` under `client`, the game does not move, hide or hold your mouse on its own, so you can use the computer while a test runs. Click inside the game window to play by hand. The new `MOUSE_POLICY` record says it is on, and every input record says `mouseHeld`.
+- **Wait for a picture from the inbox.** `screenshot <label> wait=done` is answered when the picture is saved, with its `file` and the open `screen`.
+- **Which screen was open.** Every picture's record says `screen`, and `BUNDLE_END` and the result file say `openScreen`, the screen a run left open. A run that is not quiet also says it in one chat line.
+- **Clearer answers.** A client step nobody waited for is answered with `clientReport=notWaited`; a step names the holds it ended in `endedHold`; a request file with a name that is not allowed leaves one record with `reason=badName`; `loadAborted` names `fml.queryResult` when the game was started with it.
+
+### Changed
+
+- **`client hover ... wait=started` goes on as soon as the pointer is in place**, so the next step can act during the hover. Before, it waited for the hover's end. A bundle that judges a tooltip with `item=` must use `wait=done`: with `wait=started` it now goes on before the tooltip is judged, and a wrong or missing one is only in the `HOVER` record.
+
+### Fixed
+
+- **The delay after a nested run counts from its end.** `delayTicks` on the command after `devtool run` counted from the nested run's start, so after a long one the command ran at once. A bundle that relied on this now takes longer.
+- **The guide says when a bundle's commands run**: at the end of a server tick, after the worlds have ticked.
+- **The comment on `client.allowActions`** also names recordings and the body's pose.
 
 ## 1.14.0
 

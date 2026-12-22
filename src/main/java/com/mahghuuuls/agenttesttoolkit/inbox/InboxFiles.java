@@ -73,6 +73,8 @@ public final class InboxFiles {
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
     private final File directory;
+    /** Names of the last listing that end as a request but cannot be one. */
+    private List<String> refusedNames = Collections.emptyList();
 
     public InboxFiles(File directory) {
         this.directory = directory;
@@ -89,9 +91,13 @@ public final class InboxFiles {
         }
     }
 
-    /** Ids of waiting requests, in file-name order. Files with another name are ignored. */
+    /**
+     * Ids of waiting requests, in file-name order. Other files are left alone; those that end as a
+     * request but have a name that cannot be an id are kept for {@link #refusedNames}.
+     */
     public List<String> pendingIds() {
         List<String> ids = new ArrayList<String>();
+        List<String> refused = new ArrayList<String>();
         if (directory == null) {
             return ids;
         }
@@ -109,10 +115,50 @@ public final class InboxFiles {
             String id = name.substring(0, name.length() - REQUEST_SUFFIX.length());
             if (InboxRequest.isValidId(id)) {
                 ids.add(id);
+            } else {
+                refused.add(name);
             }
         }
         Collections.sort(ids);
+        Collections.sort(refused);
+        refusedNames = refused;
         return ids;
+    }
+
+    /**
+     * The file names of the last {@link #pendingIds} that end as a request does but whose name is
+     * not allowed, so nothing will ever read them, in file-name order.
+     */
+    public List<String> refusedNames() {
+        return refusedNames;
+    }
+
+    /**
+     * Which refused names were said already, so each is said once while a folder stays open, and a
+     * folder that fills with them cannot fill the log.
+     */
+    public static final class SaidNames {
+        /** The reason on the record of a file whose name cannot be a request's. */
+        public static final String REASON = "badName";
+        /** The most names said while the folder stays open. */
+        public static final int LIMIT = 100;
+
+        private final java.util.Set<String> said = new java.util.HashSet<String>();
+
+        /** True the first time a name comes, for the first {@link #LIMIT} names. */
+        public synchronized boolean first(String name) {
+            return said.size() < LIMIT && said.add(name);
+        }
+
+        /** Whether the last name taken was the last one that will be said. */
+        public synchronized boolean limitReached() {
+            return said.size() >= LIMIT;
+        }
+
+        /** The folder opens anew. */
+        public synchronized void clear() {
+            said.clear();
+        }
     }
 
     /** A claimed request: its id and its content, or null content when unreadable. */

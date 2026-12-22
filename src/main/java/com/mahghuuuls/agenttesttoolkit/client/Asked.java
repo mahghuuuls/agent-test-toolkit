@@ -35,6 +35,7 @@ final class Asked {
     private String screenshotHide = "";
     /** The step's picture was handed to the screenshot taker, so it will be taken whatever the step answers. */
     private boolean pictureQueued;
+    private String endedHold;
 
     private Asked(PlayerActionRequest action, InputRequest input, ScreenRequest screen, String step, String token,
                   long requestTick, boolean parsed, String forwardedBy) {
@@ -128,6 +129,18 @@ final class Asked {
 
     String screenshotHide() {
         return screenshotHide;
+    }
+
+    /** This step ended these holds or this turn; null for none. Named on the step's first record. */
+    void ended(String names) {
+        endedHold = names;
+    }
+
+    /** What this step ended, given out once, so a step with a start and an end names it at its start. */
+    String takeEnded() {
+        String names = endedHold;
+        endedHold = null;
+        return names;
     }
 
     /** The step's picture was handed to the screenshot taker. */

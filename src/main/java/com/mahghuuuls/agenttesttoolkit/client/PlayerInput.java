@@ -315,7 +315,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         if (asked.ending() == HoldRelease.Ending.ALL_NEXT_ACTION) {
             // Another action starts: the held inputs are released first. The other endings are
             // the step's own, made once it may act.
-            held.endForAction(mc);
+            asked.ended(held.endForAction(mc));
         }
         String screen = screenName(mc.currentScreen);
         if (!ToolkitConfigLoader.get().isClientAllowActions()) {
@@ -427,6 +427,11 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         asked.pictureQueued();
     }
 
+    @Override
+    public boolean serverIsAtLeast(int[] version) {
+        return ToolkitChannel.saidAtLeast(executor.connectedServerVersion(), version);
+    }
+
     /** The key an action presses, or null for one that presses none. */
     private static KeyBinding binding(Minecraft mc, PlayerActionRequest request) {
         if (request.isUse() || (request.isHold() && request.holdsUse())) {
@@ -508,6 +513,11 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         if (asked.delay() > 0) {
             fields.put("delay", String.valueOf(asked.delay()));
         }
+        String ended = asked.takeEnded();
+        if (ended != null) {
+            // Reported only to a 1.15.0 server, which reads it.
+            fields.put("endedHold", ended);
+        }
         fields.put("focus", String.valueOf(Display.isActive()));
         // Beside the window's focus: the game's own, which a mod reading its keys only while the
         // game has focus goes by, and whether the toolkit forced it. Reported only to a 1.13.0
@@ -538,7 +548,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         ToolkitLog.write(record);
         if (mc.getConnection() != null) {
             String serverVersion = executor.connectedServerVersion();
-            ToolkitChannel.sendToServer(new ClientActionReport(asked.step(), result, reason, screen, showing,
+            executor.sendReport(new ClientActionReport(asked.step(), result, reason, screen, showing,
                     asked.token(), asked.requestTick()).withFields(reportedFields(asked.step(), fields, noPicture,
                     serverVersion)));
         }

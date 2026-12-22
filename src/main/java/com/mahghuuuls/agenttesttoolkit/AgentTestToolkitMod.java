@@ -146,6 +146,8 @@ public class AgentTestToolkitMod {
         // Bundle steps that wait on a client's answer read it from here; a player's tokens go when
         // they leave, so a client that comes back never answers one from before.
         com.mahghuuuls.agenttesttoolkit.wait.ClientReports.install();
+        com.mahghuuuls.agenttesttoolkit.wait.OpenScreens.install();
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.wait.OpenScreens.LogoutListener());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.wait.ClientReports.LogoutListener());
         // A 1.10.0 client's report of a requested picture: the server's record, and the waits.
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setReportReceiver(

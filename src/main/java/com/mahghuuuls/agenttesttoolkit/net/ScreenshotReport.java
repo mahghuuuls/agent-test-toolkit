@@ -30,6 +30,8 @@ public final class ScreenshotReport implements IMessage {
     private boolean saved;
     private long frameClientTick;
     private String reason = "";
+    /** The screen open in the captured frame; empty when the client did not say. */
+    private String screen = "";
 
     /** For Forge, which builds the message before reading it. */
     public ScreenshotReport() {
@@ -52,6 +54,20 @@ public final class ScreenshotReport implements IMessage {
     }
 
     /**
+     * With the screen open in the captured frame, or {@code none}. Only for a server that said
+     * hello with 1.15.0 or later: an older one reads no such name.
+     */
+    public ScreenshotReport withScreen(String screen) {
+        this.screen = screen == null ? "" : screen;
+        return this;
+    }
+
+    /** The screen open in the captured frame, or {@code none}; empty when the client did not say. */
+    public String getScreen() {
+        return screen;
+    }
+
+    /**
      * A reason as a report carries it: empty for none, and cut to {@link #MAX_REASON} characters, so
      * a long exception name shortens the reason rather than making the whole report invalid.
      */
@@ -71,7 +87,8 @@ public final class ScreenshotReport implements IMessage {
                 || reason == null || reason.length() > MAX_REASON) {
             return false;
         }
-        return !hasControlCharacter(file) && !hasControlCharacter(reason);
+        return !hasControlCharacter(file) && !hasControlCharacter(reason)
+                && (screen.isEmpty() || OpenScreenReport.isScreenName(screen));
     }
 
     private static boolean hasControlCharacter(String text) {
@@ -126,6 +143,8 @@ public final class ScreenshotReport implements IMessage {
         saved = buf.readBoolean();
         frameClientTick = buf.readLong();
         reason = ByteBufUtils.readUTF8String(buf);
+        // Left out by a client older than 1.15.0, and when there is nothing to say.
+        screen = buf.isReadable() ? ByteBufUtils.readUTF8String(buf) : "";
     }
 
     @Override
@@ -136,6 +155,9 @@ public final class ScreenshotReport implements IMessage {
         buf.writeBoolean(saved);
         buf.writeLong(frameClientTick);
         ByteBufUtils.writeUTF8String(buf, reason);
+        if (!screen.isEmpty()) {
+            ByteBufUtils.writeUTF8String(buf, screen);
+        }
     }
 
     /**

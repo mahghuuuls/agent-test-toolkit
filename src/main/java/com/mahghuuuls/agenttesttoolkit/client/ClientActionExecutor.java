@@ -9,6 +9,7 @@ import com.mahghuuuls.agenttesttoolkit.net.ClientActionRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ClientHello;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiGameOver;
@@ -23,6 +24,7 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.world.storage.WorldSummary;
+import net.minecraftforge.client.event.ClientChatEvent;
 import net.minecraftforge.fml.client.FMLClientHandler;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -349,6 +351,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
      * reads after the leave, so a message only a newer server reads is never sent to another one.
      */
     private volatile String connectedServerVersion;
+    private final OpenScreenTeller openScreen = new OpenScreenTeller();
 
     @Override
     public void serverHello(String version) {
@@ -361,6 +364,37 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
     public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         serverHello = false;
         connectedServerVersion = null;
+    }
+
+    /** Sends a step's report, after the screen that is open now when the server does not know it yet. */
+    void sendReport(ClientActionReport report) {
+        tellOpenScreen();
+        ToolkitChannel.sendToServer(report);
+    }
+
+    /**
+     * The game's chat sends its line first and closes after it. A short run typed there could end
+     * before the server heard of the close, and would name the chat as the screen it left open.
+     * Only for a chat known to close: another may stay open, as the bed's does.
+     * A click on a command's link in the game's chat also sends a line and leaves the chat open: the
+     * server then hears so at this tick's end, so only a run that ends sooner says {@code none}.
+     */
+    @SubscribeEvent
+    public void onChatSent(ClientChatEvent event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.currentScreen != null && closesAfterSending(mc.currentScreen.getClass())) {
+            openScreen.tell(mc.getConnection(), connectedServerVersion, PlayerInput.screenName(null));
+        }
+    }
+
+    /** The game's chat, and the toolkit's own that hides the history, which closes the same way. */
+    static boolean closesAfterSending(Class<?> screen) {
+        return screen == GuiChat.class || screen == HistoryHiddenChat.class;
+    }
+
+    private void tellOpenScreen() {
+        Minecraft mc = Minecraft.getMinecraft();
+        openScreen.tell(mc.getConnection(), connectedServerVersion, PlayerInput.screenName(mc.currentScreen));
     }
 
     /** The version the server of the current connection said hello with; null when it has not. */
@@ -425,7 +459,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 fields.put("leave", LEAVE_PAUSED);
                 fields.put("leaveWaitMs", String.valueOf(done.leaveWaitMs));
             }
-            ToolkitChannel.sendToServer(new ClientActionReport(ClientActionRequest.RECONNECT, "done", null,
+            sendReport(new ClientActionReport(ClientActionRequest.RECONNECT, "done", null,
                     null, null, done.request.getToken(), done.request.getRequestTick())
                     .withFields(serverReadsFields() ? fields : null));
         }
@@ -437,6 +471,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
+        tellOpenScreen();
         // Counted per death screen: a new one, after another death, starts from one.
         if (mc.currentScreen instanceof GuiGameOver && mc.currentScreen == countedScreen) {
             deathScreenTicks++;
@@ -766,7 +801,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 && !(mc.currentScreen instanceof net.minecraftforge.fml.client.GuiOldSaveLoadConfirm)
                 && ++r.idleTicks >= LOAD_ABORT_TICKS) {
             // The world never started, or a Forge startup question was answered with cancel.
-            giveUp(r, "loadAborted");
+            giveUp(r, com.mahghuuuls.agenttesttoolkit.client.menu.MenuChannel.REASON_LOAD_ABORTED);
         } else if (elapsed > deadline + (worldLoading ? WORLD_LOAD_EXTRA_MS : 0L)) {
             giveUp(r, "timeout");
         }
@@ -917,6 +952,8 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 .add("step", ClientActionRequest.RECONNECT)
                 .add("result", "failed")
                 .add("reason", reason)
+                .add("detail", com.mahghuuuls.agenttesttoolkit.client.menu.MenuChannel.REASON_LOAD_ABORTED.equals(reason)
+                        ? com.mahghuuuls.agenttesttoolkit.client.menu.MenuChannel.abortDetail() : null)
                 .add("folder", r.folder)
                 .add("requestTick", r.request.getRequestTick()));
     }
@@ -943,7 +980,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
     private void finish(ClientActionRequest request, String result, String reason, String screen,
                         String showing, java.util.Map<String, String> fields) {
         record(request, result, reason, screen, showing, fields);
-        ToolkitChannel.sendToServer(new ClientActionReport(
+        sendReport(new ClientActionReport(
                 request.getStep(), result, reason, screen, showing, null, request.getRequestTick())
                 .withFields(serverReadsFields() ? fields : null));
     }

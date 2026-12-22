@@ -39,6 +39,9 @@ final class HeldInputs {
                     Map<String, String> fields);
 
         void screenshotAfter(Asked asked, Map<String, String> fields);
+
+        /** Whether the connected server said hello with this version or a later one. */
+        boolean serverIsAtLeast(int[] version);
     }
 
     static final String ROUTE_BINDING = "binding";
@@ -300,14 +303,33 @@ final class HeldInputs {
     /**
      * Another action is taken: every hold and the turn end as the next action, unless the
      * player left, died, a screen opened or focus was lost first.
+     *
+     * @return what ended, by {@link #running}
      */
-    void endForAction(Minecraft mc) {
+    String endForAction(Minecraft mc) {
+        String ended = running();
         for (Hold hold : new ArrayList<Hold>(holds.values())) {
             advanceHold(mc, hold, true, false);
         }
         if (turn != null) {
             advanceTurn(mc, true, false);
         }
+        return ended;
+    }
+
+    /**
+     * The holds and the turn under way, each hold by its binding's name and the turn as
+     * {@code look}, separated by commas; null when there is none.
+     */
+    private String running() {
+        List<String> names = new ArrayList<String>();
+        for (Hold hold : holds.values()) {
+            names.add(hold.binding.getKeyDescription());
+        }
+        if (turn != null) {
+            names.add("look");
+        }
+        return HoldRelease.endedNames(names);
     }
 
     /** Ends the hold of one key as released; false when none was running. */
@@ -324,8 +346,11 @@ final class HeldInputs {
      * {@code client focus lost}: the game counts as without focus until it takes focus again;
      * every hold and the turn end as a loss of focus, and every press, queued click and queued
      * key-up is let go or cancelled now.
+     *
+     * @return the holds and the turn that ended, by {@link #running}
      */
-    void loseFocus(Minecraft mc) {
+    String loseFocus(Minecraft mc) {
+        String ended = running();
         focusLost = true;
         focusLosses++;
         for (Hold hold : new ArrayList<Hold>(holds.values())) {
@@ -342,6 +367,7 @@ final class HeldInputs {
                 perform(mc, input, act, PlayerActionGate.REASON_NO_FOCUS);
             }
         }
+        return ended;
     }
 
     /** {@code client focus gained}: the game has its focus again. */

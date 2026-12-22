@@ -57,6 +57,15 @@ public final class InboxResult {
         return new InboxResult(request, DONE, null);
     }
 
+    /**
+     * The success of a client step that nothing waited for: the step was sent, and what the client
+     * did with it is not known here. Said in the answer, so {@code done} is not read as the
+     * client's word.
+     */
+    public static InboxResult sentToClient(InboxRequest request) {
+        return done(request).with("clientReport", "notWaited");
+    }
+
     public static InboxResult failed(InboxRequest request, String reason) {
         return new InboxResult(request, FAILED, reason);
     }

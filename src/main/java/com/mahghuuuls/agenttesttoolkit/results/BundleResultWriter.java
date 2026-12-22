@@ -124,6 +124,7 @@ public final class BundleResultWriter {
                     // Why the run was cut off, such as operatorDied, as the end record says.
                     copy(root, fields, "reason");
                     copy(root, fields, "discardedOnServerStop");
+                    copy(root, fields, "openScreen");
                     break;
                 case ASSERT:
                     assertions.add(object(fields));

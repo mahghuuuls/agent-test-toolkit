@@ -63,6 +63,11 @@ public final class ToolkitChannel {
         void receive(EntityPlayerMP player, PictureReport report);
     }
 
+    /** What the server does with the class of a client's open screen. Server thread, player online. */
+    public interface OpenScreenReceiver {
+        void receive(java.util.UUID player, String screen);
+    }
+
     /** What the client does with a notice. Installed only on a client. Network thread. */
     public interface NoticeReceiver {
         void receive(ToolkitNotice notice);
@@ -80,6 +85,7 @@ public final class ToolkitChannel {
 
     private static volatile SimpleNetworkWrapper channel;
     private static volatile ReportReceiver reportReceiver;
+    private static volatile OpenScreenReceiver openScreenReceiver;
     private static volatile NoticeReceiver noticeReceiver;
     private static volatile ClientReceiver receiver;
     private static volatile ActionReceiver actionReceiver;
@@ -111,6 +117,7 @@ public final class ToolkitChannel {
         wrapper.registerMessage(new LogWatchRequest.Handler(), LogWatchRequest.class, 12, Side.CLIENT);
         wrapper.registerMessage(new LogWatchReport.Handler(), LogWatchReport.class, 13, Side.SERVER);
         wrapper.registerMessage(new PictureReport.Handler(), PictureReport.class, 14, Side.SERVER);
+        wrapper.registerMessage(new OpenScreenReport.Handler(), OpenScreenReport.class, 15, Side.SERVER);
         channel = wrapper;
     }
 
@@ -120,6 +127,14 @@ public final class ToolkitChannel {
 
     static ReportReceiver reportReceiver() {
         return reportReceiver;
+    }
+
+    public static void setOpenScreenReceiver(OpenScreenReceiver receiver) {
+        openScreenReceiver = receiver;
+    }
+
+    static OpenScreenReceiver openScreenReceiver() {
+        return openScreenReceiver;
     }
 
     public static void setNoticeReceiver(NoticeReceiver receiver) {
@@ -296,7 +311,11 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_14_0 = {1, 14, 0};
 
-    /** 1.15.0: a server that reads whether the game held the person's mouse during an input step. */
+    /**
+     * 1.15.0: a server that reads whether the game held the person's mouse and which holds a step
+     * ended, that takes a hover's first answer as its start rather than its end, and that keeps the
+     * class of the client's open screen.
+     */
     public static final int[] VERSION_1_15_0 = {1, 15, 0};
 
     /** Whether a client or server that said hello with this version is at least that version; null is no hello. */

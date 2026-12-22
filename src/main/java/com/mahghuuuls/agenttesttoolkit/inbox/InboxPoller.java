@@ -16,6 +16,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.io.File;
+import java.util.List;
 
 /**
  * Reads the inboxes twice a second while they are open, on the server thread.
@@ -171,7 +172,7 @@ public final class InboxPoller {
      * @return the number refused
      */
     public static int refuseLeftovers(Inbox inbox, InboxFiles files, RecordContext.Snapshot context) {
-        inbox.forgetDuplicates();
+        inbox.forgetReported();
         int refused = 0;
         for (String id : files.pendingIds()) {
             InboxFiles.Claim claim = files.claim(id);
@@ -217,7 +218,9 @@ public final class InboxPoller {
             return 0;
         }
         int claimed = 0;
-        for (String id : files.pendingIds()) {
+        List<String> pending = files.pendingIds();
+        reportRefusedNames(inbox, context, files);
+        for (String id : pending) {
             if (!rules.takeNext()) {
                 break;
             }
@@ -263,6 +266,27 @@ public final class InboxPoller {
             }
         }
         return claimed;
+    }
+
+    /**
+     * Says once per opening that a file waits here which is no request, since its name is not
+     * allowed: without a word, its writer would wait for an answer that never comes. The file is
+     * not read, moved or deleted.
+     */
+    private static void reportRefusedNames(Inbox inbox, RecordContext.Snapshot context, InboxFiles files) {
+        for (String name : files.refusedNames()) {
+            if (!inbox.refusedNames().first(name)) {
+                continue;
+            }
+            LogRecord record = RecordContext.stamp(LogRecord.of(EventType.INBOX), context);
+            SessionStamp.apply(record);
+            record.add("action", "ignored");
+            record.add("file", name);
+            record.add("reason", InboxFiles.SaidNames.REASON);
+            record.add("limitReached", inbox.refusedNames().limitReached() ? "true" : null);
+            record.add("inbox", inbox.kind());
+            ToolkitLog.write(record);
+        }
     }
 
     /**

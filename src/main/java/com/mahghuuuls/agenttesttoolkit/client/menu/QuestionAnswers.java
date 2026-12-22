@@ -14,6 +14,9 @@ import java.util.List;
  */
 final class QuestionAnswers {
 
+    /** Forge's launch setting that answers its startup questions before any screen shows. */
+    private static final String LAUNCH_SETTING = "fml.queryResult";
+
     /** The answer recorded for a notice, which has only one button. */
     static final String ACKNOWLEDGED = "acknowledged";
 
@@ -101,5 +104,20 @@ final class QuestionAnswers {
             onQuestion = null;
         }
         return decision.ends();
+    }
+
+    /**
+     * Forge's launch setting with its value, for a world that did not start: the setting may have
+     * answered a question nobody saw. Null when the game was started without it.
+     *
+     * @param value the setting's value now; null when it is not set
+     */
+    static String launchSetting(String value) {
+        return value == null || value.isEmpty() ? null : LAUNCH_SETTING + "=" + value;
+    }
+
+    /** The same, read from this game's start. */
+    static String launchSetting() {
+        return launchSetting(System.getProperty(LAUNCH_SETTING));
     }
 }

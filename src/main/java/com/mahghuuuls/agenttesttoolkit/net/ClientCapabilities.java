@@ -282,7 +282,7 @@ public final class ClientCapabilities {
             if (waiting == null || report.getToken().isEmpty()) {
                 return null;
             }
-            // A hold answers twice: when the input goes down, and when it is released.
+            // Such as a hold: when the input goes down, and when it is released.
             boolean started = "started".equals(report.getResult());
             if (started && !answersTwice(report.getStep())) {
                 return null;
@@ -313,13 +313,15 @@ public final class ClientCapabilities {
 
     /**
      * A step that may answer {@code started} before its final answer: a held input, which answers
-     * as it goes down and as it is released. A player action's hold, a key's hold, and a turn of
-     * the view spread over ticks.
+     * as it goes down and as it is released, or a hover, which from 1.15.0 also answers once its
+     * pointer is in place. A player action's hold, a key's hold, a turn of the view spread over
+     * ticks, and a hover.
      */
     static boolean answersTwice(String step) {
         return com.mahghuuuls.agenttesttoolkit.inbox.PlayerActionOptions.HOLD.equals(step)
                 || com.mahghuuuls.agenttesttoolkit.inbox.InputOptions.KEY.equals(step)
-                || com.mahghuuuls.agenttesttoolkit.inbox.InputOptions.LOOK.equals(step);
+                || com.mahghuuuls.agenttesttoolkit.inbox.InputOptions.LOOK.equals(step)
+                || com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions.HOVER.equals(step);
     }
 
     /**
