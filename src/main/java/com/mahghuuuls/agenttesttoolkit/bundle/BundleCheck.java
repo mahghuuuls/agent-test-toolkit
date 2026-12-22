@@ -358,6 +358,10 @@ public final class BundleCheck {
             BundleDefinition child = bundles.apply(name);
             if (child == null) {
                 add(now.reloaded ? Kind.POSSIBLE : Kind.PROBLEM, REASON_UNKNOWN_BUNDLE, name);
+                if (runs && now.reloaded) {
+                    // It may be loaded now, and do anything.
+                    now.forget();
+                }
                 return;
             }
             if (!runs) {
@@ -365,7 +369,8 @@ public final class BundleCheck {
             }
             String refused = stack.rejectionReason(child.getName());
             if (refused != null) {
-                add(now.reloaded ? Kind.POSSIBLE : Kind.PROBLEM, REASON_NESTING, refused);
+                // By the names of the runs under way, which a reload does not change.
+                add(Kind.PROBLEM, REASON_NESTING, refused);
                 return;
             }
             boolean mayDiffer = now.reloaded;

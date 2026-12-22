@@ -36,6 +36,8 @@ final class InputLine {
         int dx;
         int dy;
         boolean hidden;
+        /** A binding without a key, which only the toolkit can press. */
+        boolean unbound;
     }
 
     /** What a tick's line says. */
@@ -83,6 +85,15 @@ final class InputLine {
         event.text = down ? "press" : "release";
         event.name = name;
         event.binding = binding;
+        keys.add(event);
+    }
+
+    /** The toolkit pressed or let go a binding that has no key: written with the binding's name, which nobody typed. */
+    void unboundKey(boolean down, String binding, long stamp, double millis, boolean inScreen) {
+        Event event = event(stamp, true, millis, inScreen);
+        event.unbound = true;
+        event.down = down;
+        event.text = (down ? "press " : "release ") + binding;
         keys.add(event);
     }
 
@@ -137,6 +148,10 @@ final class InputLine {
         boolean[] keyNamed = new boolean[keys.size()];
         for (int i = 0; i < keyNamed.length; i++) {
             Event key = keys.get(i);
+            if (key.unbound) {
+                beforeScreen &= !key.down;
+                continue;
+            }
             boolean hidden = key.inScreen || (opened && !beforeScreen);
             beforeScreen &= !key.down;
             keyNamed[i] = naming.shows(key.keyCode, key.down, hidden);

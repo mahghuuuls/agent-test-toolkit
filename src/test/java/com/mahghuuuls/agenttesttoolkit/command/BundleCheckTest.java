@@ -268,6 +268,18 @@ class BundleCheckTest {
     }
 
     @Test
+    @DisplayName("after a reload, a bundle that is not loaded yet may start a session; one that runs itself still fails")
+    void newBundleAfterReload() throws Exception {
+        assertEquals(list("possible 1 unknownBundle fresh", "possible 2 noSession"),
+                found("devtool reload", "devtool run fresh", "devtool fixture claim pig @e[type=pig]"));
+        load("{" + bundle("a", "devtool reload", "devtool run a") + "}");
+        List<String> said = said(check("a"));
+        assertTrue(said.get(0).startsWith("problem 1 nestingRefused"), said.toString());
+        assertEquals(list("problem 0 unknownBundle nope", "problem 1 noSession"),
+                found("devtool run nope", "devtool fixture claim pig @e[type=pig]"), "nothing was loaded again");
+    }
+
+    @Test
     @DisplayName("a label that may be too long does not hide a named client that is too old; a detail names the placeholder")
     void placeholderKeepsOtherFindings() throws Exception {
         session = true;

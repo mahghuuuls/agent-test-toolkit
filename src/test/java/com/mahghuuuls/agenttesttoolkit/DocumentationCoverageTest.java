@@ -392,7 +392,19 @@ class DocumentationCoverageTest {
 
     private static final String[] COUNT_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven",
             "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
-            "eighteen", "nineteen", "twenty"};
+            "eighteen", "nineteen", "twenty", "twenty-one"};
+
+    @Test
+    @DisplayName("the 1.15.0 recipes: the mouse setting, a picture of two players, a bundle check and two worlds in one launch")
+    void backlogRecipesDocumented() throws IOException {
+        String examples = workedExamples(read(new File("AGENTS.md")));
+        String recipes = examples.substring(examples.indexOf("### U. "));
+        for (String needed : new String[] {"B:leaveMouseAlone=true", "MOUSE_POLICY side=CLIENT action=installed",
+                "\"devtool screenshots duel 10 Alex@180,0,4 Bobby hide=hud\"", "SCREENSHOT_GROUP label=duel",
+                "check my_long_test", "reason=noSession", "3.req    leave", "step=leave leftWorld=true saved=true"}) {
+            assertTrue(recipes.contains(needed), "example U shows " + needed);
+        }
+    }
 
     @Test
     @DisplayName("README.md counts the worked examples AGENTS.md has")

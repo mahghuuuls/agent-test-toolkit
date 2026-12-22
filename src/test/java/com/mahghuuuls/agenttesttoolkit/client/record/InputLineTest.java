@@ -95,6 +95,17 @@ class InputLineTest {
     }
 
     @Test
+    @DisplayName("a binding without a key that the toolkit pressed is named, also when a screen opens: no person typed it")
+    void bindingWithoutKey() {
+        line.unboundKey(true, "key.mod.wheel", 3 * MS, 3, false);
+        key(Keyboard.KEY_T, true, 4, false);
+        line.unboundKey(false, "key.mod.wheel", 5 * MS, 5, true);
+        key(Keyboard.KEY_J, true, 6, true);
+        assertEquals("3.00 toolkit press key.mod.wheel; 4.00 press typed; 5.00 toolkit release key.mod.wheel; 6.00 press typed",
+                end(false, true).events);
+    }
+
+    @Test
     @DisplayName("a library clock below zero still sorts")
     void negativeClock() {
         line.move(1, 0, -4 * MS, false, 1, false);

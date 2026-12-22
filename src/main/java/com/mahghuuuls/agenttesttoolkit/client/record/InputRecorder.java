@@ -139,8 +139,7 @@ final class InputRecorder implements Recorder, ToolkitEvents.Direct {
     @Override
     public void pressedWithoutKey(String binding, boolean down) {
         long now = System.nanoTime();
-        line.key(0, keyName(0), down, binding, now, true, clock.millis(now, true, now),
-                Minecraft.getMinecraft().currentScreen != null);
+        line.unboundKey(down, binding, now, clock.millis(now, true, now), Minecraft.getMinecraft().currentScreen != null);
     }
 
     private void key(int keyCode, boolean down, long stamp, boolean inScreen, boolean acts) {

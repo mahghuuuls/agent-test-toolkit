@@ -13,6 +13,7 @@
 - **Check a bundle before you run it.** `devtool bundle check <name>` reads a bundle and the bundles it runs, without running anything, and writes a `BUNDLE_CHECK` record for each command that would fail as written, may fail, or was not checked. A missing session at command 138 is found before the first command runs.
 - **Go back to the title screen.** `leave` on the client request channel leaves the world and keeps the game open, so one launch can test several worlds.
 - **Clearer answers.** A client step nobody waited for is answered with `clientReport=notWaited`; a step names the holds it ended in `endedHold`; a request file with a name that is not allowed leaves one record with `reason=badName`; `loadAborted` names `fml.queryResult` when the game was started with it.
+- **Four new record types**, `MOUSE_POLICY`, `SCREENSHOT_GROUP`, `SCREENSHOT_GROUP_PLAYER` and `BUNDLE_CHECK`, for 91 in total.
 
 ### Changed
 
@@ -23,6 +24,12 @@
 - **The delay after a nested run counts from its end.** `delayTicks` on the command after `devtool run` counted from the nested run's start, so after a long one the command ran at once. A bundle that relied on this now takes longer.
 - **The guide says when a bundle's commands run**: at the end of a server tick, after the worlds have ticked.
 - **The comment on `client.allowActions`** also names recordings and the body's pose.
+
+### Compatibility
+
+- **An older client on a 1.15.0 server** keeps working. `client body` needs a 1.15.0 client and is refused at once for an older one. A 1.14.0 client refuses a key without a button as before (`unbound`), and a `hover ... wait=started` waits for its end. `screenshots` works with a client that reports its pictures, from 1.10.0, and needs 1.14.0 for a camera.
+- **A 1.15.0 client on an older server** keeps working; `openScreen` and the other new answers are written by a 1.15.0 server only.
+- No key, record type or reason was removed or renamed.
 
 ## 1.14.0
 
