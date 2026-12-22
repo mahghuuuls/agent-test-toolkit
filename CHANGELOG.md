@@ -4,10 +4,10 @@
 
 ### Added
 
-- **A test game that leaves your mouse alone.** With `B:leaveMouseAlone=true` under `client`, the game does not move, hide or hold your mouse on its own, so you can use the computer while a test runs. Click inside the game window to play by hand. The new `MOUSE_POLICY` record says it is on, and every input record says `mouseHeld`.
+- **A test game that leaves your mouse alone.** With `B:leaveMouseAlone=true` under `client`, the game does not move, hide or hold your mouse on its own, so you can use the computer while a test runs. Click inside the game window to play by hand. It is off by default and read at game start. Tested on Windows; on macOS the game can still take the mouse. A picture of an open screen can differ with it on: send `client pointer park` before the picture, with the screen open. The new `MOUSE_POLICY` record says it is on, and every input record says `mouseHeld`.
 - **Wait for a picture from the inbox.** `screenshot <label> wait=done` is answered when the picture is saved, with its `file` and the open `screen`.
 - **Which screen was open.** Every picture's record says `screen`, and `BUNDLE_END` and the result file say `openScreen`, the screen a run left open. A run that is not quiet also says it in one chat line.
-- **Pictures of several players with one command.** `devtool screenshots <label> <delayTicks> <player>[@<yaw>,<pitch>,<distance>] ...` asks up to 8 players' clients in the same tick, waits for all of them, and writes one `SCREENSHOT_GROUP` record that says which were saved, failed, left or late.
+- **Pictures of several players with one command.** `devtool screenshots <label> <delayTicks> <player>[@<yaw>,<pitch>,<distance>] ...` asks up to 8 players' clients in the same tick. In a bundle or the inbox it waits for all of them and writes one `SCREENSHOT_GROUP` record that says which were saved, failed, left or late.
 - **Turn a player's body.** `devtool client body <yaw> [of=<player>]` sets the direction your client draws a body in, at once, and `POSE` says `bodyYaw` and `headYaw`.
 - **Press a key that has no button.** `client key` presses and holds a mod's binding that has no key, and never gives it one, so your controls stay as they are.
 - **Check a bundle before you run it.** `devtool bundle check <name>` reads a bundle and the bundles it runs, without running anything, and writes a `BUNDLE_CHECK` record for each command that would fail as written, may fail, or was not checked. A missing session at command 138 is found before the first command runs.
@@ -17,7 +17,8 @@
 
 ### Changed
 
-- **`client hover ... wait=started` goes on as soon as the pointer is in place**, so the next step can act during the hover. Before, it waited for the hover's end. A bundle that judges a tooltip with `item=` must use `wait=done`: with `wait=started` it now goes on before the tooltip is judged, and a wrong or missing one is only in the `HOVER` record.
+- **`client hover ... wait=started` goes on as soon as the pointer is in place**, so the next step can act during the hover. Before, it waited for the hover's end. A bundle that judges a tooltip with `item=` must use `wait=done`: with `wait=started` it now goes on before the tooltip is judged, and a wrong or missing one is only in the `HOVER` record. Use `wait=done` with `screenshot=` too: the picture is taken at the hover's end, and a next step that moves the pointer or changes the screen ends the hover before it.
+- **A new icon**: a red toolbox with a check mark.
 
 ### Fixed
 

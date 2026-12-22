@@ -151,6 +151,14 @@ The first counts the pixels of one colour in the part of the HUD where the heart
 
 NBT goes to the log, bounded by a configurable limit, and truncation is always reported along with the original length.
 
+From 1.15.0 one command takes a picture in the games of up to 8 players, asked in the same tick, each with its own camera if you want:
+
+```
+/devtool screenshots duel 0 PlayerA@180,0,4 PlayerB@0,0,4 hide=hud
+```
+
+In a bundle or an inbox request it waits for all of them, and its `SCREENSHOT_GROUP` record says which pictures were saved, failed or missing, and how many ticks lie between them.
+
 ### Client actions
 
 ```
@@ -161,6 +169,8 @@ NBT goes to the log, bounded by a configurable limit, and truncation is always r
 ```
 
 Four steps you used to do by hand: leave the world and come back to the same place, press Respawn on the death screen, close the open screen, close the game. They act on your own client, and only when it has the toolkit and allows it with `B:allowActions=true` under `client`. Off by default. From 1.11.0 `devtool client for <player> <step>` sends one step, these or the player actions below, to another online player's client instead, which acts only under its own `allowActions`.
+
+**Using your computer while a test runs.** From 1.15.0, with `B:leaveMouseAlone=true` under `client`, the game does not move, hide or hold your mouse on its own. The window can still open in front. Click inside the game window to play by hand. Turn it off to test a mod that reads the mouse itself. Tested on Windows; on macOS the game can still take the mouse.
 
 ### Player actions
 
@@ -186,6 +196,8 @@ From 1.12.0 the server can also hold a player at a place for a time (`devtool ho
 
 From 1.13.0 `devtool hurt` hits one living entity once with a set amount and one of 20 vanilla damage sources, and its `HURT` record says whether the game took the hit, with the health before and after. `inspect player` gives the ticks left of the game's protection after a join or respawn.
 
+From 1.15.0 `client key` also presses and holds a mod's key binding that has no key assigned, without giving it one, so your controls stay as they are. It does not reach a screen that is open.
+
 ### Recordings
 
 ```
@@ -194,13 +206,15 @@ From 1.13.0 `devtool hurt` hits one living entity once with a set amount and one
 /devtool client record off
 ```
 
-From 1.14.0, your client can record what only a client knows: `input` (your keys, mouse and the target of each attack and use, for a test you play by hand), `sounds`, `particles`, `camera` (the angles as mods left them and as drawn) and `frames` (one record with the frame times). Each recording ends by itself, after 60 seconds if you give no time, and only reads. What you type in a screen is never recorded, only that something was typed, and a chat line says when an input recording starts and ends. `devtool client pose` writes the angles of the head, body, arms and legs a player was drawn with.
+From 1.14.0, your client can record what only a client knows: `input` (your keys, mouse and the target of each attack and use, for a test you play by hand), `sounds`, `particles`, `camera` (the angles as mods left them and as drawn) and `frames` (one record with the frame times). Each recording ends by itself, after 60 seconds if you give no time, and only reads. What you type in a screen is never recorded, only that something was typed, and a chat line says when an input recording starts and ends. `devtool client pose` writes the angles of the head, body, arms and legs a player was drawn with, and from 1.15.0 `devtool client body <yaw>` turns the body first, so two pictures show it the same way.
 
 The records are in the client's `latest.log`, and the steps need `B:allowActions=true` under `client`, as the client actions do.
 
 ### Client request channel
 
 At the title screen no server runs, so nothing above can reach the game. With `B:requestChannel=true` under `client`, your client reads small request files from `config/devtool/client-inbox/` and acts on them: create a single-player world with the settings the Create New World screen offers, open a save (reporting or answering a question the world asks as it opens), connect to a server on your own computer or local network, quit, list or picture the screen on show, picture a mod's entry in the Mods list, or, while a menu or a book pauses single player, close it. From 1.11.0 it also hovers, parks the pointer, clicks, types and opens a mod's config screen at a menu; while a screen pauses single player, it lists, pictures, hovers, clicks and types in that screen; and its `quit` also leaves a world and then closes the game. From 1.13.0 `create`, `open` and `connect` answer only once the client is in the world with no joining screen open. A create never replaces an existing save, and a connect never goes anywhere outside your own network. Off by default; with it on, it listens from game start, with no click. Together with the inbox opening at your own join, an AI assistant can run a whole test from the title screen to closing the game while you only launch it.
+
+From 1.15.0 its `leave` goes back to the title screen and keeps the game open, so one launch can test several worlds.
 
 ### Sessions and marks
 
@@ -225,7 +239,7 @@ Put a mark before each step you ask a human to perform. Then a missing record me
 
 ## Configuration
 
-`config/devtool/devtool.cfg`. Arena defaults and construction block, the NBT truncation limit, whether a bundle runs when an operator joins, whether spawn logging includes dropped items (from 1.12.0 also for removals and cancelled joins), whether removal logging includes chunk unloads (from 1.12.0), whether the command inbox may be opened, whether a dedicated server opens its server inbox (`inbox.serverInbox`, from 1.12.0) or a single-player world does (`inbox.serverInboxSinglePlayer`, from 1.14.0), whether it opens by itself at your own join, and how long it waits for you across a reconnect, whether your client allows client actions, whether it reads client request channel requests, and optional client defaults: brightness, music, master, weather, hostile, friendly and ambient volume, keeping the game running when its window loses focus, and dismissing the tutorial's hints; whether a development dedicated server gives you operator rights at your own join from the same game folder, whether your client hides the chat history (from 1.10.0; the "Toggle chat history" key, unbound by default, switches it while the game runs), and whether your client records Forge's HUD heights (`client.hudHeights`, from 1.12.0), and whether the game leaves your mouse alone while a test runs (`client.leaveMouseAlone`, from 1.15.0).
+`config/devtool/devtool.cfg`. Arena defaults and construction block, the NBT truncation limit, whether a bundle runs when an operator joins, whether spawn logging includes dropped items (from 1.12.0 also for removals and cancelled joins), whether removal logging includes chunk unloads (from 1.12.0), whether the command inbox may be opened, whether a dedicated server opens its server inbox (`inbox.serverInbox`, from 1.12.0) or a single-player world does (`inbox.serverInboxSinglePlayer`, from 1.14.0), whether it opens by itself at your own join, and how long it waits for you across a reconnect, whether your client allows client actions, whether it reads client request channel requests, and optional client defaults: brightness, music, master, weather, hostile, friendly and ambient volume, keeping the game running when its window loses focus, and dismissing the tutorial's hints; whether a development dedicated server gives you operator rights at your own join from the same game folder, whether your client hides the chat history (from 1.10.0; the "Toggle chat history" key, unbound by default, switches it while the game runs), whether your client records Forge's HUD heights (`client.hudHeights`, from 1.12.0), and whether the game leaves your mouse alone while a test runs (`client.leaveMouseAlone`, from 1.15.0).
 
 Everything that could change your world or your settings without being asked is off until you turn it on.
 
