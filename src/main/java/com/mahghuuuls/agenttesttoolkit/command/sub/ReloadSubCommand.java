@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleRegistry;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
@@ -110,6 +111,11 @@ public final class ReloadSubCommand implements SubCommand {
     @Override
     public boolean requiresPlayer() {
         return false;
+    }
+
+    @Override
+    public LineNeeds needs(String[] args) {
+        return LineNeeds.right().reloadsBundles();
     }
 
     @Override

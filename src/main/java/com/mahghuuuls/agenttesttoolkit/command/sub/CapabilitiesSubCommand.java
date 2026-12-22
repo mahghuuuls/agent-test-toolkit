@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.Tags;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.env.Capabilities;
@@ -53,6 +54,11 @@ public final class CapabilitiesSubCommand implements SubCommand {
     @Override
     public boolean requiresPlayer() {
         return false;
+    }
+
+    @Override
+    public LineNeeds needs(String[] args) {
+        return LineNeeds.right();
     }
 
     @Override

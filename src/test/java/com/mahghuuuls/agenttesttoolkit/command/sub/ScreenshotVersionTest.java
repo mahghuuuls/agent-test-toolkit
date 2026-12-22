@@ -47,6 +47,23 @@ class ScreenshotVersionTest {
     }
 
     @Test
+    @DisplayName("a refused label is written as an ERROR; a wrong option beside it is only the usage")
+    void labelRefusal() {
+        ToolkitLog.startCaptureForTesting();
+        try {
+            assertThrows(CommandException.class, () -> new ScreenshotSubCommand().execute(null, null, new String[] {"a.b"}));
+            assertEquals(1, ToolkitLog.capturedForTesting().size());
+            assertTrue(ToolkitLog.capturedForTesting().get(0).contains("message=\"Screenshot label refused\" detail=a.b"),
+                    ToolkitLog.capturedForTesting().get(0));
+            assertThrows(WrongUsageException.class,
+                    () -> new ScreenshotSubCommand().execute(null, null, new String[] {"a.b", "hide=nope"}));
+            assertEquals(1, ToolkitLog.capturedForTesting().size());
+        } finally {
+            ToolkitLog.stopCaptureForTesting();
+        }
+    }
+
+    @Test
     @DisplayName("hide and the options are read in any order, each once, after the positional words")
     void words() {
         // A label that is refused shows that every word after it was read.

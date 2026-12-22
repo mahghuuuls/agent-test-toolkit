@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
@@ -37,6 +38,17 @@ public interface SubCommand {
      * @param args arguments after the subcommand name
      */
     void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException;
+
+    /**
+     * What a line with these words needs and changes, for the check of a bundle. Reads the words with
+     * the same reader {@link #execute} uses, and touches nothing. A command that does not answer is
+     * listed by the check as not read.
+     *
+     * @param args arguments after the subcommand name
+     */
+    default LineNeeds needs(String[] args) {
+        return LineNeeds.wordsNotRead();
+    }
 
     /** Tab completion for this subcommand's own arguments. */
     default List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args) {

@@ -302,6 +302,11 @@ final class ClientRequestGate {
         return judged && !atLeast(facts.helloVersion, needed);
     }
 
+    /** Whether a client that said hello with this version is too old for the step. */
+    static boolean needsNewer(Step step, String helloVersion) {
+        return !atLeast(helloVersion, neededVersion(step));
+    }
+
     /**
      * Whether a dead player cannot take this step. Choosing a slot, opening the inventory,
      * listing the bindings, the camera view and describing the screen are sent to a dead player.

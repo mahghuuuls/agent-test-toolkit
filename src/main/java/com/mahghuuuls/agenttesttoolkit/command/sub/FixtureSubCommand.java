@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.fixture.FixtureLookup;
@@ -55,6 +56,7 @@ import java.util.Locale;
  */
 public final class FixtureSubCommand implements SubCommand {
 
+    private static final String ALL = "all";
     private static final List<String> ACTIONS = Arrays.asList("claim", "list", "clear", "release");
 
     @Override
@@ -78,6 +80,20 @@ public final class FixtureSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        LineNeeds needs = WordCheck.of(args, () -> checkWords(args)).needsSession();
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (args.length < 2 || ALL.equalsIgnoreCase(args[1]) && !"claim".equals(action)) {
+            return "release".equals(action) ? needs.mayForgetAll() : needs.mayFindAll();
+        }
+        if ("claim".equals(action)) {
+            return needs.claims(args[1]);
+        }
+        return "release".equals(action) ? needs.usesFixture(args[1]).mayForget(args[1]) 
+                : needs.usesFixture(args[1]).mayFind(args[1]);
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
         if (args.length == 0) {
@@ -88,6 +104,7 @@ public final class FixtureSubCommand implements SubCommand {
             throw new CommandException("[DevToolkit] No active session. Fixtures belong to a session: run "
                     + com.mahghuuuls.agenttesttoolkit.command.StatePlaceholderSource.SESSION_START + " first.");
         }
+        checkWords(args);
         String action = args[0].toLowerCase(Locale.ROOT);
         if ("claim".equals(action)) {
             claim(server, sender, session, args);
@@ -95,22 +112,39 @@ public final class FixtureSubCommand implements SubCommand {
             list(server, sender, session);
         } else if ("clear".equals(action)) {
             clear(server, sender, session, args);
-        } else if ("release".equals(action)) {
-            release(server, sender, session, args);
         } else {
+            release(server, sender, session, args);
+        }
+    }
+
+    private void checkWords(String[] args) throws CommandException {
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (!ACTIONS.contains(action)) {
             throw new WrongUsageException("/devtool " + getUsage());
         }
+        if ("claim".equals(action)) {
+            if (args.length < 3) {
+                throw new WrongUsageException("/devtool fixture claim <handle> <selector|uuid|entityId>");
+            }
+            if (!FixtureTags.isHandleSafe(args[1])) {
+                throw new CommandException("[DevToolkit] A handle uses only letters, digits, _ and -: " + args[1]);
+            }
+        }
+        if ("clear".equals(action) && (args.length < 2 || (args.length > 2 && !isStrict(args)))) {
+            throw new WrongUsageException("/devtool fixture clear <handle|all> [strict]");
+        }
+        if ("release".equals(action) && args.length < 2) {
+            throw new WrongUsageException("/devtool fixture release <handle|all>");
+        }
+    }
+
+    private static boolean isStrict(String[] args) {
+        return args.length == 3 && STRICT.equals(args[2].toLowerCase(Locale.ROOT));
     }
 
     private void claim(MinecraftServer server, ICommandSender sender, DiagnosticSession session,
                        String[] args) throws CommandException {
-        if (args.length < 3) {
-            throw new WrongUsageException("/devtool fixture claim <handle> <selector|uuid|entityId>");
-        }
         String handle = args[1];
-        if (!FixtureTags.isHandleSafe(handle)) {
-            throw new CommandException("[DevToolkit] A handle uses only letters, digits, _ and -: " + handle);
-        }
         Entity entity = EntityTarget.requireExactlyOne(server, sender, args[2]);
         if (entity instanceof EntityPlayer) {
             throw new CommandException("[DevToolkit] A player cannot be a fixture.");
@@ -271,10 +305,7 @@ public final class FixtureSubCommand implements SubCommand {
 
     private void clear(MinecraftServer server, ICommandSender sender, DiagnosticSession session,
                        String[] args) throws CommandException {
-        boolean strict = args.length == 3 && STRICT.equals(args[2].toLowerCase(Locale.ROOT));
-        if (args.length < 2 || (args.length > 2 && !strict)) {
-            throw new WrongUsageException("/devtool fixture clear <handle|all> [strict]");
-        }
+        boolean strict = isStrict(args);
         FixtureLookup lookup = new FixtureLookup(server, session.getName());
         List<String> handles = handlesFor(lookup, args[1]);
 
@@ -380,9 +411,6 @@ public final class FixtureSubCommand implements SubCommand {
 
     private void release(MinecraftServer server, ICommandSender sender, DiagnosticSession session,
                          String[] args) throws CommandException {
-        if (args.length < 2) {
-            throw new WrongUsageException("/devtool fixture release <handle|all>");
-        }
         FixtureLookup lookup = new FixtureLookup(server, session.getName());
         List<String> handles = handlesFor(lookup, args[1]);
 
@@ -472,7 +500,7 @@ public final class FixtureSubCommand implements SubCommand {
 
     /** One handle, or every handle the cache or a loaded entity knows; an unknown handle fails. */
     private static List<String> handlesFor(FixtureLookup lookup, String which) throws CommandException {
-        if ("all".equalsIgnoreCase(which)) {
+        if (ALL.equalsIgnoreCase(which)) {
             return lookup.handles();
         }
         if (lookup.resolve(which) == null) {

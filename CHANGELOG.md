@@ -10,6 +10,7 @@
 - **Pictures of several players with one command.** `devtool screenshots <label> <delayTicks> <player>[@<yaw>,<pitch>,<distance>] ...` asks up to 8 players' clients in the same tick, waits for all of them, and writes one `SCREENSHOT_GROUP` record that says which were saved, failed, left or late.
 - **Turn a player's body.** `devtool client body <yaw> [of=<player>]` sets the direction your client draws a body in, at once, and `POSE` says `bodyYaw` and `headYaw`.
 - **Press a key that has no button.** `client key` presses and holds a mod's binding that has no key, and never gives it one, so your controls stay as they are.
+- **Check a bundle before you run it.** `devtool bundle check <name>` reads a bundle and the bundles it runs, without running anything, and writes a `BUNDLE_CHECK` record for each command that would fail as written, may fail, or was not checked. A missing session at command 138 is found before the first command runs.
 - **Go back to the title screen.** `leave` on the client request channel leaves the world and keeps the game open, so one launch can test several worlds.
 - **Clearer answers.** A client step nobody waited for is answered with `clientReport=notWaited`; a step names the holds it ended in `endedHold`; a request file with a name that is not allowed leaves one record with `reason=badName`; `loadAborted` names `fml.queryResult` when the game was started with it.
 

@@ -119,6 +119,15 @@ class InboxRequestTest {
     }
 
     @Test
+    @DisplayName("check takes one bundle name and reads it")
+    void check() {
+        assertEquals("devtool bundle check my_bundle", parse("check my_bundle").getCommandLine());
+        assertRefused("check", InboxRequest.REASON_BAD_ARGUMENTS);
+        assertRefused("check a b", InboxRequest.REASON_BAD_ARGUMENTS);
+        assertRefused("check a/b", InboxRequest.REASON_BAD_ARGUMENTS);
+    }
+
+    @Test
     @DisplayName("screenshot takes a safe label and an optional delay, to the operator only")
     void screenshot() {
         assertEquals("devtool screenshot inv_open", parse("screenshot inv_open").getCommandLine());

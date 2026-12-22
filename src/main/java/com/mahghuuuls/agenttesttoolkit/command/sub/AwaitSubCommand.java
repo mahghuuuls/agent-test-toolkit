@@ -3,6 +3,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleRecorder;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
@@ -129,6 +130,25 @@ public final class AwaitSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        String kind = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (ScreenshotWait.KIND.equals(kind)) {
+            return WordCheck.of(args, () -> readTimeout(args, SCREENSHOT_USAGE));
+        }
+        if (ClientPresentWait.KIND.equals(kind)) {
+            LineNeeds needs = WordCheck.of(args, () -> readTimeout(args, CLIENT_USAGE));
+            return args.length < 2 ? needs : needs.mayJoin(args[1]);
+        }
+        if (RecordWait.KIND.equals(kind)) {
+            return WordCheck.of(args, () -> checkRecord(args, readRecord(args)));
+        }
+        if (LogLineWait.KIND.equals(kind)) {
+            return WordCheck.of(args, () -> readLog(args));
+        }
+        return WordCheck.of(args, () -> new Chunks(args, 0.0D, 0.0D));
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
         if (args.length >= 1 && ScreenshotWait.KIND.equals(args[0].toLowerCase(Locale.ROOT))) {
@@ -147,37 +167,13 @@ public final class AwaitSubCommand implements SubCommand {
             awaitLog(server, sender, args);
             return;
         }
-        // Quoted from the words as given, before populated is taken off them below, so every
-        // record of the wait shows what was asked.
         String command = "devtool " + getName() + " " + String.join(" ", args);
-        // populated is the last word when given: loaded is not decorated, and a test that
-        // clears an area needs the generator to have finished writing into it.
-        boolean populated = args.length > 5 && POPULATED.equals(args[args.length - 1].toLowerCase(Locale.ROOT));
-        if (populated) {
-            args = java.util.Arrays.copyOf(args, args.length - 1);
-        }
-        if (args.length < 5 || !"chunks".equals(args[0].toLowerCase(Locale.ROOT))) {
-            throw new WrongUsageException("/devtool " + getUsage());
-        }
-
         // Tilde-relative like every vanilla coordinate argument, so a bundle can name a region
         // around wherever the caller stands.
-        double baseX = sender.getPosition().getX();
-        double baseZ = sender.getPosition().getZ();
-        int x1 = floor(CommandBase.parseCoordinate(baseX, args[1], false).getResult());
-        int z1 = floor(CommandBase.parseCoordinate(baseZ, args[2], false).getResult());
-        int x2 = floor(CommandBase.parseCoordinate(baseX, args[3], false).getResult());
-        int z2 = floor(CommandBase.parseCoordinate(baseZ, args[4], false).getResult());
-        int timeout = args.length > 5
-                ? CommandBase.parseInt(args[5], 1, MAX_TIMEOUT_TICKS) : DEFAULT_TIMEOUT_TICKS;
-
-        ChunkRegion region = ChunkRegion.ofBlocks(x1, z1, x2, z2);
-        if (!region.isWithinCap()) {
-            // Refused before any waiting, so an oversized region is a usage mistake the
-            // author sees at once rather than a slow server they notice later.
-            throw new CommandException("Region covers " + region.chunkCount()
-                    + " chunks; the most a barrier may watch is " + ChunkRegion.MAX_CHUNKS + ".");
-        }
+        Chunks chunks = new Chunks(args, sender.getPosition().getX(), sender.getPosition().getZ());
+        boolean populated = chunks.populated;
+        int timeout = chunks.timeout;
+        ChunkRegion region = chunks.region;
 
         EntityPlayerMP player = Senders.asServerPlayer(sender);
         int dimension = sender.getEntityWorld().provider.getDimension();
@@ -237,12 +233,8 @@ public final class AwaitSubCommand implements SubCommand {
      */
     private void awaitScreenshot(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
-        if (args.length < 2 || args.length > 3) {
-            throw new WrongUsageException("/devtool await screenshot <label> [timeoutTicks]");
-        }
+        int timeout = readTimeout(args, SCREENSHOT_USAGE);
         String label = args[1];
-        int timeout = args.length > 2
-                ? CommandBase.parseInt(args[2], 1, MAX_TIMEOUT_TICKS) : DEFAULT_TIMEOUT_TICKS;
         BundleExecution execution = Bundles.scheduler().getCurrentExecution();
         if (execution == null) {
             // A picture is waited on only by the run that asked it; typed, there is none, and a typed
@@ -283,12 +275,8 @@ public final class AwaitSubCommand implements SubCommand {
      */
     private void awaitClient(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
-        if (args.length < 2 || args.length > 3) {
-            throw new WrongUsageException("/devtool await client <player> [timeoutTicks]");
-        }
+        int timeout = readTimeout(args, CLIENT_USAGE);
         String name = args[1];
-        int timeout = args.length > 2
-                ? CommandBase.parseInt(args[2], 1, MAX_TIMEOUT_TICKS) : DEFAULT_TIMEOUT_TICKS;
         BundleExecution execution = Bundles.scheduler().getCurrentExecution();
         if (execution == null) {
             ToolkitLog.error("A client wait needs a bundle", sender.getName());
@@ -314,20 +302,11 @@ public final class AwaitSubCommand implements SubCommand {
      * records written from now on count. Typed, it is refused as every waiting step is.
      */
     private void awaitRecord(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        String usage = "/devtool await record <TYPE> [<field>=<value> ...] [timeoutTicks]";
-        if (args.length < 2) {
-            throw new WrongUsageException(usage);
-        }
-        List<String> words = new ArrayList<String>(Arrays.asList(args).subList(2, args.length));
-        int timeout = takeTimeout(words);
+        TimedWords words = readRecord(args);
+        int timeout = words.timeout;
         BundleExecution execution = waitingRun(sender);
-        RecordWait condition;
-        try {
-            condition = RecordWait.start(args[1], words, serverTick(server));
-        } catch (IllegalArgumentException wrong) {
-            throw new CommandException("[DevToolkit] " + wrong.getMessage() + " Usage: " + usage);
-        }
-        park(execution, condition, timeout);
+        checkRecord(args, words);
+        park(execution, RecordWait.start(args[1], words.words, serverTick(server)), timeout);
         Replies.send(sender, "[DevToolkit] Waiting up to " + timeout + " ticks for a " + args[1] + " record.");
     }
 
@@ -339,21 +318,10 @@ public final class AwaitSubCommand implements SubCommand {
      * not read as the time limit.
      */
     private void awaitLog(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        String usage = "/devtool await log server|client <text> [timeoutTicks]";
-        if (args.length < 3) {
-            throw new WrongUsageException(usage);
-        }
+        TimedWords read = readLog(args);
         String where = args[1].toLowerCase(Locale.ROOT);
-        if (!LogLineWait.SOURCE_SERVER.equals(where) && !LogLineWait.SOURCE_CLIENT.equals(where)) {
-            throw new WrongUsageException(usage);
-        }
-        List<String> words = new ArrayList<String>(Arrays.asList(args).subList(2, args.length));
-        int timeout = takeTimeout(words);
-        String text = logText(words);
-        if (text == null) {
-            throw new WrongUsageException(usage + " (the text is 1 to " + LogWatchRequest.MAX_TEXT
-                    + " characters without control characters)");
-        }
+        int timeout = read.timeout;
+        String text = logText(read.words);
         BundleExecution execution = waitingRun(sender);
         if (LogLineWait.SOURCE_SERVER.equals(where)) {
             LogLineWait condition = LogLineWait.onServer(text, serverTick(server));
@@ -473,6 +441,88 @@ public final class AwaitSubCommand implements SubCommand {
             throw new CommandException(ClientSubCommand.KEY_WAIT_OUTSIDE_BUNDLE, sender.getName());
         }
         return execution;
+    }
+
+    private static final String SCREENSHOT_USAGE = "/devtool await screenshot <label> [timeoutTicks]";
+    private static final String RECORD_USAGE =
+            "/devtool await record <TYPE> [<field>=<value> ...] [timeoutTicks]";
+    private static final String CLIENT_USAGE = "/devtool await client <player> [timeoutTicks]";
+
+    /** The words of {@code await chunks}, read. */
+    private final class Chunks {
+        final ChunkRegion region;
+        final int timeout;
+        /** The last word when given: loaded is not decorated, and a test that clears an area needs the
+         * generator to have finished writing into it. */
+        final boolean populated;
+
+        Chunks(String[] args, double baseX, double baseZ) throws CommandException {
+            populated = args.length > 5 && POPULATED.equals(args[args.length - 1].toLowerCase(Locale.ROOT));
+            int words = populated ? args.length - 1 : args.length;
+            if (words < 5 || !"chunks".equals(args[0].toLowerCase(Locale.ROOT))) {
+                throw new WrongUsageException("/devtool " + getUsage());
+            }
+            region = ChunkRegion.ofBlocks(floor(CommandBase.parseCoordinate(baseX, args[1], false).getResult()),
+                    floor(CommandBase.parseCoordinate(baseZ, args[2], false).getResult()),
+                    floor(CommandBase.parseCoordinate(baseX, args[3], false).getResult()),
+                    floor(CommandBase.parseCoordinate(baseZ, args[4], false).getResult()));
+            timeout = words > 5 ? CommandBase.parseInt(args[5], 1, MAX_TIMEOUT_TICKS) : DEFAULT_TIMEOUT_TICKS;
+            if (!region.isWithinCap()) {
+                // Refused before any waiting, so an oversized region is a usage mistake the
+                // author sees at once rather than a slow server they notice later.
+                throw new CommandException("Region covers " + region.chunkCount()
+                        + " chunks; the most a barrier may watch is " + ChunkRegion.MAX_CHUNKS + ".");
+            }
+        }
+    }
+
+    /** The timeout after a wait's one name. */
+    private static int readTimeout(String[] args, String usage) throws CommandException {
+        if (args.length < 2 || args.length > 3) {
+            throw new WrongUsageException(usage);
+        }
+        return args.length > 2 ? CommandBase.parseInt(args[2], 1, MAX_TIMEOUT_TICKS) : DEFAULT_TIMEOUT_TICKS;
+    }
+
+    /** The words after a wait's first two, and the timeout taken off their end. */
+    private static final class TimedWords {
+        final List<String> words;
+        final int timeout;
+
+        TimedWords(String[] args) throws CommandException {
+            words = new ArrayList<String>(Arrays.asList(args).subList(2, args.length));
+            timeout = takeTimeout(words);
+        }
+    }
+
+    private static TimedWords readRecord(String[] args) throws CommandException {
+        if (args.length < 2) {
+            throw new WrongUsageException(RECORD_USAGE);
+        }
+        return new TimedWords(args);
+    }
+
+    /** Whether the type and the fields are ones a record can have. */
+    private static void checkRecord(String[] args, TimedWords read) throws CommandException {
+        try {
+            RecordWait.check(args[1], read.words);
+        } catch (IllegalArgumentException wrong) {
+            throw new CommandException("[DevToolkit] " + wrong.getMessage() + " Usage: " + RECORD_USAGE);
+        }
+    }
+
+    private static TimedWords readLog(String[] args) throws CommandException {
+        String usage = "/devtool await log server|client <text> [timeoutTicks]";
+        String where = args.length < 3 ? "" : args[1].toLowerCase(Locale.ROOT);
+        if (!LogLineWait.SOURCE_SERVER.equals(where) && !LogLineWait.SOURCE_CLIENT.equals(where)) {
+            throw new WrongUsageException(usage);
+        }
+        TimedWords read = new TimedWords(args);
+        if (logText(read.words) == null) {
+            throw new WrongUsageException(usage + " (the text is 1 to " + LogWatchRequest.MAX_TEXT
+                    + " characters without control characters)");
+        }
+        return read;
     }
 
     /** The overworld's tick, the clock a matched line is stamped with; -1 without a server. */

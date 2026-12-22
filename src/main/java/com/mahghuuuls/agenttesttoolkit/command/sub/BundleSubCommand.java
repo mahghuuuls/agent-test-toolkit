@@ -1,11 +1,17 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.BundleCheck;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleCommand;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleDefinition;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
+import com.mahghuuuls.agenttesttoolkit.logging.EventType;
+import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
+import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.state.SessionStamp;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -27,10 +33,23 @@ import java.util.Locale;
  */
 public final class BundleSubCommand implements SubCommand {
 
-    private static final List<String> ACTIONS = Arrays.asList("list", "show", "run");
+    /** Failure key for a check that found commands that fail as written. */
+    public static final String KEY_PROBLEMS = "devtool.bundle.problems";
+
+    /** Problems named in the reply; the log has every one. */
+    private static final int SHOWN = 10;
+
+    private static final List<String> ACTIONS = Arrays.asList("list", "show", "check", "run");
+
+    private final BundleCheck.Reader reader;
 
     /** {@code bundle run} is {@code devtool run} under the bundle commands, with the same words. */
     private final RunSubCommand run = new RunSubCommand();
+
+    /** @param reader says what a command line needs, for {@code check} */
+    public BundleSubCommand(BundleCheck.Reader reader) {
+        this.reader = reader;
+    }
 
     @Override
     public String getName() {
@@ -39,12 +58,12 @@ public final class BundleSubCommand implements SubCommand {
 
     @Override
     public String getDescription() {
-        return "List loaded command bundles, show one's contents, or run one";
+        return "List loaded command bundles, show one's contents, check one without running it, or run one";
     }
 
     @Override
     public String getUsage() {
-        return "bundle <list|show <name>|run <name> [quiet=true|false]>";
+        return "bundle <list|show <name>|check <name>|run <name> [quiet=true|false]>";
     }
 
     @Override
@@ -53,28 +72,94 @@ public final class BundleSubCommand implements SubCommand {
     }
 
     @Override
-    public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (args.length == 0) {
-            throw new WrongUsageException("/devtool " + getUsage());
+    public LineNeeds needs(String[] args) {
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if ("run".equals(action)) {
+            return run.needs(Arrays.copyOfRange(args, 1, args.length));
         }
+        LineNeeds needs = WordCheck.of(args, () -> checkWords(args));
+        return "list".equals(action) || args.length < 2 ? needs : needs.namesBundle(args[1]);
+    }
 
-        String action = args[0].toLowerCase(Locale.ROOT);
+    @Override
+    public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (args.length > 0 && !ACTIONS.contains(action)) {
+            ToolkitLog.error("Unknown bundle action", action);
+        }
+        checkWords(args);
         if ("list".equals(action)) {
             list(sender);
         } else if ("show".equals(action)) {
-            if (args.length < 2) {
-                throw new WrongUsageException("/devtool bundle show <name>");
-            }
-            show(sender, args[1]);
-        } else if ("run".equals(action)) {
-            run.execute(server, sender, Arrays.copyOfRange(args, 1, args.length));
+            show(sender, loaded(args[1]));
+        } else if ("check".equals(action)) {
+            check(server, sender, loaded(args[1]));
         } else {
+            run.execute(server, sender, Arrays.copyOfRange(args, 1, args.length));
+        }
+    }
+
+    private void checkWords(String[] args) throws CommandException {
+        if (args.length == 0) {
+            throw new WrongUsageException("/devtool " + getUsage());
+        }
+        String action = args[0].toLowerCase(Locale.ROOT);
+        if (!ACTIONS.contains(action)) {
             // Thrown rather than reported and returned. A command that returns normally counts
             // as a success, so from inside a bundle this would be invisible.
-            ToolkitLog.error("Unknown bundle action", action);
             throw new CommandException(
-                    "Unknown bundle action: " + action + ". Expected list, show or run.");
+                    "Unknown bundle action: " + action + ". Expected list, show, check or run.");
         }
+        if (("show".equals(action) || "check".equals(action)) && args.length < 2) {
+            throw new WrongUsageException("/devtool bundle " + action + " <name>");
+        }
+    }
+
+    private static BundleDefinition loaded(String name) throws CommandException {
+        BundleDefinition bundle = Bundles.registry().get(name);
+        if (bundle == null) {
+            ToolkitLog.error("Bundle not found", name);
+            throw new CommandException("Bundle not found: " + name);
+        }
+        return bundle;
+    }
+
+    /** Writes one record a finding and one with the counts; fails when a command would fail as written. */
+    private void check(MinecraftServer server, ICommandSender sender, BundleDefinition bundle) throws CommandException {
+        long began = System.nanoTime();
+        BundleCheck check = BundleCheck.of(bundle, Bundles.registry()::get, reader, CheckStart.now(server, bundle));
+        RecordContext.Snapshot context = RecordContext.snapshot(sender);
+        int shown = 0;
+        for (BundleCheck.Finding finding : check.getFindings()) {
+            ToolkitLog.write(record(context).add("kind", finding.kind.word()).add("bundle", finding.bundle)
+                    .add("index", finding.index).add("command", finding.command).add("reason", finding.reason)
+                    .add("detail", finding.detail).add("chain", finding.chain));
+            if (finding.kind == BundleCheck.Kind.PROBLEM && shown++ < SHOWN) {
+                Replies.send(sender, "[DevToolkit] " + finding.bundle + " " + finding.index + ": " + finding.reason
+                        + (finding.detail == null ? "" : " (" + finding.detail + ")") + ": " + finding.command);
+            }
+        }
+        int problems = check.count(BundleCheck.Kind.PROBLEM);
+        int possible = check.count(BundleCheck.Kind.POSSIBLE);
+        int notChecked = check.count(BundleCheck.Kind.NOT_CHECKED);
+        // The records above are in the time too: they are part of what the caller waits for.
+        ToolkitLog.write(record(context).add("kind", "counts").add("bundle", bundle.getName())
+                .add("hash", bundle.getHash()).add("commands", check.getCommands()).add("problems", problems)
+                .add("possible", possible).add("notChecked", notChecked)
+                .add("millis", (System.nanoTime() - began) / 1000000L));
+        String counts = problems + " problem" + (problems == 1 ? "" : "s") + ", " + possible + " possible, " + notChecked
+                + " not checked";
+        if (problems > 0) {
+            throw new CommandException(KEY_PROBLEMS, bundle.getName(), counts);
+        }
+        Replies.send(sender, "[DevToolkit] " + bundle.getName() + ": " + counts + ", of " + check.getCommands()
+                + " commands. No problem found does not mean that the run passes.");
+    }
+
+    private static LogRecord record(RecordContext.Snapshot context) {
+        LogRecord record = RecordContext.stamp(LogRecord.of(EventType.BUNDLE_CHECK), context);
+        SessionStamp.apply(record);
+        return record;
     }
 
     private void list(ICommandSender sender) {
@@ -103,13 +188,7 @@ public final class BundleSubCommand implements SubCommand {
         }
     }
 
-    private void show(ICommandSender sender, String name) throws CommandException {
-        BundleDefinition bundle = Bundles.registry().get(name);
-        if (bundle == null) {
-            ToolkitLog.error("Bundle not found", name);
-            throw new CommandException("Bundle not found: " + name);
-        }
-
+    private void show(ICommandSender sender, BundleDefinition bundle) {
         Replies.send(sender, "[DevToolkit] " + bundle.getName()
                 + "  stopOnFailure=" + bundle.isStopOnFailure()
                 + "  commands=" + bundle.size());
@@ -128,11 +207,12 @@ public final class BundleSubCommand implements SubCommand {
         if (args.length <= 1) {
             return CommandBase.getListOfStringsMatchingLastWord(args, ACTIONS);
         }
-        if (args.length == 2 && "show".equals(args[0].toLowerCase(Locale.ROOT))) {
+        String action = args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 2 && ("show".equals(action) || "check".equals(action))) {
             return CommandBase.getListOfStringsMatchingLastWord(
                     args, new ArrayList<String>(Bundles.registry().names()));
         }
-        if (args.length >= 2 && "run".equals(args[0].toLowerCase(Locale.ROOT))) {
+        if ("run".equals(action)) {
             return run.getTabCompletions(server, sender, Arrays.copyOfRange(args, 1, args.length));
         }
         return Collections.emptyList();

@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
@@ -153,6 +154,19 @@ public final class ClientSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        String named = ClientStepTarget.forwardedName(args);
+        String[] words = named == null ? args : ClientStepTarget.stepWords(args);
+        if (words == null || words.length == 0) {
+            return WordCheck.wrong(this);
+        }
+        ClientRequestGate.Step[] step = new ClientRequestGate.Step[1];
+        LineNeeds needs = WordCheck.of(args, () -> step[0] = readStep(words));
+        return named == null || step[0] == null ? needs
+                : needs.client(named, version -> ClientRequestGate.needsNewer(step[0], version));
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         if (args.length < 1) {
             throw new WrongUsageException("/devtool " + getUsage());
@@ -161,9 +175,7 @@ public final class ClientSubCommand implements SubCommand {
         args = target.stepWords;
         AwaitForm await = awaitForm(args);
         if (await == AwaitForm.SCREEN) {
-            String[] words = args.clone();
-            words[0] = ClientWaitOptions.AWAIT;
-            executeScreenAwait(server, sender, target, words);
+            executeScreenAwait(server, sender, target, args);
             return;
         }
         if (await == AwaitForm.HOLD) {
@@ -241,30 +253,81 @@ public final class ClientSubCommand implements SubCommand {
         }
     }
 
+    /** The step these words ask, as the gate judges it, or null for the wait on a hold, which is sent to no client. */
+    private ClientRequestGate.Step readStep(String[] words) throws CommandException {
+        switch (awaitForm(words)) {
+            case SCREEN:
+                return readScreenAwait(words).gateStep(false);
+            case HOLD:
+                readHoldAwait(words);
+                return null;
+            default:
+                break;
+        }
+        ClientStepRoute.Reading reading = ClientStepRoute.read(words);
+        ClientStepRoute route = reading.route;
+        if (route == null) {
+            throw new WrongUsageException(reading.detail != null ? ClientStepRoute.refusalText(reading)
+                    : "/devtool " + getUsage());
+        }
+        if (route.message == ClientStepRoute.Message.LIFECYCLE) {
+            readAway(route.step, route.words);
+            return route.gateStep(LOGOUT.equals(route.words[route.words.length - 1]));
+        }
+        return route.gateStep(false);
+    }
+
+    private static ClientStepRoute readScreenAwait(String[] args) throws CommandException {
+        String[] words = args.clone();
+        words[0] = ClientWaitOptions.AWAIT;
+        ClientWaitOptions.ScreenAwait await = ClientWaitOptions.parseScreenAwait(words);
+        if (await == null) {
+            throw new WrongUsageException("/devtool client [for <player>] await screen [class] [timeoutTicks<=12000]");
+        }
+        return ClientStepRoute.screenWait(await);
+    }
+
+    private static ClientWaitOptions.Await readHoldAwait(String[] args) throws CommandException {
+        String[] words = args.clone();
+        words[0] = words[0].toLowerCase(java.util.Locale.ROOT);
+        ClientWaitOptions.Await await = ClientWaitOptions.parseAwait(words);
+        if (await == null) {
+            throw new WrongUsageException("/devtool client [for <player>] await <use|attack|binding> [waitTicks]");
+        }
+        return await;
+    }
+
+    /** The seconds a reconnect stays away, its words checked with the others'; 0 for any other step. */
+    private static int readAway(String step, String[] args) throws CommandException {
+        if (!ClientActionRequest.RECONNECT.equals(step)) {
+            if (args.length != 1) {
+                throw new WrongUsageException("/devtool client " + step);
+            }
+            return 0;
+        }
+        int away = 0;
+        int next = 1;
+        if (args.length > next && !LOGOUT.equals(args[next])) {
+            away = CommandBase.parseInt(args[next], 0, ClientActionRequest.MAX_AWAY_SECONDS);
+            next++;
+        }
+        if (args.length > next && LOGOUT.equals(args[next])) {
+            next++;
+        }
+        if (args.length != next) {
+            throw new WrongUsageException("/devtool client reconnect [awaySeconds] [logout]");
+        }
+        return away;
+    }
+
     /** A reconnect, respawn, close or quit, under the target rule and the server's checks. */
     private void executeLifecycle(MinecraftServer server, ICommandSender sender, ClientStepTarget target,
                                   ClientStepRoute route) throws CommandException {
         String step = route.step;
         // The step's own words: a respawn's or close's wait options are the server's, not the step's.
         String[] args = route.words;
-        int away = 0;
-        boolean logout = false;
-        if (ClientActionRequest.RECONNECT.equals(step)) {
-            int next = 1;
-            if (args.length > next && !LOGOUT.equals(args[next])) {
-                away = CommandBase.parseInt(args[next], 0, ClientActionRequest.MAX_AWAY_SECONDS);
-                next++;
-            }
-            if (args.length > next && LOGOUT.equals(args[next])) {
-                logout = true;
-                next++;
-            }
-            if (args.length != next) {
-                throw new WrongUsageException("/devtool client reconnect [awaySeconds] [logout]");
-            }
-        } else if (args.length != 1) {
-            throw new WrongUsageException("/devtool client " + step);
-        }
+        int away = readAway(step, args);
+        boolean logout = args.length > 1 && LOGOUT.equals(args[args.length - 1]);
 
         EntityPlayerMP player = target.player;
         BundleExecution run = waitingRun(player, route);
@@ -838,12 +901,7 @@ public final class ClientSubCommand implements SubCommand {
     private static void executeAwait(ICommandSender sender, ClientStepTarget target, String[] args)
             throws CommandException {
         EntityPlayerMP player = target.player;
-        String[] words = args.clone();
-        words[0] = words[0].toLowerCase(java.util.Locale.ROOT);
-        ClientWaitOptions.Await await = ClientWaitOptions.parseAwait(words);
-        if (await == null) {
-            throw new WrongUsageException("/devtool client [for <player>] await <use|attack|binding> [waitTicks]");
-        }
+        ClientWaitOptions.Await await = readHoldAwait(args);
         BundleExecution run = Bundles.scheduler().getCurrentExecution();
         if (run == null) {
             refuseOutsideBundle(player, ClientWaitOptions.AWAIT);
@@ -871,11 +929,7 @@ public final class ClientSubCommand implements SubCommand {
      */
     private void executeScreenAwait(MinecraftServer server, ICommandSender sender, ClientStepTarget target,
                                     String[] words) throws CommandException {
-        ClientWaitOptions.ScreenAwait await = ClientWaitOptions.parseScreenAwait(words);
-        if (await == null) {
-            throw new WrongUsageException("/devtool client [for <player>] await screen [class] [timeoutTicks<=12000]");
-        }
-        ClientStepRoute route = ClientStepRoute.screenWait(await);
+        ClientStepRoute route = readScreenAwait(words);
         executeNewStep(server, sender, target, route, route.screen.toWords(), new ScreenRequestFactory(route.screen));
     }
 

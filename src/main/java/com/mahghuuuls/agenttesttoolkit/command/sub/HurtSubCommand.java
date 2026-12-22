@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.inspect.EntityTarget;
@@ -85,7 +86,7 @@ public final class HurtSubCommand implements SubCommand {
     /**
      * Reads the words after {@code hurt}: the target, the amount, then {@code source=<name>} and
      * {@code resetCooldown} in either order, each at most once. An unknown source or a bad amount is
-     * refused with an {@code ERROR}; any other word is the usage.
+     * a {@link LoggedRefusal}; any other word is the usage.
      */
     Request parse(String[] args) throws CommandException {
         if (args.length < 2 || args.length > 4) {
@@ -119,14 +120,14 @@ public final class HurtSubCommand implements SubCommand {
         try {
             value = Double.parseDouble(text);
         } catch (NumberFormatException notNumber) {
-            throw refusal("Hurt amount is not a number", text, "The amount " + text + " is not a number.");
+            throw new LoggedRefusal("Hurt amount is not a number", text, "The amount " + text + " is not a number.");
         }
         float amount = (float) value;
         if (Float.isNaN(amount) || Float.isInfinite(amount)) {
-            throw refusal("Hurt amount is not finite", text, "The amount " + text + " is not a finite number.");
+            throw new LoggedRefusal("Hurt amount is not finite", text, "The amount " + text + " is not a finite number.");
         }
         if (amount <= 0.0F) {
-            throw refusal("Hurt amount is not above zero", text, "The amount " + text + " must be above zero.");
+            throw new LoggedRefusal("Hurt amount is not above zero", text, "The amount " + text + " must be above zero.");
         }
         return amount;
     }
@@ -135,21 +136,25 @@ public final class HurtSubCommand implements SubCommand {
     static DamageSource requireSource(String name) throws CommandException {
         DamageSource source = DamageSources.byName(name);
         if (source == null) {
-            throw refusal("Unknown damage source", name,
+            throw new LoggedRefusal("Unknown damage source", name,
                     "Unknown damage source: " + name + ". Valid sources: " + DamageSources.namesText() + ".");
         }
         return source;
     }
 
-    /** Writes the {@code ERROR} of a refusal and gives the failure to throw. */
-    private static CommandException refusal(String message, String detail, String text) {
-        ToolkitLog.error(message, detail);
-        return new CommandException("[DevToolkit] " + text);
+    @Override
+    public LineNeeds needs(String[] args) {
+        return WordCheck.of(args, () -> parse(args));
     }
 
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        Request request = parse(args);
+        Request request;
+        try {
+            request = parse(args);
+        } catch (LoggedRefusal refused) {
+            throw refused.recorded();
+        }
         Entity entity = resolve(server, sender, request.target);
         if (!(entity instanceof EntityLivingBase)) {
             // An item or an item frame takes the damage call without the events a living entity

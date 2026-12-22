@@ -234,6 +234,9 @@ class AwaitRecordLogTest {
         CommandException record = assertThrows(CommandException.class,
                 () -> command.execute(null, CONSOLE, new String[] {"record", "MARK"}));
         assertEquals(ClientSubCommand.KEY_WAIT_OUTSIDE_BUNDLE, record.getMessage());
+        CommandException wrong = assertThrows(CommandException.class,
+                () -> command.execute(null, CONSOLE, new String[] {"record", "NO_SUCH_TYPE"}));
+        assertEquals(ClientSubCommand.KEY_WAIT_OUTSIDE_BUNDLE, wrong.getMessage(), "said before a wrong type is");
         CommandException log = assertThrows(CommandException.class,
                 () -> command.execute(null, CONSOLE, new String[] {"log", "server", "x"}));
         assertEquals(ClientSubCommand.KEY_WAIT_OUTSIDE_BUNDLE, log.getMessage());

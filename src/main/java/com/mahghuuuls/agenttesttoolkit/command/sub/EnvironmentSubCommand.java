@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.env.Environment;
@@ -35,6 +36,11 @@ public final class EnvironmentSubCommand implements SubCommand {
     public boolean requiresPlayer() {
         // Useful from the console too; the position fields are simply omitted there.
         return false;
+    }
+
+    @Override
+    public LineNeeds needs(String[] args) {
+        return LineNeeds.right();
     }
 
     @Override

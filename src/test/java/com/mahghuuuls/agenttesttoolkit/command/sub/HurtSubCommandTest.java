@@ -95,7 +95,9 @@ class HurtSubCommandTest {
         for (String[] bad : refused) {
             ToolkitLog.stopCaptureForTesting();
             ToolkitLog.startCaptureForTesting();
-            CommandException e = assertThrows(CommandException.class, () -> HurtSubCommand.parseAmount(bad[0]), bad[0]);
+            LoggedRefusal e = assertThrows(LoggedRefusal.class, () -> HurtSubCommand.parseAmount(bad[0]), bad[0]);
+            assertTrue(ToolkitLog.capturedForTesting().isEmpty(), "reading writes nothing");
+            e.recorded();
             assertTrue(e.getMessage().contains(bad[1]), e.getMessage());
             String error = onlyRecord();
             assertTrue(error.startsWith("[DevToolkit][ERROR] side=SERVER message="), error);
@@ -123,7 +125,8 @@ class HurtSubCommandTest {
     @Test
     @DisplayName("an unknown source fails, its message and ERROR naming it, and the message lists every valid name")
     void unknownSource() {
-        CommandException e = assertThrows(CommandException.class, () -> command.parse(words("Alex 4 source=fire")));
+        CommandException e = assertThrows(CommandException.class,
+                () -> command.execute(null, null, words("Alex 4 source=fire")));
         assertEquals("[DevToolkit] Unknown damage source: fire. Valid sources: generic, magic, inFire, onFire, lava,"
                 + " fall, outOfWorld, starve, drown, wither, cactus, inWall, hotFloor, lightningBolt, cramming,"
                 + " flyIntoWall, anvil, fallingBlock, dragonBreath, fireworks.", e.getMessage());

@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
@@ -65,19 +66,20 @@ public final class EntitiesSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        return WordCheck.of(args, () -> readRadius(args));
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
-        if (args.length < 2 || !"nearby".equals(args[0].toLowerCase(Locale.ROOT))) {
-            throw new WrongUsageException("/devtool " + getUsage());
-        }
-
+        checkNearby(args);
         EntityPlayer player = Senders.asPlayer(sender);
         if (player == null) {
             throw new net.minecraft.command.CommandException(
                     "This command must be run by a player, or by a bundle a player started.");
         }
-        double radius = CommandBase.parseDouble(args[1], 0.0D, MAX_RADIUS);
-
+        double radius = readRadius(args);
         AxisAlignedBB box = new AxisAlignedBB(
                 player.posX - radius, player.posY - radius, player.posZ - radius,
                 player.posX + radius, player.posY + radius, player.posZ + radius);
@@ -129,6 +131,17 @@ public final class EntitiesSubCommand implements SubCommand {
         Replies.send(sender, "[DevToolkit] " + matched.size()
                 + (matched.size() == 1 ? " entity" : " entities") + " within " + radius
                 + " blocks, written to log.");
+    }
+
+    private void checkNearby(String[] args) throws CommandException {
+        if (args.length < 2 || !"nearby".equals(args[0].toLowerCase(Locale.ROOT))) {
+            throw new WrongUsageException("/devtool " + getUsage());
+        }
+    }
+
+    private double readRadius(String[] args) throws CommandException {
+        checkNearby(args);
+        return CommandBase.parseDouble(args[1], 0.0D, MAX_RADIUS);
     }
 
     @Override

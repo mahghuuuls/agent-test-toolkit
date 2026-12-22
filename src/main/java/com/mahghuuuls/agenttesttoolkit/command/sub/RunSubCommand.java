@@ -5,6 +5,7 @@ import com.mahghuuuls.agenttesttoolkit.bundle.BundleDefinition;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleRecorder;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SenderContextSource;
@@ -57,12 +58,14 @@ public final class RunSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        return WordCheck.of(args, () -> readQuiet(args)).runs(args.length == 0 ? null : args[0]);
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
-        if (args.length == 0 || args.length > 2) {
-            throw new WrongUsageException("/devtool " + getUsage());
-        }
-        Boolean quietWord = quietWord(args);
+        Boolean quietWord = readQuiet(args);
         if (server != null && !server.isCallingFromMinecraftThread()) {
             // RCON runs commands on its own thread. The scheduler and the run channel are
             // server-thread state, so a bundle started from there could be taken for a nested
@@ -275,6 +278,13 @@ public final class RunSubCommand implements SubCommand {
     }
 
     private static final String QUIET_PREFIX = "quiet=";
+
+    private Boolean readQuiet(String[] args) throws WrongUsageException {
+        if (args.length == 0 || args.length > 2) {
+            throw new WrongUsageException("/devtool " + getUsage());
+        }
+        return quietWord(args);
+    }
 
     /**
      * The run's own {@code quiet=true|false}, the word after the bundle name; null when not given.

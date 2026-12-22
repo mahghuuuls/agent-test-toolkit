@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.inbox.PictureGroupOptions;
@@ -46,6 +47,20 @@ public final class ScreenshotsSubCommand implements SubCommand {
     @Override
     public boolean requiresPlayer() {
         return false;
+    }
+
+    @Override
+    public LineNeeds needs(String[] args) {
+        PictureGroupOptions options = PictureGroupOptions.parse(args);
+        if (options == null) {
+            return WordCheck.wrong(this);
+        }
+        LineNeeds needs = LineNeeds.right();
+        for (PictureGroupOptions.Member member : options.getMembers()) {
+            needs.client(member.getPlayer(), version -> PictureAsk.clientRefusal(member.getPlayer(), true, version,
+                    options.getHide(), member.getOptions(), true) != null);
+        }
+        return needs;
     }
 
     @Override

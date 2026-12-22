@@ -96,6 +96,18 @@ public final class Placeholders {
         return out.toString();
     }
 
+    /** The names of the placeholders in a command, in order, without their braces. */
+    static List<String> names(String command) {
+        List<String> names = new ArrayList<String>();
+        if (containsAny(command)) {
+            Matcher matcher = TOKEN.matcher(command);
+            while (matcher.find()) {
+                names.add(matcher.group(1));
+            }
+        }
+        return names;
+    }
+
     /** Whether a name is one of the four allowed forms. */
     static boolean isKnown(String name) {
         if ("operator.name".equals(name) || "operator.uuid".equals(name)

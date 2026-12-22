@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
@@ -53,6 +54,15 @@ public final class InboxSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        if (args.length > 0 && "open".equals(args[0].toLowerCase(Locale.ROOT))) {
+            return LineNeeds.wrong(NOT_FROM_BUNDLE);
+        }
+        return args.length == 0 || ACTIONS.contains(args[0].toLowerCase(Locale.ROOT)) ? LineNeeds.right()
+                : WordCheck.wrong(this);
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
         String action = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
@@ -75,6 +85,9 @@ public final class InboxSubCommand implements SubCommand {
         }
     }
 
+    private static final String NOT_FROM_BUNDLE =
+            "[DevToolkit] The inbox is opened by typing the command in chat, never from a bundle.";
+
     private void open(MinecraftServer server, ICommandSender sender) throws CommandException {
         EntityPlayerMP player = Senders.asServerPlayer(sender);
         if (player == null || !(sender instanceof EntityPlayerMP)) {
@@ -88,8 +101,7 @@ public final class InboxSubCommand implements SubCommand {
             // while the scheduler advances them, so a running execution means a bundle, or join
             // automation with nobody typing, is asking. The inbox opens only when a person types.
             InboxGate.recordRefusal(RecordContext.snapshot(sender), player.getUniqueID(), player.getName(), "fromBundle");
-            throw new CommandException("[DevToolkit] The inbox is opened by typing the command in "
-                    + "chat, never from a bundle.");
+            throw new CommandException(NOT_FROM_BUNDLE);
         }
         InboxGate.OpenResult result = InboxGate.open(
                 ToolkitConfigLoader.get().isInboxEnabled(), player.getUniqueID(), player.getName(),

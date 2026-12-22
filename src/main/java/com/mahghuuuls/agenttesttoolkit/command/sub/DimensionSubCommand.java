@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
@@ -95,6 +96,13 @@ public final class DimensionSubCommand implements SubCommand {
         }
     }
 
+    private static Request read(String[] args) throws CommandException {
+        if (args.length < 3 || !MOVE.equals(args[0].toLowerCase(Locale.ROOT))) {
+            throw usage();
+        }
+        return parse(Arrays.copyOfRange(args, 1, args.length));
+    }
+
     /**
      * Reads the words after {@code move}. A position is absolute: there is no {@code ~}, since the
      * player's own place is in another dimension. A whole x or z is the block's centre, as for
@@ -176,11 +184,13 @@ public final class DimensionSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        return WordCheck.of(args, () -> read(args)).needsSession();
+    }
+
+    @Override
     public void execute(final MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (args.length < 3 || !MOVE.equals(args[0].toLowerCase(Locale.ROOT))) {
-            throw usage();
-        }
-        Request request = parse(Arrays.copyOfRange(args, 1, args.length));
+        Request request = read(args);
         SessionSubCommand.requireTestSession("dimension move");
         EntityPlayerMP player = CommandBase.getPlayer(server, sender, request.player);
         int from = player.dimension;

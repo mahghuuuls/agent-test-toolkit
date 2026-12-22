@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.hold.Holds;
@@ -81,20 +82,29 @@ public final class RideSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        return WordCheck.of(args, () -> checkWords(args)).needsSession();
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
-        boolean mount = MOUNT.equals(action) && (args.length == 3
-                || (args.length == 4 && FORCE.equals(args[3].toLowerCase(Locale.ROOT))));
-        boolean dismount = DISMOUNT.equals(action) && args.length == 2;
-        if (!mount && !dismount) {
-            throw new WrongUsageException("/devtool " + getUsage());
-        }
+        checkWords(args);
+        String action = args[0].toLowerCase(Locale.ROOT);
         SessionSubCommand.requireTestSession("ride " + action);
         EntityPlayerMP player = CommandBase.getPlayer(server, sender, args[1]);
-        if (mount) {
+        if (MOUNT.equals(action)) {
             mount(server, sender, player, args[2], args.length == 4);
         } else {
             dismount(sender, player);
+        }
+    }
+
+    private void checkWords(String[] args) throws CommandException {
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        boolean mount = MOUNT.equals(action) && (args.length == 3
+                || (args.length == 4 && FORCE.equals(args[3].toLowerCase(Locale.ROOT))));
+        if (!mount && !(DISMOUNT.equals(action) && args.length == 2)) {
+            throw new WrongUsageException("/devtool " + getUsage());
         }
     }
 

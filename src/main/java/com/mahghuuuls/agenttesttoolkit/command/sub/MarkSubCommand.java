@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
@@ -46,6 +47,11 @@ public final class MarkSubCommand implements SubCommand {
         // A marker is a log entry, not a world action. The console and command blocks may
         // emit one, which is what lets a bundle drop markers around a setup sequence.
         return false;
+    }
+
+    @Override
+    public LineNeeds needs(String[] args) {
+        return args.length == 0 ? WordCheck.wrong(this) : LineNeeds.right();
     }
 
     @Override

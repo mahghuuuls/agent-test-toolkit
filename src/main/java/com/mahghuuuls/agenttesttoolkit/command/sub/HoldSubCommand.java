@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.hold.Hold;
@@ -143,14 +144,27 @@ public final class HoldSubCommand implements SubCommand {
         return new Request(x, y, z, yaw, pitch, ticks, waitDone);
     }
 
+    private static boolean isRelease(String[] args) {
+        return args.length == 2 && RELEASE.equals(args[0].toLowerCase(Locale.ROOT));
+    }
+
     private static WrongUsageException usage() {
         return new WrongUsageException("/devtool hold <player> <x> <y> <z> [<yaw> <pitch>] ticks=<1-"
                 + Holds.MAX_TICKS + "> [wait=done] | /devtool hold release <player>");
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        if (isRelease(args)) {
+            return LineNeeds.right();
+        }
+        return args.length < 5 ? WordCheck.wrong(this)
+                : WordCheck.of(args, () -> parse(Arrays.copyOfRange(args, 1, args.length), new double[5]));
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (args.length == 2 && RELEASE.equals(args[0].toLowerCase(Locale.ROOT))) {
+        if (isRelease(args)) {
             release(server, sender, args[1]);
             return;
         }

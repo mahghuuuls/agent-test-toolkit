@@ -75,6 +75,9 @@ public final class DevToolCommand extends CommandBase {
 
     private final Map<String, SubCommand> subCommands = new LinkedHashMap<String, SubCommand>();
 
+    /** Asks the commands registered here what a line needs, for the check of a bundle. */
+    final CommandLineReader lineReader = new CommandLineReader(subCommands);
+
     /** The registered subcommand names, in registration order. For tests and suggestions. */
     java.util.Set<String> subCommandNames() {
         return java.util.Collections.unmodifiableSet(subCommands.keySet());
@@ -86,7 +89,7 @@ public final class DevToolCommand extends CommandBase {
         register(new InspectSubCommand());
         register(new FindSubCommand());
         register(new LogSubCommand());
-        register(new BundleSubCommand());
+        register(new BundleSubCommand(lineReader));
         register(new RunSubCommand());
         register(new AwaitSubCommand());
         register(new CheckpointSubCommand());
@@ -115,6 +118,13 @@ public final class DevToolCommand extends CommandBase {
         // Help receives the live map view rather than a copy, so it lists every registered
         // subcommand including itself, and stays correct as later issues add more.
         register(new HelpSubCommand(subCommands.values()));
+    }
+
+    /** The answer to a word that is no subcommand, with the closest one there is. */
+    static String unknownText(String name, java.util.Set<String> known) {
+        String suggestion = CommandSuggestions.closest(name, known);
+        return "[DevToolkit] Unknown subcommand: " + name + ". "
+                + (suggestion == null ? "" : "Did you mean " + suggestion + "? ") + "Try /devtool help";
     }
 
     private void register(SubCommand sub) {
@@ -153,10 +163,7 @@ public final class DevToolCommand extends CommandBase {
             // command as a success, so a bundle containing a typo would report executed with
             // no failures and run on past it, defeating stopOnFailure entirely.
             ToolkitLog.error("Unknown subcommand", name);
-            String suggestion = CommandSuggestions.closest(name, subCommands.keySet());
-            throw new CommandException("[DevToolkit] Unknown subcommand: " + name + ". "
-                    + (suggestion == null ? "" : "Did you mean " + suggestion + "? ")
-                    + "Try /devtool help");
+            throw new CommandException(unknownText(name, subCommands.keySet()));
         }
 
         // Thrown for the same reason: a subcommand that cannot run must not report success.

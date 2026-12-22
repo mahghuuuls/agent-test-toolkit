@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
@@ -83,12 +84,25 @@ public final class SessionSubCommand implements SubCommand {
     }
 
     @Override
-    public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (args.length == 0) {
-            throw new WrongUsageException("/devtool " + getUsage());
+    public LineNeeds needs(String[] args) {
+        LineNeeds needs = WordCheck.of(args, () -> checkWords(args));
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if ("start".equals(action)) {
+            return needs.startsSession();
         }
+        if ("stop".equals(action) || "end".equals(action)) {
+            return needs.stopsSession();
+        }
+        return "operator".equals(action) ? needs.needsSession().bindsOperator() : needs;
+    }
 
-        String action = args[0].toLowerCase(Locale.ROOT);
+    @Override
+    public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+        String action = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (args.length > 0 && !ACTIONS.contains(action)) {
+            ToolkitLog.error("Unknown session action", action);
+        }
+        checkWords(args);
         if ("start".equals(action)) {
             start(sender, args);
         } else if ("stop".equals(action) || "end".equals(action)) {
@@ -96,22 +110,31 @@ public final class SessionSubCommand implements SubCommand {
             stop(sender);
         } else if ("status".equals(action)) {
             status(sender);
-        } else if ("operator".equals(action)) {
-            operator(server, sender, args);
         } else {
-            // Thrown rather than reported quietly. Falling out of this chain would let the
-            // command manager count a typo as a success, so a bundle would carry on as though
-            // the session had started.
-            ToolkitLog.error("Unknown session action", action);
-            throw new CommandException("[DevToolkit] Unknown session action: " + action
-                    + ". Expected start, stop, end, status or operator.");
+            operator(server, sender, args);
         }
     }
 
-    private void start(ICommandSender sender, String[] args) throws CommandException {
-        if (args.length < 2) {
+    private void checkWords(String[] args) throws CommandException {
+        if (args.length == 0) {
+            throw new WrongUsageException("/devtool " + getUsage());
+        }
+        String action = args[0].toLowerCase(Locale.ROOT);
+        if (!ACTIONS.contains(action)) {
+            // Thrown rather than reported quietly: the command manager would count a typo as a
+            // success, so a bundle would carry on as though the session had started.
+            throw new CommandException("[DevToolkit] Unknown session action: " + action
+                    + ". Expected start, stop, end, status or operator.");
+        }
+        if ("start".equals(action) && args.length < 2) {
             throw new WrongUsageException("/devtool session start <name>");
         }
+        if ("operator".equals(action) && args.length < 2) {
+            throw new WrongUsageException("/devtool session operator <player>");
+        }
+    }
+
+    private void start(ICommandSender sender, String[] args) {
         // Join so a multi word session name survives; the record builder quotes it if needed.
         StringBuilder name = new StringBuilder(args[1]);
         for (int i = 2; i < args.length; i++) {
@@ -161,9 +184,6 @@ public final class SessionSubCommand implements SubCommand {
      */
     private void operator(MinecraftServer server, ICommandSender sender, String[] args)
             throws CommandException {
-        if (args.length < 2) {
-            throw new WrongUsageException("/devtool session operator <player>");
-        }
         if (!ToolkitState.hasActiveSession()) {
             throw new CommandException(
                     "[DevToolkit] No active session. Start one before binding an operator.");

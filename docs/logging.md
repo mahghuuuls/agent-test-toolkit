@@ -21,7 +21,7 @@ Records go to `latest.log`, alongside Forge output and the output of the mod und
 
 ## Every record type
 
-90 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
+91 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
 
 **Written only when their category is enabled.** These are the observed game events, and they are the only ones you can turn off.
 
@@ -81,6 +81,7 @@ A target's `ENTITY_DAMAGE` comes before its `ENTITY_DEATH`, and before a `LOG_CO
 | `PICTURE_COLOR` | From 1.14.0, always `side=CLIENT`: one colour counted in a saved picture, for `find=` on `devtool screenshot`: `label`, `requestTick`, `color`, `tolerance`, `count`, `boxPx`, `boxGui`, `solid`, `guiScale`, and `frame` for a picture of a burst; or `reason` when nothing could be measured and no region was asked |
 | `PICTURE_REGION` | From 1.14.0, always `side=CLIENT`: one region of a saved picture, for `region=` on `devtool screenshot`: `label`, `requestTick`, `gui` (the place in the picture), `pictureGui` and `picturePx` (the picture's size), `px`, `guiScale`, `average`, `hash`, and `frame` for a picture of a burst; with `anchor=` also `anchor` and `asked` (the numbers as written); or `reason` (`outsidePicture`, `noImage`, or an error's name) and nothing measured |
 | `CLIP` | From 1.14.0, always `side=CLIENT`: one file made of a burst, for `clip=` on `devtool screenshot`: `label`, `requestTick`, `format`, `action=saved` with `file`, `frames`, `missing`, `seconds`, `width`, `height`, `bytes`, or `action=failed` with `reason` |
+| `BUNDLE_CHECK` | From 1.15.0, for `devtool bundle check`: one record a finding, with `kind` (`problem`, `possible` or `notChecked`), `bundle`, `index` (from 0), `command`, `reason`, `detail`, and `chain` for a nested bundle's command; then one with `kind=counts`: `bundle` `hash` `commands` `problems` `possible` `notChecked` `millis`. Field by field in [bundles.md](bundles.md#checking-a-bundle-1150) |
 | `SCREENSHOT_GROUP` | From 1.15.0, when the wait of a `devtool screenshots` ends: `label`, `asked`, `saved`, `failed`, `missing`, `requestTick`, and `tickSpread`, the ticks between the first and the last saved frame |
 | `SCREENSHOT_GROUP_PLAYER` | From 1.15.0, one a player right after its group: `group`, `player`, `label`, `outcome` (`saved`, `failed`, `left` or `late`), and `file`, `frameClientTick` and `reason` once the client reported |
 | `PARTICLES` | From 1.14.0, always `side=CLIENT`: the new particles of one client tick while `particles` records: `asked` (vanilla types with counts, as the world was asked), `box` around them, and `added` (classes with counts, really added) |

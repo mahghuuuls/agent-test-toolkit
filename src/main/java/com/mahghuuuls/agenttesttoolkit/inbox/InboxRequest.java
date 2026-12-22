@@ -175,6 +175,12 @@ public final class InboxRequest {
                     : DEFAULT_WAIT_TICKS + (positional == 2 ? Integer.parseInt(args[1]) : 0));
             return request;
         }
+        if ("check".equals(verb)) {
+            // Reads a bundle as run names it, and runs nothing.
+            return args.length != 1 || !BUNDLE_NAME.matcher(args[0]).matches()
+                    ? refused(id, line, verb, REASON_BAD_ARGUMENTS)
+                    : accepted(id, line, verb, "devtool bundle check " + args[0]);
+        }
         if ("screenshots".equals(verb)) {
             // Names its players, and is always answered when the last of their pictures is settled.
             return PictureGroupOptions.parse(args) == null ? refused(id, line, verb, REASON_BAD_ARGUMENTS)

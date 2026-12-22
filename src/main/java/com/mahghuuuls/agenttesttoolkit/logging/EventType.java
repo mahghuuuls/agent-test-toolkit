@@ -285,6 +285,9 @@ public enum EventType {
     /** {@code side=CLIENT}: a video, GIF or sheet made of a burst of pictures, or why it was not. From 1.14.0. */
     CLIP,
 
+    /** {@code devtool bundle check}: one a finding, then one with the counts ({@code kind=counts}). From 1.15.0. */
+    BUNDLE_CHECK,
+
     /** The pictures of one {@code devtool screenshots}: how many were asked, saved, failed and are missing. From 1.15.0. */
     SCREENSHOT_GROUP,
 

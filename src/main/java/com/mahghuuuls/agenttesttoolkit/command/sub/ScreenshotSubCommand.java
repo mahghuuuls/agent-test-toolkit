@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
@@ -136,40 +137,25 @@ public final class ScreenshotSubCommand implements SubCommand {
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        Words[] read = new Words[1];
+        LineNeeds needs = WordCheck.of(args, () -> read[0] = read(args));
+        Words words = read[0];
+        return words == null || words.player == null ? needs : needs.client(words.player,
+                version -> PictureAsk.clientRefusal(words.player, true, version, words.hide, words.options, false) != null);
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        // The options are the last words, in any order, so the positional words keep their places.
-        String hide = null;
-        List<String> words = new ArrayList<String>();
-        while (args.length > 1 && args[args.length - 1].indexOf('=') > 0) {
-            String option = args[args.length - 1];
-            if (!option.startsWith(HIDE_PREFIX)) {
-                words.add(option);
-            } else {
-                String read = HideSet.canonical(option.substring(HIDE_PREFIX.length()));
-                if (hide != null || read == null || ScreenshotRequest.HIDE_NONE.equals(read)) {
-                    throw new WrongUsageException("/devtool " + getUsage());
-                }
-                hide = read;
-            }
-            args = java.util.Arrays.copyOf(args, args.length - 1);
+        Words words;
+        try {
+            words = read(args);
+        } catch (LoggedRefusal refused) {
+            throw refused.recorded();
         }
-        if (hide == null) {
-            hide = ScreenshotRequest.HIDE_NONE;
-        }
-        PictureOptions options = PictureOptions.parse(words);
-        if (options == null || args.length < 1 || args.length > 3) {
-            throw new WrongUsageException("/devtool " + getUsage());
-        }
-        String label = args[0];
-        if (!ScreenshotRequest.isValidLabel(label)) {
-            ToolkitLog.error("Screenshot label refused", label);
-            throw new CommandException("[DevToolkit] A screenshot label is 1 to 48 letters, digits, '_' or '-'.");
-        }
-        int delay = args.length >= 2
-                ? CommandBase.parseInt(args[1], 0, ScreenshotRequest.MAX_DELAY_TICKS) : 0;
         EntityPlayerMP target;
-        if (args.length == 3) {
-            target = CommandBase.getPlayer(server, sender, args[2]);
+        if (words.player != null) {
+            target = CommandBase.getPlayer(server, sender, words.player);
         } else {
             EntityPlayer self = Senders.asPlayer(sender);
             if (!(self instanceof EntityPlayerMP)) {
@@ -178,15 +164,58 @@ public final class ScreenshotSubCommand implements SubCommand {
             target = (EntityPlayerMP) self;
         }
 
-        PictureAsk ask = new PictureAsk(target, label, delay, hide, options);
+        PictureAsk ask = new PictureAsk(target, words.label, words.delay, words.hide, words.options);
         PictureAsk.Refusal refusal = ask.refusal(false);
         if (refusal != null) {
             throw refusal.recorded();
         }
         ask.send(sender);
-        Replies.send(sender, "[DevToolkit] " + (options.getBurst() > 0 ? options.getBurst() + " screenshots '" : "Screenshot '")
-                + label + "' requested from "
-                + target.getName() + (delay > 0 ? " in " + delay + " ticks." : "."));
+        Replies.send(sender, "[DevToolkit] " + (words.options.getBurst() > 0 ? words.options.getBurst() + " screenshots '" : "Screenshot '")
+                + words.label + "' requested from "
+                + target.getName() + (words.delay > 0 ? " in " + words.delay + " ticks." : "."));
+    }
+
+    /** The command's words, read. */
+    private static final class Words {
+        String label;
+        int delay;
+        /** Null for the caller's own client. */
+        String player;
+        String hide;
+        PictureOptions options;
+    }
+
+    private Words read(String[] args) throws CommandException {
+        Words read = new Words();
+        // The options are the last words, in any order, so the positional words keep their places.
+        List<String> words = new ArrayList<String>();
+        while (args.length > 1 && args[args.length - 1].indexOf('=') > 0) {
+            String option = args[args.length - 1];
+            if (!option.startsWith(HIDE_PREFIX)) {
+                words.add(option);
+            } else {
+                String hide = HideSet.canonical(option.substring(HIDE_PREFIX.length()));
+                if (read.hide != null || hide == null || ScreenshotRequest.HIDE_NONE.equals(hide)) {
+                    throw new WrongUsageException("/devtool " + getUsage());
+                }
+                read.hide = hide;
+            }
+            args = java.util.Arrays.copyOf(args, args.length - 1);
+        }
+        if (read.hide == null) {
+            read.hide = ScreenshotRequest.HIDE_NONE;
+        }
+        read.options = PictureOptions.parse(words);
+        if (read.options == null || args.length < 1 || args.length > 3) {
+            throw new WrongUsageException("/devtool " + getUsage());
+        }
+        read.label = args[0];
+        if (!ScreenshotRequest.isValidLabel(read.label)) {
+            throw new LoggedRefusal("Screenshot label refused", read.label, "A screenshot label is 1 to 48 letters, digits, '_' or '-'.");
+        }
+        read.delay = args.length >= 2 ? CommandBase.parseInt(args[1], 0, ScreenshotRequest.MAX_DELAY_TICKS) : 0;
+        read.player = args.length == 3 ? args[2] : null;
+        return read;
     }
 
     /**

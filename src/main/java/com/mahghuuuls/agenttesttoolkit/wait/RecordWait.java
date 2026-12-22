@@ -65,6 +65,12 @@ public final class RecordWait implements WaitCondition {
         this.serverTick = serverTick;
     }
 
+    /** Reads the words {@link #start} takes, and throws as it does, without listening. */
+    public static void check(String typeName, List<String> pairs) {
+        parseType(typeName);
+        parseFields(pairs);
+    }
+
     /**
      * A wait for a record of this type with these {@code field=value} words, listening from now on.
      *

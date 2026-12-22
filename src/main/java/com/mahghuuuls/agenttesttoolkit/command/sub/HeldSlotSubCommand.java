@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
+import com.mahghuuuls.agenttesttoolkit.bundle.LineNeeds;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
@@ -52,17 +53,26 @@ public final class HeldSlotSubCommand implements SubCommand {
         return false;
     }
 
+    private int readSlot(String[] args) throws CommandException {
+        if (args.length != 2) {
+            throw new WrongUsageException("/devtool " + getUsage());
+        }
+        return parseSlot(args[1]);
+    }
+
     /** The slot named, 0 to 8 as {@code client select} counts them; any other number fails. */
     static int parseSlot(String text) throws CommandException {
         return CommandBase.parseInt(text, 0, InventoryPlayer.getHotbarSize() - 1);
     }
 
     @Override
+    public LineNeeds needs(String[] args) {
+        return WordCheck.of(args, () -> readSlot(args));
+    }
+
+    @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (args.length != 2) {
-            throw new WrongUsageException("/devtool " + getUsage());
-        }
-        int slot = parseSlot(args[1]);
+        int slot = readSlot(args);
         EntityPlayerMP player = CommandBase.getPlayer(server, sender, args[0]);
         int from = player.inventory.currentItem;
         player.inventory.currentItem = slot;

@@ -108,6 +108,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.client.dead` | A click, hold, drop or tooltip was asked of a dead player (1.7.0); from 1.11.0 also `type` or `config` |
 | `devtool.client.busy` | Your client is on a reconnect, from the request until it is back and reported; from 1.11.0 also a second `respawn` or `close` of the same player while one of its kind waits for its answer |
 | `devtool.client.noTarget` | `client face` found no single loaded entity in your dimension, or the block is not loaded (1.9.0) |
+| `devtool.bundle.problems` | `devtool bundle check` found commands that fail as written (1.15.0) |
 | `devtool.baubles.absent` | Baubles is not installed |
 | `devtool.baubles.rejected` | A bauble slot refused the item |
 | `devtool.baubles.unsupported` | The installed Baubles provider cannot be driven: one of its methods failed, named in the message and in an `ERROR` record's `detail` (1.10.0) |
@@ -160,6 +161,18 @@ Each such step writes one `ASSERT` record with `predicate=command.failure` and t
 JSON has no comments, and a `"_comment"` key at the top level fails the **entire file**, because every top level entry must be a bundle definition. Use the `description` field instead.
 
 This is strict on purpose. Silently ignoring unrecognised top level keys would let a mistyped bundle name disappear without a word.
+
+## Checking a bundle (1.15.0)
+
+`devtool bundle check <name>`, or `check <name>` in the inbox, reads a loaded bundle and the bundles it runs, in the order they would run, and says what would fail as written. It runs nothing and changes nothing. It starts from the session, the fixtures and the clients there are now.
+
+A finding is one of three kinds:
+
+- **`problem`**: the command fails as written. Reasons: `wrongWords` (the command does not take these words; `detail` is its answer), `unknownBundle`, `nestingRefused` (a bundle that would run itself, or too deep), `noSession`, `fixtureNotClaimed` for a `${fixture...}` placeholder, `clientTooOld` for a player who is online and named in plain words, not by a placeholder or a selector.
+- **`possible`**: it depends on the run, so nobody can say it beforehand. The same reasons, and `operatorNotBound`, said once, at the first command that needs one: a run from the inbox binds the player who opened it by itself. A step with `toleratedFailures` or `expectFailure` is at most `possible`; so is a bundle named after a `devtool reload`, and a name made with a placeholder, as in `devtool run setup_${operator.name}`. After `execute`, `function`, or a nested bundle that is not known, a finding about a session or a fixture is at most `possible` until the bundle starts or stops a session itself, and one about a bundle or a client, or about any command inside a bundle run after it, to the end. So put an `execute` as late as you can. After a nested bundle that may stop early, a finding about what that bundle may have changed is at most `possible`.
+- **`notChecked`**: nothing is said about it. `notToolkit` is a command of the game or of another mod. `wordsNotRead` is a toolkit command whose words only its run reads: `checkpoint`, `assert`, `inspect`, `nbt`, `find`, `log`, `arena`, `baubles`, `scenario`, and wrong-looking words with a `~`. `tooManyCommands` is where a check stops, after 10000 commands.
+
+Each finding is one `BUNDLE_CHECK` record with `kind`, `bundle`, `index` (from 0), `command`, `reason`, `detail` (what is missing or wrong, when the reason does not say it all) and, for a nested bundle's command, `chain`, the bundles from the checked one down to it. The last record has `kind=counts`: the `hash` of the checked bundle, as `BUNDLE_START` has it, how many `commands` were read (a nested one each time it would run), the number of `problems`, `possible` and `notChecked`, and `millis`, the time the check took. With a `problem` the command fails with `devtool.bundle.problems`. No problem found does not mean that the run passes. Of the commands that start other commands the check knows only `execute` and `function`: when another one starts or stops your session, a `problem` after it can be wrong.
 
 ## Delays
 
