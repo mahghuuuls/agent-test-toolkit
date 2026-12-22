@@ -175,6 +175,14 @@ final class HeldInputs {
         return Collections.unmodifiableSet(new LinkedHashSet<Object>(holds.keySet()));
     }
 
+    /**
+     * Whether a hold has the attack key down, or puts it down in this tick: one whose key-down is
+     * still to be queued goes down in the same tick as one that is down already.
+     */
+    boolean holdsAttack(Minecraft mc) {
+        return holds.containsKey(KeyBindings.idOf(mc.gameSettings.keyBindAttack));
+    }
+
     /** Whether the game has focus, as holds, turns and queued clicks see it. */
     boolean focused() {
         return Display.isActive() && !focusLost;

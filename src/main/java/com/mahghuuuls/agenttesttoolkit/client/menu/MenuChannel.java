@@ -61,8 +61,9 @@ import java.util.Random;
  * {@code client.requestChannel} is true, and takes one step at a time on the client thread: at a
  * menu, the menu steps, a description or a picture of the screen, a mod's entry in the Mods
  * list, and a hover of the game's pointer or its park, a click, typing and a mod's config screen, through
- * the world's own screen steps; in a world, only closing a screen that pauses single player, and
- * quitting, which leaves the world first (see {@link WorldQuit}). Any other request while a
+ * the world's own screen steps; in a world, leaving to the title screen, quitting, which leaves the
+ * world first (see {@link WorldQuit}), and, while a screen pauses single player, closing it and the
+ * same screen steps in it, except a mod's config screen. Any other request while a
  * world is open is answered {@code inWorld}, one while a step or a toolkit reconnect is under way
  * {@code busy}. The requests waiting at the first read of a launch were placed before this launch
  * and are refused. Client-only: registered from {@code ClientProxy}, the one place the client

@@ -24,7 +24,8 @@ import org.lwjgl.opengl.Display;
  * <p>The force ends at {@code focus lost}, when a screen is about to open (before the game opens
  * it, so the game finds no focus of the toolkit's to give up) or is found open, when the player
  * leaves the world, when something else already cleared the field, and at the tick the window
- * really becomes active, when the game is then given its focus its own way if no screen is open.
+ * really becomes active, when the game is then given its focus if no screen is open: its own way,
+ * or, while the toolkit holds the attack key, by leaving the field set, so the digging goes on.
  * The field is cleared directly only while the toolkit's own setting of it still stands. Each end
  * writes a {@code FOCUS} record. {@link ForcedFocusRule} decides the refusals and the ends.
  *
@@ -66,30 +67,38 @@ final class ForcedFocus {
     /** {@code client focus lost}, before the step takes the game's focus its own way. */
     void focusLost(Minecraft mc) {
         end(mc, ForcedFocusRule.endReason(forced, ForcedFocusRule.Event.FOCUS_LOST, false, true, false,
-                mc.inGameHasFocus, false));
+                mc.inGameHasFocus, false), false);
     }
 
     /** A screen about to open, after every listener chose it and none cancelled it. */
     void screenOpening(Minecraft mc, GuiScreen opening) {
         end(mc, ForcedFocusRule.endReason(forced, ForcedFocusRule.Event.SCREEN_OPENING, opening != null,
-                mc.world != null && mc.player != null, false, mc.inGameHasFocus, false));
+                mc.world != null && mc.player != null, false, mc.inGameHasFocus, false), false);
     }
 
-    /** A client tick's start, before the game reads its input. */
-    void tickStart(Minecraft mc) {
+    /**
+     * A client tick's start, before the game reads its input.
+     *
+     * @param attackHeld a toolkit hold has the attack key down, or puts it down in this tick
+     */
+    void tickStart(Minecraft mc, boolean attackHeld) {
         if (!forced) {
             return;
         }
         end(mc, ForcedFocusRule.endReason(true, ForcedFocusRule.Event.TICK, false,
                 mc.world != null && mc.player != null, mc.currentScreen != null, mc.inGameHasFocus,
-                Display.isActive()));
+                Display.isActive()), attackHeld);
     }
 
-    private void end(Minecraft mc, String reason) {
+    private void end(Minecraft mc, String reason, boolean attackHeld) {
         if (reason == null) {
             return;
         }
-        if (ForcedFocusRule.clearsField(forced, mc.inGameHasFocus)) {
+        ForcedFocusRule.Takeover takeover = ForcedFocusRule.takeover(reason, mc.currentScreen != null, attackHeld);
+        if (takeover == ForcedFocusRule.Takeover.KEEP_DIGGING) {
+            // Only the mouse is still missing. It is taken as the game's own call would take it.
+            mc.mouseHelper.grabMouseCursor();
+        } else if (ForcedFocusRule.clearsField(forced, mc.inGameHasFocus)) {
             // The toolkit set it without the mouse, so it is cleared the same way: the game's own
             // call would let go of a mouse it never took.
             mc.inGameHasFocus = false;
@@ -99,7 +108,7 @@ final class ForcedFocus {
                 .add("side", "CLIENT")
                 .add("forced", false)
                 .add("reason", reason));
-        if (ForcedFocusRule.takeFocusAfter(reason, mc.currentScreen != null)) {
+        if (takeover == ForcedFocusRule.Takeover.GAME) {
             // The window is active now, so the game's own call does all that a click would; it
             // also grabs the mouse, unless the game leaves the mouse alone.
             mc.setIngameFocus();

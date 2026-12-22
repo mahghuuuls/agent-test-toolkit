@@ -24,7 +24,8 @@
 
 - **The delay after a nested run counts from its end.** `delayTicks` on the command after `devtool run` counted from the nested run's start, so after a long one the command ran at once. A bundle that relied on this now takes longer.
 - **The guide says when a bundle's commands run**: at the end of a server tick, after the worlds have ticked.
-- **The comment on `client.allowActions`** also names recordings and the body's pose.
+- **A held attack keeps digging when the window comes to the front.** On standard Forge, with a forced focus (`client focus gained force=true`), the game stopped digging at that moment, and the hold still said `released=done`.
+- **The comment on `client.allowActions`** also names recordings and the body's pose, and the one on `client.requestChannel` names all that the channel does in a world.
 
 ### Compatibility
 

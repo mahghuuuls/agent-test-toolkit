@@ -14,7 +14,8 @@ package com.mahghuuuls.agenttesttoolkit.client;
  * give it up again, so the toolkit leaves that focus alone. A forced focus ends when the step's own
  * {@code focus lost} comes, when a screen is about to open or is open, when the player leaves the
  * world, when something else already cleared the game's focus, and when the window really becomes
- * active: the game then takes its focus its own way.
+ * active: the game then takes its focus its own way, unless a toolkit hold has the attack key down
+ * ({@link #takeover}).
  */
 final class ForcedFocusRule {
 
@@ -129,17 +130,35 @@ final class ForcedFocusRule {
     /**
      * Whether ending the force clears the game's focus field: only while a force is on, which means
      * the toolkit set it, and the field is still set. A field something else already cleared is
-     * left as it is, so the toolkit never writes over a focus the game itself gave or took.
+     * left as it is, so the toolkit never writes over a focus the game itself gave or took. With
+     * {@link Takeover#KEEP_DIGGING} the field stays set and this is not asked.
      */
     static boolean clearsField(boolean forced, boolean gameFocus) {
         return forced && gameFocus;
     }
 
+    /** How the game gets its focus once a force has ended. */
+    enum Takeover {
+        /** Not at all: the game stays without focus until something gives it. */
+        NONE,
+        /** Its own way, as a click into the window would. */
+        GAME,
+        /** The focus stays set and the game takes the mouse, without its own call. */
+        KEEP_DIGGING
+    }
+
     /**
-     * Whether the game is given its focus its own way once the force has ended: only when the real
-     * window gained focus and no screen is open, as a click into the window would.
+     * How the game gets its focus once the force has ended: only when the real window gained focus
+     * and no screen is open. The game's own call also blocks digging until the attack key is let
+     * go, so that the click that brought a person back does not break a block. A held attack of the
+     * toolkit's own is no such click and must go on digging, so then that call is not made.
+     *
+     * @param attackHeld a toolkit hold has the attack key down, or puts it down in this tick
      */
-    static boolean takeFocusAfter(String endReason, boolean screenOpen) {
-        return REASON_WINDOW_FOCUSED.equals(endReason) && !screenOpen;
+    static Takeover takeover(String endReason, boolean screenOpen, boolean attackHeld) {
+        if (!REASON_WINDOW_FOCUSED.equals(endReason) || screenOpen) {
+            return Takeover.NONE;
+        }
+        return attackHeld ? Takeover.KEEP_DIGGING : Takeover.GAME;
     }
 }

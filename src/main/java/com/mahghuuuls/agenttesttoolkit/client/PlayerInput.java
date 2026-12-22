@@ -130,7 +130,7 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         Minecraft mc = Minecraft.getMinecraft();
         if (event.phase == TickEvent.Phase.START) {
             // First: a forced focus that ends now leaves the game's focus as the holds then read it.
-            forcedFocus.tickStart(mc);
+            forcedFocus.tickStart(mc, held.holdsAttack(mc));
             screens.tickStart(mc);
             held.tickStart(mc);
             return;

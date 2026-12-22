@@ -82,11 +82,19 @@ class ForcedFocusRuleTest {
 
     @Test
     @DisplayName("the game takes its focus its own way only after the window gained it with no screen open")
-    void takeFocusAfter() {
-        assertTrue(ForcedFocusRule.takeFocusAfter("windowFocused", false));
-        assertFalse(ForcedFocusRule.takeFocusAfter("windowFocused", true));
-        assertFalse(ForcedFocusRule.takeFocusAfter("focusLost", false));
-        assertFalse(ForcedFocusRule.takeFocusAfter("leftWorld", false));
-        assertFalse(ForcedFocusRule.takeFocusAfter(null, false));
+    void takeover() {
+        assertEquals(ForcedFocusRule.Takeover.GAME, ForcedFocusRule.takeover("windowFocused", false, false));
+        for (boolean attackHeld : new boolean[] {false, true}) {
+            assertEquals(ForcedFocusRule.Takeover.NONE, ForcedFocusRule.takeover("windowFocused", true, attackHeld));
+            assertEquals(ForcedFocusRule.Takeover.NONE, ForcedFocusRule.takeover("focusLost", false, attackHeld));
+            assertEquals(ForcedFocusRule.Takeover.NONE, ForcedFocusRule.takeover("leftWorld", false, attackHeld));
+            assertEquals(ForcedFocusRule.Takeover.NONE, ForcedFocusRule.takeover(null, false, attackHeld));
+        }
+    }
+
+    @Test
+    @DisplayName("a held attack digs on when the window gains focus: the game's own call would block it")
+    void keepsDigging() {
+        assertEquals(ForcedFocusRule.Takeover.KEEP_DIGGING, ForcedFocusRule.takeover("windowFocused", false, true));
     }
 }
