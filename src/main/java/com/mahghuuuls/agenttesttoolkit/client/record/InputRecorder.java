@@ -103,6 +103,10 @@ final class InputRecorder implements Recorder, ToolkitEvents.Direct {
     /** Posted after the game set the key's binding, and before it acts on any press of the tick. */
     @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
     public void onWorldKey(InputEvent.KeyInputEvent event) {
+        if (ToolkitEvents.isSending()) {
+            // Of a binding without a key: told by its name already, and the keyboard's last event is another key's.
+            return;
+        }
         boolean screen = Minecraft.getMinecraft().currentScreen != null;
         if (screen) {
             line.screenSeen();
@@ -130,6 +134,13 @@ final class InputRecorder implements Recorder, ToolkitEvents.Direct {
         if (down && !screen) {
             click(keyCode, true);
         }
+    }
+
+    @Override
+    public void pressedWithoutKey(String binding, boolean down) {
+        long now = System.nanoTime();
+        line.key(0, keyName(0), down, binding, now, true, clock.millis(now, true, now),
+                Minecraft.getMinecraft().currentScreen != null);
     }
 
     private void key(int keyCode, boolean down, long stamp, boolean inScreen, boolean acts) {

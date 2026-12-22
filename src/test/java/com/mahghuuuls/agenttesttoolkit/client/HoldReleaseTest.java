@@ -49,7 +49,11 @@ class HoldReleaseTest {
         assertEquals("held", HoldRelease.heldRefusal(true, -99, held), "use again while use is held");
         assertEquals("held", HoldRelease.heldRefusal(true, 17, held));
         assertNull(HoldRelease.heldRefusal(false, -99, held), "without keepHold the hold ends first, then the press");
-        assertNull(HoldRelease.heldRefusal(true, 0, java.util.Collections.singletonList(0)), "no key, no hold of it");
+        Object oneWithoutKey = new Object();
+        Object other = new Object();
+        assertEquals("held", HoldRelease.heldRefusal(true, oneWithoutKey, java.util.Collections.singletonList(oneWithoutKey)));
+        assertNull(HoldRelease.heldRefusal(true, other, java.util.Collections.singletonList(oneWithoutKey)),
+                "two bindings without a key are two inputs");
         // Each running hold then decides its own release: forward ends at its own time, sneak at its own.
         assertNull(HoldRelease.reason(true, true, false, true, true, false, 30, 60), "forward, 30 of 60");
         assertEquals("done", HoldRelease.reason(true, true, false, true, true, false, 30, 30), "sneak, 30 of 30");

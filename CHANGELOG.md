@@ -7,6 +7,10 @@
 - **A test game that leaves your mouse alone.** With `B:leaveMouseAlone=true` under `client`, the game does not move, hide or hold your mouse on its own, so you can use the computer while a test runs. Click inside the game window to play by hand. The new `MOUSE_POLICY` record says it is on, and every input record says `mouseHeld`.
 - **Wait for a picture from the inbox.** `screenshot <label> wait=done` is answered when the picture is saved, with its `file` and the open `screen`.
 - **Which screen was open.** Every picture's record says `screen`, and `BUNDLE_END` and the result file say `openScreen`, the screen a run left open. A run that is not quiet also says it in one chat line.
+- **Pictures of several players with one command.** `devtool screenshots <label> <delayTicks> <player>[@<yaw>,<pitch>,<distance>] ...` asks up to 8 players' clients in the same tick, waits for all of them, and writes one `SCREENSHOT_GROUP` record that says which were saved, failed, left or late.
+- **Turn a player's body.** `devtool client body <yaw> [of=<player>]` sets the direction your client draws a body in, at once, and `POSE` says `bodyYaw` and `headYaw`.
+- **Press a key that has no button.** `client key` presses and holds a mod's binding that has no key, and never gives it one, so your controls stay as they are.
+- **Go back to the title screen.** `leave` on the client request channel leaves the world and keeps the game open, so one launch can test several worlds.
 - **Clearer answers.** A client step nobody waited for is answered with `clientReport=notWaited`; a step names the holds it ended in `endedHold`; a request file with a name that is not allowed leaves one record with `reason=badName`; `loadAborted` names `fml.queryResult` when the game was started with it.
 
 ### Changed

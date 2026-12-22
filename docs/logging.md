@@ -21,7 +21,7 @@ Records go to `latest.log`, alongside Forge output and the output of the mod und
 
 ## Every record type
 
-88 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
+90 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
 
 **Written only when their category is enabled.** These are the observed game events, and they are the only ones you can turn off.
 
@@ -81,9 +81,11 @@ A target's `ENTITY_DAMAGE` comes before its `ENTITY_DEATH`, and before a `LOG_CO
 | `PICTURE_COLOR` | From 1.14.0, always `side=CLIENT`: one colour counted in a saved picture, for `find=` on `devtool screenshot`: `label`, `requestTick`, `color`, `tolerance`, `count`, `boxPx`, `boxGui`, `solid`, `guiScale`, and `frame` for a picture of a burst; or `reason` when nothing could be measured and no region was asked |
 | `PICTURE_REGION` | From 1.14.0, always `side=CLIENT`: one region of a saved picture, for `region=` on `devtool screenshot`: `label`, `requestTick`, `gui` (the place in the picture), `pictureGui` and `picturePx` (the picture's size), `px`, `guiScale`, `average`, `hash`, and `frame` for a picture of a burst; with `anchor=` also `anchor` and `asked` (the numbers as written); or `reason` (`outsidePicture`, `noImage`, or an error's name) and nothing measured |
 | `CLIP` | From 1.14.0, always `side=CLIENT`: one file made of a burst, for `clip=` on `devtool screenshot`: `label`, `requestTick`, `format`, `action=saved` with `file`, `frames`, `missing`, `seconds`, `width`, `height`, `bytes`, or `action=failed` with `reason` |
+| `SCREENSHOT_GROUP` | From 1.15.0, when the wait of a `devtool screenshots` ends: `label`, `asked`, `saved`, `failed`, `missing`, `requestTick`, and `tickSpread`, the ticks between the first and the last saved frame |
+| `SCREENSHOT_GROUP_PLAYER` | From 1.15.0, one a player right after its group: `group`, `player`, `label`, `outcome` (`saved`, `failed`, `left` or `late`), and `file`, `frameClientTick` and `reason` once the client reported |
 | `PARTICLES` | From 1.14.0, always `side=CLIENT`: the new particles of one client tick while `particles` records: `asked` (vanilla types with counts, as the world was asked), `box` around them, and `added` (classes with counts, really added) |
 | `CAMERA_TRACE` | From 1.14.0, always `side=CLIENT`: the camera of one client tick while `camera` records: `frames`, `yaw`, `pitch`, `roll` as mods left them, `drawnYaw`, `drawnPitch`, `drawnRoll` as drawn, `rollMin`, `rollMax` |
-| `POSE` | From 1.14.0, always `side=CLIENT`: the angles a player's model was drawn with, for `devtool client pose`: `player`, `playerUuid`, `head`, `body`, `rightArm`, `leftArm`, `rightLeg`, `leftLeg` and their pivots, `rightArmPose`, `leftArmPose`, `swing`, `sneaking`, `riding`, `mainHand`, `offHand`, `view`, `requestTick` |
+| `POSE` | From 1.14.0, always `side=CLIENT`: the angles a player's model was drawn with, for `devtool client pose`: `player`, `playerUuid`, `head`, `body`, `rightArm`, `leftArm`, `rightLeg`, `leftLeg` and their pivots, `rightArmPose`, `leftArmPose`, `swing`, `sneaking`, `riding`, `mainHand`, `offHand`, `view`, `requestTick`, and from 1.15.0 `bodyYaw` and `headYaw`, the directions in the world |
 | `FRAME_TIME` | From 1.14.0, always `side=CLIENT`: the figures of a `frames` recording at its end: `frames`, `seconds`, `minMs`, `avgMs`, `maxMs`, `p99Ms`, `over50Ms`, `over100Ms`, `focus`, `fpsLimit`, `vsync`, `paused`, `pictures` |
 | `HELD_SLOT` | From 1.14.0: `devtool heldslot`, with `player`, `from`, `to` and `item` |
 | `HURT` | From 1.13.0: `devtool hurt`, one hit with a named vanilla damage source, written whatever logging is on: `target`, `targetUuid`, `source`, `amount`, `resetCooldown`, `accepted` (the game took the hit, not that health dropped), `healthBefore`, `healthAfter`, and for a player `spawnProtectionTicks` |

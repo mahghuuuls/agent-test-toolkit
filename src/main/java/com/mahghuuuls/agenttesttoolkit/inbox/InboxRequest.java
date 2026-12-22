@@ -175,6 +175,11 @@ public final class InboxRequest {
                     : DEFAULT_WAIT_TICKS + (positional == 2 ? Integer.parseInt(args[1]) : 0));
             return request;
         }
+        if ("screenshots".equals(verb)) {
+            // Names its players, and is always answered when the last of their pictures is settled.
+            return PictureGroupOptions.parse(args) == null ? refused(id, line, verb, REASON_BAD_ARGUMENTS)
+                    : new InboxRequest(id, line, verb, "devtool screenshots " + join(args), null, null, null, true);
+        }
         if ("client".equals(verb)) {
             // client reconnect [awaySeconds] | respawn | close | quit, a player action, or an
             // input or screen step, to the operator's own client, or after for <player> to that
@@ -343,7 +348,8 @@ public final class InboxRequest {
      * Whether an accepted request is a client step with {@code wait=started} or {@code wait=done},
      * on a step that takes it in a bundle: answered when that wait ends, by a one-step run of the
      * inbox's origin, with the step's own failure. Also a {@code screenshot} with
-     * {@code wait=done}, answered when its picture is saved or failed. False for any other
+     * {@code wait=done}, answered when its picture is saved or failed, and {@code screenshots},
+     * answered when the last of its pictures is. False for any other
      * request, which is answered at dispatch as before.
      */
     public boolean isWaited() {

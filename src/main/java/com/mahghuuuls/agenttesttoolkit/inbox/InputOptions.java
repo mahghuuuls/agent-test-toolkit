@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 /**
  * The words of one input step, parsed and bounded: a key binding pressed, held or released, the
  * bindings listed, a click by another route, a turn of the view, the camera view, the window's
- * focus, where the player looks read, Forge's HUD heights recorded or not, the client's recordings, and a player's
- * body pose read.
+ * focus, where the player looks read, Forge's HUD heights recorded or not, the client's recordings, a player's
+ * body pose read, and a player's body turned.
  *
  * <p>Pure, and kept beside {@link PlayerActionOptions} for the same reason: the command, the
  * inbox's {@code client} verb and the network message's own check read the same words, and the
@@ -51,10 +51,13 @@ public final class InputOptions {
 
     /** Read the angles a player's model is drawn with: {@code pose [player]}. */
     public static final String POSE = "pose";
+    /** Turn the body a client draws a player with: {@code body <yaw> [of=<player>]}. */
+    public static final String BODY = "body";
 
     /** The steps, in the order the usage text lists them. */
     public static final List<String> STEPS = Collections.unmodifiableList(
-            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS, CAMERA, HUD, RECORD, POSE));
+            Arrays.asList(KEY, KEYS, USE, ATTACK, HOLD_INPUT, LOOK, FACE, VIEW, FOCUS, CAMERA, HUD, RECORD, POSE,
+                    BODY));
 
     /** What {@code key} does with its binding. */
     public static final String PRESS = "press";
@@ -84,6 +87,8 @@ public final class InputOptions {
      * step only a 1.13.0 client parses.
      */
     public static final String OPTION_FORCE = "force";
+    /** {@code body}: the player whose body turns, for another than the client's own. */
+    public static final String OPTION_OF = "of";
 
     /** The camera views, in F5's order. */
     public static final List<String> VIEWS = Collections.unmodifiableList(Arrays.asList("first", "back", "front"));
@@ -144,7 +149,7 @@ public final class InputOptions {
     private static final Pattern RECORD_SECONDS = Pattern.compile("(?:[1-9][0-9]?|[1-5][0-9]{2}|600)");
 
     private final String step;
-    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the player for {@code pose}, the kind for {@code record} (none ends all); empty otherwise. */
+    /** The binding for {@code key}, the prefix for {@code keys}, the selector or UUID for {@code face}, the player for {@code pose} and {@code body}, the kind for {@code record} (none ends all); empty otherwise. */
     private String name = "";
     /**
      * For {@code key}: press, hold or release. For {@code hold}: use or attack. For {@code view}: the
@@ -251,6 +256,13 @@ public final class InputOptions {
             }
             name = words[1];
             return PLAYER_NAME.matcher(name).matches() ? 2 : -1;
+        }
+        if (BODY.equals(step)) {
+            if (words.length < 2 || !ANGLE.matcher(words[1]).matches()) {
+                return -1;
+            }
+            yaw = Double.parseDouble(words[1]);
+            return Math.abs(yaw) <= MAX_YAW ? 2 : -1;
         }
         if (HOLD_INPUT.equals(step)) {
             if (words.length < 3 || !(USE.equals(words[1]) || ATTACK.equals(words[1]))
@@ -372,6 +384,10 @@ public final class InputOptions {
             force = true;
             return true;
         }
+        if (OPTION_OF.equals(key)) {
+            name = value;
+            return BODY.equals(step) && PLAYER_NAME.matcher(value).matches();
+        }
         if (OPTION_OVER.equals(key)) {
             if (!LOOK.equals(step) || !TURN_TICKS.matcher(value).matches()) {
                 return false;
@@ -440,6 +456,11 @@ public final class InputOptions {
         } else if (LOOK.equals(step)) {
             words.add(angleText(yaw));
             words.add(angleText(pitch));
+        } else if (BODY.equals(step)) {
+            words.add(angleText(yaw));
+            if (!name.isEmpty()) {
+                words.add(OPTION_OF + "=" + name);
+            }
         } else if (FACE.equals(step)) {
             if (faceBlock) {
                 words.add(BLOCK);
@@ -522,7 +543,7 @@ public final class InputOptions {
      */
     public static boolean needsLivingPlayer(String step) {
         return !(KEYS.equals(step) || VIEW.equals(step) || CAMERA.equals(step) || HUD.equals(step)
-                || RECORD.equals(step) || POSE.equals(step));
+                || RECORD.equals(step) || POSE.equals(step) || BODY.equals(step));
     }
 
     public String getStep() {

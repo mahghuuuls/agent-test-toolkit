@@ -10,19 +10,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The game's key bindings as {@link KeyLookup} reads them, and the one private value of a binding
- * the toolkit reads: how many presses are counted and not yet taken.
+ * The game's key bindings as {@link KeyLookup} reads them, and the two private values of a binding
+ * the toolkit reads or sets: how many presses are counted and not yet taken, and whether it is held.
+ * The game sets both by key code, so a binding without a key, code 0, can only be pressed here. The
+ * key itself is never set: a save of the game's options during a press writes what the person chose.
  */
 public final class KeyBindings {
 
     /** The press count's name in the obfuscated game; the helper maps it in a development game. */
     private static final String PRESS_TIME = "field_151474_i";
 
+    /** Whether the binding is held, by the same rule. */
+    private static final String PRESSED = "field_74513_e";
+
     /** The map of bindings by key, in the obfuscated game; the helper maps it in a development game. */
     private static final String HASH = "field_74514_b";
 
     private static boolean resolved;
     private static Field pressTime;
+    private static Field pressed;
     private static boolean lookupResolved;
     private static KeyBindingMap lookup;
 
@@ -147,16 +153,60 @@ public final class KeyBindings {
         return out;
     }
 
-    /** The binding's counted presses not yet taken; -1 when this game's binding cannot be read. */
-    static synchronized int pressCount(KeyBinding binding) {
+    private static void resolve() {
         if (!resolved) {
             resolved = true;
-            try {
-                pressTime = ObfuscationReflectionHelper.findField(KeyBinding.class, PRESS_TIME);
-            } catch (RuntimeException notFound) {
-                pressTime = null;
-            }
+            pressTime = field(PRESS_TIME);
+            pressed = field(PRESSED);
         }
+    }
+
+    private static Field field(String name) {
+        try {
+            return ObfuscationReflectionHelper.findField(KeyBinding.class, name);
+        } catch (RuntimeException notFound) {
+            return null;
+        }
+    }
+
+    /**
+     * What an input is known by: the key code, since one key is one key whatever the bindings on it,
+     * or the binding itself when it has no key, since all those share code 0.
+     */
+    static Object idOf(KeyBinding binding) {
+        return binding.getKeyCode() == 0 ? binding : (Object) Integer.valueOf(binding.getKeyCode());
+    }
+
+    /** The private value of a binding this game does not have; null when a binding without a key can be pressed. */
+    static synchronized String missingForUnbound() {
+        resolve();
+        return pressTime == null ? "KeyBinding.pressTime" : pressed == null ? "KeyBinding.pressed" : null;
+    }
+
+    /** Counts one press on this binding alone, as the game does for the binding of a key going down. */
+    static synchronized void addPress(KeyBinding binding) {
+        resolve();
+        try {
+            pressTime.setInt(binding, pressTime.getInt(binding) + 1);
+        } catch (IllegalAccessException unreachable) {
+            // The helper made the field accessible.
+            throw new IllegalStateException(unreachable);
+        }
+    }
+
+    /** Sets this binding alone held or let go, as the game does for the bindings of a key. */
+    static synchronized void setHeld(KeyBinding binding, boolean down) {
+        resolve();
+        try {
+            pressed.setBoolean(binding, down);
+        } catch (IllegalAccessException unreachable) {
+            throw new IllegalStateException(unreachable);
+        }
+    }
+
+    /** The binding's counted presses not yet taken; -1 when this game's binding cannot be read. */
+    static synchronized int pressCount(KeyBinding binding) {
+        resolve();
         if (pressTime == null) {
             return -1;
         }

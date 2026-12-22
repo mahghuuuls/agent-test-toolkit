@@ -6,9 +6,11 @@ import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBiped;
 import net.minecraft.client.model.ModelRenderer;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.MathHelper;
 import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -149,7 +151,7 @@ final class PoseReader {
                 continue;
             }
             all.remove();
-            write(mc, player, model, one.asked.requestTick());
+            write(mc, player, model, one.asked.requestTick(), event.getPartialRenderTick());
             Map<String, String> fields = new LinkedHashMap<String, String>();
             fields.put("poseOf", player.getName());
             records.finish(mc, one.asked, "done", null, PlayerInput.screenName(mc.currentScreen), null, fields);
@@ -157,7 +159,8 @@ final class PoseReader {
         listenWhileWaiting();
     }
 
-    private static void write(Minecraft mc, EntityPlayer player, ModelBiped model, long requestTick) {
+    private static void write(Minecraft mc, EntityPlayer player, ModelBiped model, long requestTick,
+                              float partialTicks) {
         LogRecord record = LogRecord.of(EventType.POSE).add("side", "CLIENT")
                 .add("clientTick", mc.world.getTotalWorldTime())
                 .add("player", player.getName()).add("playerUuid", player.getUniqueID().toString());
@@ -174,6 +177,17 @@ final class PoseReader {
                 .add("riding", player.isRiding())
                 .add("mainHand", item(player.getHeldItemMainhand()))
                 .add("offHand", item(player.getHeldItemOffhand()));
+        float head = BodyAngles.between(player.prevRotationYawHead, player.rotationYawHead, partialTicks);
+        float body = BodyAngles.between(player.prevRenderYawOffset, player.renderYawOffset, partialTicks);
+        Entity mount = player.getRidingEntity();
+        if (mount instanceof EntityLivingBase && mount.shouldRiderSit()) {
+            EntityLivingBase living = (EntityLivingBase) mount;
+            body = BodyAngles.onMount(BodyAngles.between(living.prevRenderYawOffset, living.renderYawOffset,
+                    partialTicks), head);
+        }
+        // The world's directions; the parts above are turned within them.
+        record.addDecimal("bodyYaw", tidy(MathHelper.wrapDegrees(body)))
+                .addDecimal("headYaw", tidy(MathHelper.wrapDegrees(head)));
         int view = mc.gameSettings.thirdPersonView;
         ToolkitLog.write(record.add("view", view >= 0 && view < VIEWS.length ? VIEWS[view] : String.valueOf(view))
                 .add("requestTick", requestTick));

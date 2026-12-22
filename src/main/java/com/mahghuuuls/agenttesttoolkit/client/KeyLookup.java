@@ -85,9 +85,6 @@ final class KeyLookup {
         if (match < 0) {
             return new Found(-1, REASON_UNKNOWN_KEY);
         }
-        if (entries.get(match).keyCode == 0) {
-            return new Found(-1, PlayerActionGate.REASON_UNBOUND);
-        }
         return new Found(match, null);
     }
 

@@ -23,8 +23,10 @@ final class ChannelAnswer {
         BUSY,
         /** In a world: closing a screen that pauses single player. */
         CLOSE,
-        /** In a world: leaving it and closing the game. */
-        QUIT_WORLD,
+        /** In a world: leaving it, and then closing the game for a quit. */
+        LEAVE_WORLD,
+        /** A leave with no world open. */
+        NOT_IN_WORLD,
         /** In a paused single-player world: a screen step on the screen that pauses it. */
         PAUSED_SCREEN,
         /** In a world, where the command inbox is the channel. */
@@ -67,14 +69,17 @@ final class ChannelAnswer {
             return Answer.BUSY;
         }
         if (!worldOpen) {
+            if (MenuRequest.LEAVE.equals(step)) {
+                return joining ? Answer.BUSY : Answer.NOT_IN_WORLD;
+            }
             return Answer.AT_MENU;
         }
         if (MenuRequest.CLOSE.equals(step)) {
             return Answer.CLOSE;
         }
-        if (MenuRequest.QUIT.equals(step)) {
+        if (MenuRequest.QUIT.equals(step) || MenuRequest.LEAVE.equals(step)) {
             // One request, one answer: the agent sends it again once the world has opened.
-            return joining ? Answer.BUSY : Answer.QUIT_WORLD;
+            return joining ? Answer.BUSY : Answer.LEAVE_WORLD;
         }
         if (pausedSinglePlayer && PAUSED_SCREEN_STEPS.contains(step)) {
             return Answer.PAUSED_SCREEN;

@@ -27,6 +27,8 @@ public final class MenuRequest {
     public static final String OPEN = "open";
     public static final String CONNECT = "connect";
     public static final String QUIT = "quit";
+    /** Leave the open world as {@link #QUIT} does, and stop at the title screen. */
+    public static final String LEAVE = "leave";
     /** Describe the open screen: its buttons and slots. */
     public static final String SCREEN = "screen";
     /** Close a screen that pauses single player, as Esc does; the one step taken in a world. */
@@ -123,7 +125,7 @@ public final class MenuRequest {
         String[] words = line.split(" +");
         String verb = words[0].toLowerCase(Locale.ROOT);
         List<String> args = Collections.unmodifiableList(Arrays.asList(Arrays.copyOfRange(words, 1, words.length)));
-        if (QUIT.equals(verb)) {
+        if (QUIT.equals(verb) || LEAVE.equals(verb)) {
             return args.isEmpty() ? accepted(id, line, verb, args) : refused(id, line, verb, REASON_BAD_ARGUMENTS);
         }
         if (OPEN.equals(verb)) {

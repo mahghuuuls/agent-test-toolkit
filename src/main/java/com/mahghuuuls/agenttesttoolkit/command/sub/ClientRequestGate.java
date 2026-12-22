@@ -179,6 +179,9 @@ final class ClientRequestGate {
     static final java.util.List<String> STEPS_FROM_1_14_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList(InputOptions.RECORD, InputOptions.POSE));
 
+    /** The step that only a 1.15.0 client parses, refused at once to an older one for the same reason: a body turned. */
+    static final java.util.List<String> STEPS_FROM_1_15_0 = java.util.Collections.singletonList(InputOptions.BODY);
+
     private ClientRequestGate() {
     }
 
@@ -196,6 +199,9 @@ final class ClientRequestGate {
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
+                if (STEPS_FROM_1_15_0.contains(step.name)) {
+                    return ToolkitChannel.VERSION_1_15_0;
+                }
                 if (STEPS_FROM_1_14_0.contains(step.name)) {
                     return ToolkitChannel.VERSION_1_14_0;
                 }

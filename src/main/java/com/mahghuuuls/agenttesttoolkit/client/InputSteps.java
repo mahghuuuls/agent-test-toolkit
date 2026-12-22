@@ -8,6 +8,8 @@ import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.Display;
 
 import java.util.LinkedHashMap;
@@ -30,6 +32,18 @@ final class InputSteps {
     static final String REASON_NO_TARGET = "noTarget";
     /** {@code focus gained} while the real window has no focus: the game would not take input. */
     static final String REASON_NO_REAL_FOCUS = "noRealFocus";
+
+    /** Why a binding without a key cannot be pressed the way asked: that way starts from a key. */
+    static final String DETAIL_QUEUE = "routeQueueNeedsAKey";
+    static final String DETAIL_RAW = "rawNeedsAKey";
+    static final String DETAIL_SCREEN = "anOpenScreenReadsKeysOnly";
+
+    /** {@code body}: no such player in this client's world. */
+    static final String REASON_NOT_FOUND = "notFound";
+    /** {@code body}: a rider's body is drawn by its mount. */
+    static final String REASON_RIDING = "riding";
+    /** {@code body}: so far from the head that the game would turn it back. */
+    static final String REASON_HEAD_TOO_FAR = "headTooFar";
 
     private final HeldInputs held;
     private final HeldInputs.Records records;
@@ -84,6 +98,11 @@ final class InputSteps {
             poses.ask(asked, options.getName());
             return;
         }
+        if (InputOptions.BODY.equals(step)) {
+            // Nothing the player does: the drawing of a player, which goes on behind a screen.
+            body(mc, asked, options, screen);
+            return;
+        }
         if (InputOptions.RECORD.equals(step)) {
             record(mc, asked, options, screen);
             return;
@@ -94,6 +113,15 @@ final class InputSteps {
             return;
         }
         if (screenOpen) {
+            if (InputOptions.KEY.equals(step)) {
+                KeyLookup.Found found = KeyLookup.find(KeyBindings.entries(mc.gameSettings.keyBindings), options.getName());
+                if (found.refusal == null && mc.gameSettings.keyBindings[found.index].getKeyCode() == 0) {
+                    Map<String, String> fields = bindingFields(mc.gameSettings.keyBindings[found.index], options);
+                    fields.put("detail", DETAIL_SCREEN);
+                    refuse(mc, asked, PlayerActionGate.REASON_UNBOUND, fields);
+                    return;
+                }
+            }
             refuse(mc, asked, PlayerActionGate.REASON_SCREEN_OPEN, new LinkedHashMap<String, String>());
             return;
         }
@@ -146,22 +174,21 @@ final class InputSteps {
         }
         KeyBinding binding = mc.gameSettings.keyBindings[found.index];
         int code = binding.getKeyCode();
-        Map<String, String> fields = new LinkedHashMap<String, String>();
-        fields.put("binding", options.getName());
-        fields.put("keyCode", String.valueOf(code));
-        fields.put("modifier", KeyBindings.modifier(binding));
-        fields.put("context", KeyBindings.context(binding));
+        Map<String, String> fields = bindingFields(binding, options);
         if (InputOptions.RELEASE.equals(options.getMode())) {
             // Only this key's hold ends; the others go on.
-            boolean wasHeld = held.release(mc, code);
+            boolean wasHeld = held.release(mc, binding);
             fields.put("wasHeld", String.valueOf(wasHeld));
             asked.ended(wasHeld ? options.getName() : null);
             records.finish(mc, asked, "done", null, screen, null, fields);
             return;
         }
-        String heldRefusal = HoldRelease.heldRefusal(options.isKeepHold(), code, held.heldKeyCodes());
+        String heldRefusal = HoldRelease.heldRefusal(options.isKeepHold(), KeyBindings.idOf(binding), held.held());
         if (heldRefusal != null) {
             refuse(mc, asked, heldRefusal, fields);
+            return;
+        }
+        if (code == 0 && refuseWithoutKey(mc, asked, options, fields)) {
             return;
         }
         if (options.isRaw() && refuseRaw(mc, asked, code, fields)) {
@@ -197,6 +224,37 @@ final class InputSteps {
         records.finish(mc, asked, "started", null, screen, null, started);
     }
 
+    /** What a key step's record says of its binding; {@code bound=false} for one without a key. */
+    private static Map<String, String> bindingFields(KeyBinding binding, InputOptions options) {
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        fields.put("binding", options.getName());
+        fields.put("keyCode", String.valueOf(binding.getKeyCode()));
+        fields.put("modifier", KeyBindings.modifier(binding));
+        fields.put("context", KeyBindings.context(binding));
+        if (binding.getKeyCode() == 0) {
+            fields.put("bound", "false");
+        }
+        return fields;
+    }
+
+    /** Refuses what only a key can do, for a binding without one, and says which; true when refused. */
+    private boolean refuseWithoutKey(Minecraft mc, Asked asked, InputOptions options, Map<String, String> fields) {
+        String detail = InputOptions.ROUTE_QUEUE.equals(options.getRoute()) ? DETAIL_QUEUE
+                : options.isRaw() ? DETAIL_RAW : null;
+        if (detail != null) {
+            fields.put("detail", detail);
+            refuse(mc, asked, PlayerActionGate.REASON_UNBOUND, fields);
+            return true;
+        }
+        String missing = KeyBindings.missingForUnbound();
+        if (missing != null) {
+            fields.put("detail", missing);
+            refuse(mc, asked, RouteState.REASON_ROUTE_UNAVAILABLE, fields);
+            return true;
+        }
+        return false;
+    }
+
     /**
      * A use or attack held beside running holds, as the player action's hold is: the button's
      * binding down, one press counted, the target and the item read as it goes down.
@@ -210,7 +268,7 @@ final class InputSteps {
             refuse(mc, asked, PlayerActionGate.REASON_UNBOUND, fields);
             return;
         }
-        String heldRefusal = HoldRelease.heldRefusal(options.isKeepHold(), code, held.heldKeyCodes());
+        String heldRefusal = HoldRelease.heldRefusal(options.isKeepHold(), KeyBindings.idOf(binding), held.held());
         if (heldRefusal != null) {
             refuse(mc, asked, heldRefusal, fields);
             return;
@@ -242,7 +300,7 @@ final class InputSteps {
             refuse(mc, asked, PlayerActionGate.REASON_UNBOUND, fields);
             return;
         }
-        String heldRefusal = HoldRelease.heldRefusal(options.isKeepHold(), code, held.heldKeyCodes());
+        String heldRefusal = HoldRelease.heldRefusal(options.isKeepHold(), KeyBindings.idOf(binding), held.held());
         if (heldRefusal != null) {
             refuse(mc, asked, heldRefusal, fields);
             return;
@@ -317,6 +375,40 @@ final class InputSteps {
                 // A modded target that cannot be read leaves the turn made and its record without a target.
             }
         }
+        records.screenshotAfter(asked, fields);
+        records.finish(mc, asked, "done", null, screen, null, fields);
+    }
+
+    /**
+     * Turns the body this client draws a player with, at once: the last tick's direction is set
+     * too, so no frame shows it turning. Measured against {@code rotationYaw}, which is what the
+     * game turns the body back by; the head's own yaw follows it a tick later.
+     */
+    private void body(Minecraft mc, Asked asked, InputOptions options, String screen) {
+        EntityPlayer player = options.getName().isEmpty() ? mc.player : null;
+        for (EntityPlayer other : mc.world.playerEntities) {
+            if (player == null && other.getName().equalsIgnoreCase(options.getName())) {
+                player = other;
+            }
+        }
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        fields.put("bodyOf", player == null ? options.getName() : player.getName());
+        if (player == null) {
+            refuse(mc, asked, REASON_NOT_FOUND, fields);
+            return;
+        }
+        fields.put("bodyYaw", HeldInputs.angle(MathHelper.wrapDegrees((float) options.getYaw())));
+        fields.put("headYaw", HeldInputs.angle(MathHelper.wrapDegrees(player.rotationYaw)));
+        if (player.isRiding()) {
+            refuse(mc, asked, REASON_RIDING, fields);
+            return;
+        }
+        if (BodyAngles.tooFar(player.rotationYaw, options.getYaw())) {
+            refuse(mc, asked, REASON_HEAD_TOO_FAR, fields);
+            return;
+        }
+        player.renderYawOffset = BodyAngles.beside(player.rotationYaw, options.getYaw());
+        player.prevRenderYawOffset = player.renderYawOffset;
         records.screenshotAfter(asked, fields);
         records.finish(mc, asked, "done", null, screen, null, fields);
     }

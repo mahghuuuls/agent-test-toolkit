@@ -198,19 +198,21 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
     }
 
     /**
-     * Leaves the world for the client request channel's {@code quit} with the same leave as
+     * Leaves the world for the client request channel's {@code quit} or {@code leave} with the same leave as
      * {@code client quit} ({@link WorldLeave}), then unloads it: from a remote server with the
      * quitting message, from single player without it, the world saved while its server stops.
      * {@code left} is told then, and the game is not closed here: the channel writes its answer
      * first. While it runs, this client is busy for every other toolkit step.
      *
+     * @param gameStaysOpen whether the game goes on at the title screen afterwards: a leave, not a quit
      * @return false when the leave cannot start: another step of this class is under way, or no world is open
      */
-    public boolean startChannelLeave(Minecraft mc, WorldLeave.Left left) {
+    public boolean startChannelLeave(Minecraft mc, boolean gameStaysOpen, WorldLeave.Left left) {
         if (reconnect != null || channelQuit != null || afterClose != null || respawn != null || mc.world == null) {
             return false;
         }
-        channelQuit = new ChannelQuit(new WorldLeave(liveLeave(mc)), left);
+        channelQuit = new ChannelQuit(new WorldLeave(liveLeave(mc), gameStaysOpen
+                ? WorldLeave.READ_SETTLE_STAYING_MS : WorldLeave.READ_SETTLE_MS), left);
         return true;
     }
 
@@ -242,7 +244,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
 
             @Override
             public void menuFailed(Throwable failure) {
-                ToolkitLog.error("The menu after the client request channel's quit could not be shown",
+                ToolkitLog.error("The menu after the client request channel's quit or leave could not be shown",
                         failure.toString());
             }
         })) {
@@ -270,7 +272,7 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
             mc.loadWorld(null);
             return new WorldLeave.Unloaded(mc.world == null, String.valueOf(server.isServerStopped()), null);
         } catch (RuntimeException failure) {
-            ToolkitLog.error("Leaving the world for the client request channel's quit failed", failure.toString());
+            ToolkitLog.error("Leaving the world for the client request channel's quit or leave failed", failure.toString());
             return new WorldLeave.Unloaded(mc.world == null, server == null ? WorldLeave.SAVED_NOT_APPLICABLE : "false",
                     failure.getClass().getSimpleName());
         }
@@ -278,8 +280,8 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
 
     /**
      * A menu after an unload, as the pause menu's Disconnect shows one; every unload of this class
-     * goes through here (the channel quit's shows the title screen, since the game closes right
-     * after). Showing a screen takes the game's focus off play; the focus is let go here as well,
+     * goes through here (the channel's quit and leave show the title screen: a quit closes the game
+     * right after, a leave stays there). Showing a screen takes the game's focus off play; the focus is let go here as well,
      * also when the screen throws or another mod cancels it, since a frame with the focus on play
      * and no player fails. What the screen threw goes on to the caller; a screen another mod puts in
      * its place is left.

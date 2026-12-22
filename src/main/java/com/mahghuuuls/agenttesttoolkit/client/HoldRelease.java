@@ -76,9 +76,11 @@ final class HoldRelease {
      * The refusal of an action that keeps the running holds but presses a key already held by
      * one of them: pressing it again could not be told from the hold, and releasing it would
      * end the hold. Null when the action may go ahead.
+     *
+     * @param pressed what the action presses, by {@link KeyBindings#idOf}, as {@code held} names the holds
      */
-    static String heldRefusal(boolean keepHold, int pressedKeyCode, java.util.Collection<Integer> heldKeyCodes) {
-        return keepHold && pressedKeyCode != 0 && heldKeyCodes.contains(pressedKeyCode) ? REASON_HELD : null;
+    static String heldRefusal(boolean keepHold, Object pressed, java.util.Collection<?> held) {
+        return keepHold && held.contains(pressed) ? REASON_HELD : null;
     }
 
     /** What a step taken now does to the running holds and turn. */
@@ -121,6 +123,7 @@ final class HoldRelease {
         if (!parsed || InputOptions.KEYS.equals(step) || InputOptions.VIEW.equals(step)
                 || InputOptions.CAMERA.equals(step) || InputOptions.HUD.equals(step)
                 || InputOptions.RECORD.equals(step) || InputOptions.POSE.equals(step)
+                || InputOptions.BODY.equals(step)
                 || ScreenOptions.SCREEN.equals(step) || ScreenOptions.HOVER.equals(step)
                 || ScreenOptions.POINTER.equals(step) || ScreenOptions.SCREEN_WAIT.equals(step)) {
             return Ending.NONE;

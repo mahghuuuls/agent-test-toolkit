@@ -1,7 +1,5 @@
 package com.mahghuuuls.agenttesttoolkit.command.sub;
 
-import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
-import com.mahghuuuls.agenttesttoolkit.bundle.Bundles;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
@@ -11,7 +9,6 @@ import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
-import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
 import com.mahghuuuls.agenttesttoolkit.net.PictureReport;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenshotReport;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenshotRequest;
@@ -132,12 +129,10 @@ public final class ScreenshotSubCommand implements SubCommand {
      * {@link #KEY_LABEL_IN_USE}, whose text names the player, the label and the tick.
      */
     static void refuseIfAsked(EntityPlayerMP target, String label, long requestTick) throws CommandException {
-        if (!ClientReports.pictureAsked(target.getUniqueID(), label, requestTick)) {
-            return;
+        PictureAsk.Refusal refusal = PictureAsk.labelRefusal(target, label, requestTick);
+        if (refusal != null) {
+            throw refusal.recorded();
         }
-        ToolkitLog.error("Screenshot label already asked in this tick", target.getName() + " label=" + label
-                + " requestTick=" + requestTick);
-        throw new CommandException(KEY_LABEL_IN_USE, target.getName(), label, requestTick);
     }
 
     @Override
@@ -183,44 +178,12 @@ public final class ScreenshotSubCommand implements SubCommand {
             target = (EntityPlayerMP) self;
         }
 
-        if (!ToolkitChannel.canReceive(target)) {
-            ToolkitLog.error("Screenshot target has no toolkit", target.getName());
-            throw new CommandException(KEY_NO_CLIENT, target.getName());
+        PictureAsk ask = new PictureAsk(target, label, delay, hide, options);
+        PictureAsk.Refusal refusal = ask.refusal(false);
+        if (refusal != null) {
+            throw refusal.recorded();
         }
-        Object[] arguments = tooOld(target.getName(), ClientCapabilities.helloVersion(target), hide, options);
-        if (arguments != null) {
-            ToolkitLog.error("This screenshot needs a newer toolkit on the client", String.valueOf(arguments[0]));
-            throw new CommandException(KEY_NO_CLIENT, arguments);
-        }
-
-        long requestTick = target.world.getTotalWorldTime();
-        refuseIfAsked(target, label, requestTick);
-        ScreenshotRequest request = new ScreenshotRequest(label, delay, requestTick, hide, options);
-        ToolkitChannel.send(request, target);
-
-        LogRecord record = RecordContext.stamp(LogRecord.of(EventType.SCREENSHOT), sender);
-        SessionStamp.apply(record);
-        record.add("action", "requested");
-        record.add("label", label);
-        record.add("delayTicks", delay);
-        record.add("target", target.getName());
-        record.add("requestTick", requestTick);
-        // The first picture's, for a burst; the others count up from it.
-        record.add("file", "screenshots/" + (options.getBurst() > 0 ? request.fileName(1) : request.fileName()));
-        if (!ScreenshotRequest.HIDE_NONE.equals(hide)) {
-            record.add("hide", hide);
-        }
-        if (!options.isEmpty()) {
-            record.add("options", options.toText());
-        }
-        ToolkitLog.write(record);
-        BundleExecution run = Bundles.scheduler().getCurrentExecution();
-        if (run != null) {
-            // Kept for an await screenshot later in this run; a typed request keeps nothing.
-            EntityPlayer self = Senders.asPlayer(sender);
-            ClientReports.requestedPicture(run, target.getUniqueID(), target.getName(),
-                    self == null || !self.getUniqueID().equals(target.getUniqueID()), label, requestTick);
-        }
+        ask.send(sender);
         Replies.send(sender, "[DevToolkit] " + (options.getBurst() > 0 ? options.getBurst() + " screenshots '" : "Screenshot '")
                 + label + "' requested from "
                 + target.getName() + (delay > 0 ? " in " + delay + " ticks." : "."));

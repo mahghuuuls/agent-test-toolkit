@@ -81,6 +81,24 @@ class WorldLeaveTest {
     }
 
     @Test
+    @DisplayName("when the game stays open the marker goes behind the server's next time packet, which comes once a second")
+    void drainedWhileStaying() {
+        FakeGame game = new FakeGame();
+        WorldLeave leave = new WorldLeave(game, WorldLeave.READ_SETTLE_STAYING_MS);
+        long stopped = 0L;
+        while (game.marker == null && game.now < 20000L) {
+            assertEquals(WorldLeave.Next.WAIT, leave.tick(), "at " + game.now);
+            if (stopped == 0L && !game.calls.isEmpty()) {
+                stopped = game.now;
+            }
+            game.now += 50L;
+        }
+        assertTrue(game.marker != null && game.now - 50L - stopped > 1000L);
+        game.world = false;
+        assertEquals(WorldLeave.Next.LEFT_ALREADY, leave.tick(), "gone during the drain");
+    }
+
+    @Test
     @DisplayName("nothing happens before the delay in ticks and in time")
     void delay() {
         FakeGame game = new FakeGame();

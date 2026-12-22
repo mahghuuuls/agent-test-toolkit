@@ -28,6 +28,12 @@ public final class WorldLeave {
     static final long DELAY_MS = 1000L;
     /** How long a read the channel had already asked for is given to arrive once reading stops. */
     static final long READ_SETTLE_MS = 100L;
+    /**
+     * The same for a leave after which the game stays at the title screen. That read takes the next
+     * packet whenever it comes, and a quiet server sends one, its time, each second; later than this it
+     * would be handled without a world, which the game logs as an error.
+     */
+    static final long READ_SETTLE_STAYING_MS = 1200L;
     /** The marker is waited for at most this long; a closed channel never runs it. */
     static final long DRAIN_TIMEOUT_MS = 2000L;
 
@@ -114,6 +120,7 @@ public final class WorldLeave {
 
     private final Game game;
     private final long askedAtMillis;
+    private final long readSettleMs;
     private int ticks;
     private boolean readStopped;
     private long readStoppedAtMillis;
@@ -123,7 +130,12 @@ public final class WorldLeave {
     private volatile boolean drained;
 
     WorldLeave(Game game) {
+        this(game, READ_SETTLE_MS);
+    }
+
+    WorldLeave(Game game, long readSettleMs) {
         this.game = game;
+        this.readSettleMs = readSettleMs;
         this.askedAtMillis = game.nowMillis();
     }
 
@@ -144,7 +156,7 @@ public final class WorldLeave {
             return Next.WAIT;
         }
         if (!markerQueued) {
-            if (now - readStoppedAtMillis < READ_SETTLE_MS) {
+            if (now - readStoppedAtMillis < readSettleMs) {
                 return Next.WAIT;
             }
             markerQueued = true;

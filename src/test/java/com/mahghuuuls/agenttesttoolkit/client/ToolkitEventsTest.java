@@ -30,15 +30,38 @@ class ToolkitEventsTest {
     void direct() {
         final List<String> heard = new ArrayList<String>();
         ToolkitEvents.pressed(17, true);
-        ToolkitEvents.listen((code, down) -> heard.add(code + " " + down));
+        ToolkitEvents.listen(new ToolkitEvents.Direct() {
+            @Override
+            public void pressed(int code, boolean down) {
+                heard.add(code + " " + down);
+            }
+
+            @Override
+            public void pressedWithoutKey(String binding, boolean down) {
+                heard.add(binding + " " + down + " " + ToolkitEvents.isSending());
+            }
+        });
         try {
+            ToolkitEvents.pressedWithoutKey("key.test", true, false);
             ToolkitEvents.pressed(-100, true);
             ToolkitEvents.pressed(-100, false);
         } finally {
             ToolkitEvents.listen(null);
         }
         ToolkitEvents.pressed(17, false);
-        assertEquals("[-100 true, -100 false]", heard.toString());
+        assertEquals("[key.test true false, -100 true, -100 false]", heard.toString());
+        assertFalse(ToolkitEvents.isSending(), "over with the event");
+    }
+
+    @Test
+    @DisplayName("Forge's key event is sent for a binding without a key when asked, and not otherwise")
+    void keyEventSent() throws ReflectiveOperationException {
+        List<String> heard = new ArrayList<String>();
+        KeyEvents.listen(event -> heard.add(event.getClass().getSimpleName() + " " + ToolkitEvents.isSending()), () -> {
+            ToolkitEvents.pressedWithoutKey("key.test", true, true);
+            ToolkitEvents.pressedWithoutKey("key.test", false, false);
+        });
+        assertEquals("[KeyInputEvent true]", heard.toString());
     }
 
     /** Stands in for Cleanroom's window queues, which keep the time they are given. */

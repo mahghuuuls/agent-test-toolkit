@@ -285,6 +285,12 @@ public enum EventType {
     /** {@code side=CLIENT}: a video, GIF or sheet made of a burst of pictures, or why it was not. From 1.14.0. */
     CLIP,
 
+    /** The pictures of one {@code devtool screenshots}: how many were asked, saved, failed and are missing. From 1.15.0. */
+    SCREENSHOT_GROUP,
+
+    /** One player's picture of a {@code devtool screenshots}, after its {@code SCREENSHOT_GROUP}. From 1.15.0. */
+    SCREENSHOT_GROUP_PLAYER,
+
     /** {@code side=CLIENT}: the angles a player's model was drawn with, for {@code client pose}. From 1.14.0. */
     POSE,
 

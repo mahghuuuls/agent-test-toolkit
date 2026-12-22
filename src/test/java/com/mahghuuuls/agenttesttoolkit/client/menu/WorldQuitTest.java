@@ -27,10 +27,17 @@ class WorldQuitTest {
     private static final class FakeGame implements WorldQuit.Game {
         long now = 1000L;
         boolean leaveStarts = true;
+        boolean staysOpen;
         WorldLeave.Left left;
         final List<String> calls = new ArrayList<String>();
         Map<String, String> fields;
         String reason;
+        String screen = "net.minecraft.client.gui.GuiMainMenu";
+
+        @Override
+        public String screen() {
+            return screen;
+        }
 
         @Override
         public long nowMillis() {
@@ -38,7 +45,8 @@ class WorldQuitTest {
         }
 
         @Override
-        public boolean startLeave(WorldLeave.Left left) {
+        public boolean startLeave(boolean gameStaysOpen, WorldLeave.Left left) {
+            staysOpen = gameStaysOpen;
             calls.add("startLeave");
             this.left = left;
             return leaveStarts;
@@ -66,7 +74,8 @@ class WorldQuitTest {
     @DisplayName("the world is left first, then the answer done with leftWorld and saved, then the game closes")
     void leaveAnswerClose() {
         FakeGame game = new FakeGame();
-        WorldQuit quit = WorldQuit.start(game);
+        WorldQuit quit = WorldQuit.start(true, game);
+        assertFalse(game.staysOpen, "a quit");
         assertNotNull(quit);
         assertEquals(Arrays.asList("startLeave"), game.calls);
         game.now += 2000L;
@@ -88,7 +97,7 @@ class WorldQuitTest {
     @DisplayName("a remote server's world, or one already left, was not saved by the client: saved=notApplicable")
     void remote() {
         FakeGame game = new FakeGame();
-        WorldQuit.start(game);
+        WorldQuit.start(true, game);
         game.left.left(new WorldLeave.Unloaded(true, WorldLeave.SAVED_NOT_APPLICABLE, null));
         assertEquals("notApplicable", game.fields.get("saved"));
     }
@@ -97,7 +106,7 @@ class WorldQuitTest {
     @DisplayName("an unload that threw is still answered, saved=false with its detail and leftWorld as the client found it, and the game closes")
     void unloadThrew() {
         FakeGame game = new FakeGame();
-        WorldQuit.start(game);
+        WorldQuit.start(true, game);
         game.left.left(new WorldLeave.Unloaded(false, "false", "IllegalStateException"));
         assertEquals(Arrays.asList("startLeave", "answer:done", "shutdown"), game.calls);
         assertEquals("false", game.fields.get("saved"));
@@ -109,7 +118,7 @@ class WorldQuitTest {
     @DisplayName("stages before the unload past 60 seconds: failed leaveTimeout, the leave given up, the game left open, a late leave answering nothing")
     void timeoutBeforeTheUnload() {
         FakeGame game = new FakeGame();
-        WorldQuit quit = WorldQuit.start(game);
+        WorldQuit quit = WorldQuit.start(true, game);
         game.now += WorldQuit.DEADLINE_MS;
         quit.tick();
         assertFalse(quit.isOver(), "at the deadline itself it still waits");
@@ -130,7 +139,32 @@ class WorldQuitTest {
     void cannotStart() {
         FakeGame game = new FakeGame();
         game.leaveStarts = false;
-        assertNull(WorldQuit.start(game));
+        assertNull(WorldQuit.start(true, game));
         assertEquals(Arrays.asList("startLeave"), game.calls);
+    }
+
+    @Test
+    @DisplayName("a leave answers done once the world is left and never closes the game; one still in its world failed")
+    void leaveStaysOpen() {
+        FakeGame game = new FakeGame();
+        WorldQuit leave = WorldQuit.start(false, game);
+        assertTrue(game.staysOpen, "a leave");
+        game.left.left(new WorldLeave.Unloaded(true, "true", null));
+        assertEquals(Arrays.asList("startLeave", "answer:done"), game.calls);
+        assertEquals("true", game.fields.get("saved"));
+        assertTrue(leave.isOver(), "so the next request is read");
+
+        FakeGame stuck = new FakeGame();
+        WorldQuit.start(false, stuck);
+        stuck.left.left(new WorldLeave.Unloaded(false, "false", "IllegalStateException"));
+        assertEquals(Arrays.asList("startLeave", "answer:failed"), stuck.calls);
+        assertEquals(WorldQuit.REASON_LEAVE_FAILED, stuck.reason);
+
+        FakeGame blank = new FakeGame();
+        blank.screen = null;
+        WorldQuit.start(false, blank);
+        blank.left.left(new WorldLeave.Unloaded(true, "true", "menu:NullPointerException"));
+        assertEquals(WorldQuit.REASON_LEAVE_FAILED, blank.reason, "no title screen");
+        assertEquals("none", blank.fields.get("screen"));
     }
 }

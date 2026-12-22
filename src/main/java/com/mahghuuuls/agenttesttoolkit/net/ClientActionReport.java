@@ -88,11 +88,11 @@ public final class ClientActionReport implements IMessage {
             java.util.Arrays.asList("kind", "seconds", "stopped", "poseOf"));
 
     /**
-     * The fields a server reads only from 1.15.0: whether the game held the person's mouse, and
-     * the holds and turn a step ended. Left out of a report to an older server for the same reason.
+     * The fields a server reads only from 1.15.0: whether the game held the person's mouse, the
+     * holds and turn a step ended, a pressed binding without a key, and a turned body. Left out of a report to an older server for the same reason.
      */
     static final java.util.List<String> FIELDS_FROM_1_15_0 = java.util.Collections.unmodifiableList(
-            java.util.Arrays.asList("mouseHeld", "endedHold"));
+            java.util.Arrays.asList("mouseHeld", "endedHold", "bound", "bodyOf", "bodyYaw", "headYaw"));
 
     /**
      * The extra fields a client may report. Fixed, so a client can neither overwrite a field the

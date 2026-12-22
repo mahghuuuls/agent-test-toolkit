@@ -35,7 +35,9 @@ class KeyLookupTest {
         assertEquals("unknownKey", KeyLookup.find(ENTRIES, "key.").refusal, "a prefix is no name");
         assertEquals("ambiguousKey", KeyLookup.find(ENTRIES, "key.mod.skill").refusal);
         assertEquals(-1, KeyLookup.find(ENTRIES, "key.mod.skill").index);
-        assertEquals("unbound", KeyLookup.find(ENTRIES, "key.mod.unset").refusal);
+        KeyLookup.Found unset = KeyLookup.find(ENTRIES, "key.mod.unset");
+        assertNull(unset.refusal, "a binding without a key is found: the step decides what it can do with it");
+        assertEquals(0, ENTRIES.get(unset.index).keyCode);
     }
 
     @Test

@@ -51,8 +51,8 @@ final class HeldInputs {
     static final String REASON_NOT_COUNTED = "notCounted";
 
     private final Records records;
-    /** Running holds by key code: one key code is one key, whatever the bindings on it. */
-    private final Map<Integer, Hold> holds = new LinkedHashMap<Integer, Hold>();
+    /** Running holds by {@link KeyBindings#idOf}: one key code is one key, whatever the bindings on it. */
+    private final Map<Object, Hold> holds = new LinkedHashMap<Object, Hold>();
     private final List<Press> presses = new ArrayList<Press>();
     /** Queued holds that have ended, whose key-up is still to go into the queue or be let go. */
     private final List<Hold> releasing = new ArrayList<Hold>();
@@ -70,7 +70,9 @@ final class HeldInputs {
     private abstract static class Input {
         final Asked asked;
         final KeyBinding binding;
+        /** 0 for a binding without a key, which is pressed itself, on the route {@code binding} only. */
         final int keyCode;
+        final Object id;
         final boolean raw;
         /** Through an input queue: the game presses and lets go the key itself, from its events. */
         final boolean queued;
@@ -83,6 +85,7 @@ final class HeldInputs {
             this.asked = asked;
             this.binding = binding;
             this.keyCode = binding.getKeyCode();
+            this.id = KeyBindings.idOf(binding);
             this.raw = raw;
             this.queued = queued;
             this.keyboard = queued && MouseQueue.button(keyCode) < 0;
@@ -167,9 +170,9 @@ final class HeldInputs {
         this.records = records;
     }
 
-    /** The key codes held now, a queued hold whose key-down is still due included. */
-    Set<Integer> heldKeyCodes() {
-        return Collections.unmodifiableSet(new LinkedHashSet<Integer>(holds.keySet()));
+    /** What is held now, by {@link KeyBindings#idOf}, a queued hold whose key-down is still due included. */
+    Set<Object> held() {
+        return Collections.unmodifiableSet(new LinkedHashSet<Object>(holds.keySet()));
     }
 
     /** Whether the game has focus, as holds, turns and queued clicks see it. */
@@ -200,11 +203,9 @@ final class HeldInputs {
     String hold(Minecraft mc, Asked asked, KeyBinding binding, int ticks, boolean raw, boolean keyStep,
                 Map<String, String> fields) {
         Hold hold = new Hold(asked, binding, ticks, raw, focused(), keyStep, false, fields);
-        takeKey(hold.keyCode);
-        holds.put(hold.keyCode, hold);
-        ToolkitEvents.pressed(hold.keyCode, true);
-        KeyBinding.setKeyBindState(hold.keyCode, true);
-        String countedOn = KeyBindings.countPress(mc.gameSettings.keyBindings, binding);
+        takeKey(hold.id);
+        holds.put(hold.id, hold);
+        String countedOn = goDown(mc, hold, true);
         if (raw) {
             rawDown(hold.keyCode, true);
         }
@@ -212,11 +213,63 @@ final class HeldInputs {
     }
 
     /**
+     * An input that is not queued goes down: told to a recording, set down when it holds the
+     * binding, and one press counted. A binding without a key is set and counted itself, then
+     * Forge's key event is sent.
+     *
+     * @return the binding the game counted the press on when not this one; null when this one
+     */
+    private static String goDown(Minecraft mc, Input input, boolean setsState) {
+        if (input.keyCode == 0) {
+            KeyBindings.setHeld(input.binding, true);
+            KeyBindings.addPress(input.binding);
+            ToolkitEvents.pressedWithoutKey(input.binding.getKeyDescription(), true, gameReadsKeys(mc));
+            return null;
+        }
+        ToolkitEvents.pressed(input.keyCode, true);
+        if (setsState) {
+            KeyBinding.setKeyBindState(input.keyCode, true);
+        }
+        return KeyBindings.countPress(mc.gameSettings.keyBindings, input.binding);
+    }
+
+    /** The same input goes up; {@code setsState} is false while a hold still keeps the binding down. */
+    private static void goUp(Minecraft mc, Input input, boolean setsState) {
+        if (input.keyCode == 0) {
+            goUpWithoutKey(input.binding, setsState, gameReadsKeys(mc));
+            return;
+        }
+        ToolkitEvents.pressed(input.keyCode, false);
+        if (setsState) {
+            KeyBinding.setKeyBindState(input.keyCode, false);
+        }
+    }
+
+    static void goUpWithoutKey(KeyBinding binding, boolean setsState, boolean sendEvent) {
+        if (setsState) {
+            KeyBindings.setHeld(binding, false);
+        }
+        ToolkitEvents.pressedWithoutKey(binding.getKeyDescription(), false, sendEvent);
+    }
+
+    private static boolean gameReadsKeys(Minecraft mc) {
+        return gameReadsKeys(mc.world != null, mc.player != null, mc.currentScreen != null);
+    }
+
+    /**
+     * Whether the game would send Forge's key event for a key now: in a world with a player, and no
+     * screen open. A mod's listener may count on both, so a release after them sends none.
+     */
+    static boolean gameReadsKeys(boolean world, boolean player, boolean screenOpen) {
+        return world && player && !screenOpen;
+    }
+
+    /**
      * A hold or key press that keeps the binding down itself now owns the key: the key-up of an
      * ended queued hold or queued press of that key, not yet queued, is dropped, since in the tick
      * the game read it the binding would be let go under the new input.
      */
-    private void takeKey(int keyCode) {
+    private void takeKey(Object id) {
         List<Input> ended = new ArrayList<Input>(releasing);
         for (Press press : presses) {
             if (press.queued) {
@@ -224,7 +277,7 @@ final class HeldInputs {
             }
         }
         for (Input input : ended) {
-            if (input.keyCode != keyCode) {
+            if (!input.id.equals(id)) {
                 continue;
             }
             PressStages.Act act = PressStages.onKeyTaken(input.stage);
@@ -250,7 +303,7 @@ final class HeldInputs {
      */
     void queueHold(Asked asked, KeyBinding binding, int ticks, boolean raw, Map<String, String> fields) {
         Hold hold = new Hold(asked, binding, ticks, raw, focused(), true, true, fields);
-        holds.put(hold.keyCode, hold);
+        holds.put(hold.id, hold);
     }
 
     /**
@@ -266,21 +319,17 @@ final class HeldInputs {
         boolean watched = mc.player != null && mc.player.isHandActive() && drainedWhileHandActive(mc, binding);
         Press press = new Press(asked, binding, route, keyStep, raw, watched, fields);
         if (PressStages.takesKey(false, press.queued, press.setsState)) {
-            takeKey(press.keyCode);
+            takeKey(press.id);
         }
         presses.add(press);
         if (press.queued) {
             return;
         }
         putTick(fields, "pressedTick", mc);
-        ToolkitEvents.pressed(press.keyCode, true);
-        if (press.setsState) {
-            KeyBinding.setKeyBindState(press.keyCode, true);
-        }
         if (raw) {
             rawDown(press.keyCode, true);
         }
-        press.countedOn = KeyBindings.countPress(mc.gameSettings.keyBindings, binding);
+        press.countedOn = goDown(mc, press, press.setsState);
         press.expected = KeyBindings.pressCount(binding);
         if (ROUTE_EVENT.equals(route)) {
             // Without fields of its own: a listener that reads the mouse sees the last real event.
@@ -332,9 +381,9 @@ final class HeldInputs {
         return HoldRelease.endedNames(names);
     }
 
-    /** Ends the hold of one key as released; false when none was running. */
-    boolean release(Minecraft mc, int keyCode) {
-        Hold hold = holds.get(keyCode);
+    /** Ends the hold of this binding's key, or of the binding itself without one, as released; false when none was running. */
+    boolean release(Minecraft mc, KeyBinding binding) {
+        Hold hold = holds.get(KeyBindings.idOf(binding));
         if (hold == null) {
             return false;
         }
@@ -506,8 +555,8 @@ final class HeldInputs {
                 presses.remove(input);
             } else {
                 releasing.remove(input);
-                if (holds.get(input.keyCode) == input) {
-                    holds.remove(input.keyCode);
+                if (holds.get(input.id) == input) {
+                    holds.remove(input.id);
                 }
             }
         }
@@ -623,11 +672,10 @@ final class HeldInputs {
      * A press the game counted on another binding is no press of the one named: it failed.
      */
     private void letGo(Minecraft mc, Press press) {
-        Hold hold = holds.get(press.keyCode);
+        Hold hold = holds.get(press.id);
         if (!press.queued) {
-            ToolkitEvents.pressed(press.keyCode, false);
-        }
-        if (press.setsState && hold == null) {
+            goUp(mc, press, press.setsState && hold == null);
+        } else if (press.setsState && hold == null) {
             KeyBinding.setKeyBindState(press.keyCode, false);
         }
         if (press.raw && (hold == null || !hold.raw)) {
@@ -662,7 +710,9 @@ final class HeldInputs {
         String released = HoldRelease.reason(worldOpen, worldOpen && !died(mc), mc.currentScreen != null,
                 hold.focusedAtStart, focused(), nextAction, hold.heldTicks, hold.askedTicks);
         if (released == null) {
-            if (PressStages.holdRuns(hold.stage)) {
+            if (hold.keyCode == 0) {
+                KeyBindings.setHeld(hold.binding, true);
+            } else if (PressStages.holdRuns(hold.stage)) {
                 KeyBinding.setKeyBindState(hold.keyCode, true);
             }
             return;
@@ -678,15 +728,14 @@ final class HeldInputs {
                 perform(mc, hold, act, released);
                 return;
             }
-            holds.remove(hold.keyCode);
+            holds.remove(hold.id);
             // The key-up goes into the queue at the next tick start, so the game lets the key go
             // itself and posts its key event; the binding stays down until then.
             hold.stage = PressStages.after(hold.stage, act, true);
             releasing.add(hold);
         } else {
-            holds.remove(hold.keyCode);
-            ToolkitEvents.pressed(hold.keyCode, false);
-            KeyBinding.setKeyBindState(hold.keyCode, false);
+            holds.remove(hold.id);
+            goUp(mc, hold, true);
         }
         if (hold.raw) {
             rawDown(hold.keyCode, false);

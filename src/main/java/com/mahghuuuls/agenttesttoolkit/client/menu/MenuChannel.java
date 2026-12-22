@@ -256,8 +256,10 @@ public final class MenuChannel {
                 // A person's Esc on a screen that pauses the game, which stops the command
                 // inbox's own reading.
                 close(mc, files, request);
-            } else if (answer == ChannelAnswer.Answer.QUIT_WORLD) {
-                quitWorld(mc, files, request);
+            } else if (answer == ChannelAnswer.Answer.LEAVE_WORLD) {
+                leaveWorld(mc, files, request);
+            } else if (answer == ChannelAnswer.Answer.NOT_IN_WORLD) {
+                refuse(files, request, "notInWorld", "screen=" + screenName(mc.currentScreen));
             } else if (answer == ChannelAnswer.Answer.PAUSED_SCREEN) {
                 // The paused game runs no bundle step and no inbox request: the channel works on
                 // the screen that pauses it, as on a menu.
@@ -296,20 +298,21 @@ public final class MenuChannel {
     }
 
     /**
-     * The quit while a world is open: the toolkit's own leave, the answer once the world is left,
-     * then the game closes. The game stays open when the leave cannot start or runs out of time.
+     * A quit or a leave while a world is open: the toolkit's own leave, the answer once the world
+     * is left, then, for a quit, the game closes. After a leave the next request is read as at any
+     * menu. The game stays open when the leave cannot start or runs out of time.
      */
-    private void quitWorld(final Minecraft mc, final InboxFiles files, final MenuRequest request) {
+    private void leaveWorld(final Minecraft mc, final InboxFiles files, final MenuRequest request) {
         final boolean paused = mc.isGamePaused();
-        worldQuit = WorldQuit.start(new WorldQuit.Game() {
+        worldQuit = WorldQuit.start(MenuRequest.QUIT.equals(request.getStep()), new WorldQuit.Game() {
             @Override
             public long nowMillis() {
                 return System.currentTimeMillis();
             }
 
             @Override
-            public boolean startLeave(WorldLeave.Left left) {
-                return actions.startChannelLeave(mc, left);
+            public boolean startLeave(boolean gameStaysOpen, WorldLeave.Left left) {
+                return actions.startChannelLeave(mc, gameStaysOpen, left);
             }
 
             @Override
@@ -328,6 +331,11 @@ public final class MenuChannel {
                     result.with(field.getKey(), field.getValue());
                 }
                 result.writeTo(files.getDirectory());
+            }
+
+            @Override
+            public String screen() {
+                return mc.currentScreen == null ? null : mc.currentScreen.getClass().getName();
             }
 
             @Override
