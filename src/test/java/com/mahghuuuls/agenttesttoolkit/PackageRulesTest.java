@@ -80,7 +80,7 @@ class PackageRulesTest {
             "observe/OwnerRule.java", "observe/RemovalReason.java", "observe/SpawnFields.java",
             "observe/TravelMemory.java", "observe/damage/ImpactMemory.java", "inbox/ServerInboxRules.java",
             "inspect/AttributeLimits.java", "client/menu/JoinEnded.java", "wait/ClientReadiness.java",
-            "client/ForcedFocusRule.java", "client/screen/ScreenWait.java", "client/record/LineBudget.java",
+            "client/ForcedFocusRule.java", "client/mouse/MousePolicy.java", "client/screen/ScreenWait.java", "client/record/LineBudget.java",
             "client/record/FrameTimes.java", "client/record/InputLine.java", "client/record/KeyNaming.java",
             "client/record/EventClock.java", "client/record/TopCounts.java", "client/record/CameraAngles.java",
             "inbox/PictureOptions.java", "client/picture/PictureMeasure.java", "client/picture/Burst.java"};
@@ -159,6 +159,15 @@ class PackageRulesTest {
     private static final Pattern STARTS_THREAD = Pattern.compile("\\bnew\\s+Thread\\s*\\(|\\bExecutors\\s*\\.|\\bextends\\s+Thread\\b");
     private static final String PICTURE_THREAD = "client/picture/PictureWriter.java";
 
+    /**
+     * The game's mouse helper is replaced, and the real mouse taken or let go, in one package only,
+     * which knows nothing of the toolkit but its log. The mouse is never moved by the toolkit.
+     */
+    private static final String MOUSE_OWNER = "client/mouse/";
+    private static final Pattern MOUSE_HELPER_CHANGE = Pattern.compile(
+            "\\bextends\\s+MouseHelper\\b|\\bmouseHelper\\s*=(?!=)|\\bMouse\\s*\\.\\s*setGrabbed\\s*\\(");
+    private static final Pattern MOUSE_MOVE = Pattern.compile("\\bMouse\\s*\\.\\s*setCursorPosition\\s*\\(");
+
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
         List<String> out = new ArrayList<String>();
@@ -177,6 +186,10 @@ class PackageRulesTest {
             }
             if (session && "inbox".equals(pkg) && !SESSION_MAY_USE_FROM_INBOX.contains(name)) {
                 out.add(unixPath + ": session uses inbox." + name);
+            }
+            if (unixPath.startsWith(MOUSE_OWNER) && !"logging".equals(pkg)
+                    && !("client".equals(pkg) && "mouse".equals(name))) {
+                out.add(unixPath + ": the mouse helper uses " + pkg + "." + name);
             }
             if (hold && !HOLD_MAY_USE.contains(pkg)) {
                 out.add(unixPath + ": hold uses " + pkg + "." + name);
@@ -232,6 +245,12 @@ class PackageRulesTest {
         }
         if (!GAME_FOCUS_OWNER.equals(unixPath) && GAME_FOCUS_WRITE.matcher(code).find()) {
             out.add(unixPath + ": writes the game's focus outside " + GAME_FOCUS_OWNER);
+        }
+        if (!unixPath.startsWith(MOUSE_OWNER) && MOUSE_HELPER_CHANGE.matcher(code).find()) {
+            out.add(unixPath + ": takes the mouse outside " + MOUSE_OWNER);
+        }
+        if (MOUSE_MOVE.matcher(code).find()) {
+            out.add(unixPath + ": moves the person's mouse");
         }
         if (!PICTURE_THREAD.equals(unixPath) && STARTS_THREAD.matcher(code).find()) {
             out.add(unixPath + ": starts a thread outside " + PICTURE_THREAD);
@@ -302,6 +321,12 @@ class PackageRulesTest {
     @Test
     @DisplayName("each rule catches a planted breach, and allows what the rules allow")
     void rulesCatchBreaches() {
+        assertFalse(violations("client/PlayerInput.java", "Mouse.setGrabbed(false);").isEmpty(), "takes the mouse elsewhere");
+        assertFalse(violations("client/PlayerInput.java", "mc.mouseHelper = helper;").isEmpty(), "replaces the helper elsewhere");
+        assertTrue(violations("client/mouse/FreeMouseHelper.java", "mc.mouseHelper = helper; Mouse.setGrabbed(false);").isEmpty());
+        assertFalse(violations("client/mouse/FreeMouseHelper.java", "Mouse.setCursorPosition(1, 1);").isEmpty(), "moves the mouse");
+        assertFalse(violations("client/mouse/FreeMouseHelper.java",
+                "import com.mahghuuuls.agenttesttoolkit.client.PlayerInput;").isEmpty(), "the helper knows only the log");
         assertFalse(violations("client/PlayerInput.java",
                 "import com.mahghuuuls.agenttesttoolkit.inbox.PlayerActionOptions;").isEmpty(), "client to inbox");
         assertFalse(violations("client/menu/MenuChannel.java",

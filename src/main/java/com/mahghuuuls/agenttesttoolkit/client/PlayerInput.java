@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
+import com.mahghuuuls.agenttesttoolkit.client.mouse.FreeMouseHelper;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
@@ -513,6 +514,9 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         // server, which reads them.
         fields.put("gameFocus", String.valueOf(mc.inGameHasFocus));
         fields.put("forcedFocus", String.valueOf(forcedFocus.isForced()));
+        // Whether the game has the person's mouse, which a focused game need not have. Reported
+        // only to a 1.15.0 server, which reads it.
+        fields.put("mouseHeld", String.valueOf(FreeMouseHelper.isMouseHeld()));
         boolean noPicture = asked.noPictureComing(result, fields);
         if (noPicture) {
             fields.put("picture", "notAsked");

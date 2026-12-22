@@ -296,6 +296,9 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_14_0 = {1, 14, 0};
 
+    /** 1.15.0: a server that reads whether the game held the person's mouse during an input step. */
+    public static final int[] VERSION_1_15_0 = {1, 15, 0};
+
     /** Whether a client or server that said hello with this version is at least that version; null is no hello. */
     public static boolean saidAtLeast(String helloVersion, int[] minimum) {
         return helloVersion != null && atLeast(helloVersion, minimum);

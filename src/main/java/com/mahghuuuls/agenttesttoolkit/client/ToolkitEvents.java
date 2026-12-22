@@ -1,9 +1,9 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
 /**
- * Which key and mouse events are the toolkit's own, for an input recording that must tell them
- * from a person's. An event put into an input queue is known by its time stamp, which only
- * {@link #stamp()} gives out; a press made on a binding reaches no queue, so it is told to the
+ * Which key and mouse events are the toolkit's own, for an input recording and for a game that
+ * leaves the mouse alone, which both must tell them from a person's. An event put into an input
+ * queue is known by its time stamp, which only {@link #stamp()} gives out; a press made on a binding reaches no queue, so it is told to the
  * listener as it is made. Client thread only.
  */
 public final class ToolkitEvents {

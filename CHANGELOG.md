@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15.0
+
+### Added
+
+- **A test game that leaves your mouse alone.** With `B:leaveMouseAlone=true` under `client`, the game does not move, hide or hold your mouse on its own, so you can use the computer while a test runs. Click inside the game window to play by hand. The new `MOUSE_POLICY` record says it is on, and every input record says `mouseHeld`.
+
 ## 1.14.0
 
 ### Fixed

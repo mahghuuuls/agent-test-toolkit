@@ -37,6 +37,11 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void applyClientDefaults() {
         MinecraftForge.EVENT_BUS.register(this);
+        if (ToolkitConfigLoader.get().isClientLeaveMouseAlone()) {
+            // The game has made its own mouse helper by now, and no world was open yet.
+            com.mahghuuuls.agenttesttoolkit.client.mouse.FreeMouseHelper.install(Minecraft.getMinecraft(),
+                    com.mahghuuuls.agenttesttoolkit.client.ToolkitEvents::isOwn);
+        }
         // The lifecycle steps' executor is made first: it knows the server's version, which the
         // screenshot taker reads before it reports a picture. Registered after the taker, as before.
         com.mahghuuuls.agenttesttoolkit.client.ClientActionExecutor executor =

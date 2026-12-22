@@ -297,6 +297,14 @@ public enum EventType {
      */
     FOCUS,
 
+    /**
+     * On a client that leaves the person's mouse alone: {@code action=installed} at game start,
+     * {@code notInstalled} when another mod had already replaced the game's mouse handling, or
+     * {@code replaced} when one does later, with {@code by} naming its class. In the last two the
+     * game may take the mouse again. From 1.15.0.
+     */
+    MOUSE_POLICY,
+
     ARENA_CREATE,
     ARENA_RESET,
     ARENA_CLEAR,

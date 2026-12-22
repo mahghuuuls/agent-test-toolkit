@@ -299,6 +299,14 @@ public final class ToolkitConfigLoader {
                             + "they change. Off by default; 'devtool client hud on|off' turns it on and off "
                             + "until the game closes.");
 
+            boolean leaveMouseAlone = cfg.getBoolean("leaveMouseAlone", CATEGORY_CLIENT,
+                    d.isClientLeaveMouseAlone(),
+                    "Whether this game leaves your mouse alone, so you can use the computer while a test "
+                            + "runs. The game then does not move, hide or hold the mouse on its own. Click "
+                            + "inside the game window to play by hand; a screen that opens gives the mouse "
+                            + "back. Off by default. Read at game start. Turn it off to test a mod that "
+                            + "reads the real mouse itself.");
+
             ToolkitConfig.Builder builder = ToolkitConfig.builder()
                     .arenaSize(width, height, length)
                     .arenaBlock(block)
@@ -324,7 +332,8 @@ public final class ToolkitConfigLoader {
                     .removeIncludeUnloads(removeIncludeUnloads)
                     .inboxServerInbox(serverInbox)
                     .inboxServerInboxSinglePlayer(serverInboxSinglePlayer)
-                    .clientHudHeights(hudHeights);
+                    .clientHudHeights(hudHeights)
+                    .clientLeaveMouseAlone(leaveMouseAlone);
             for (ToolkitConfig.Volume volume : ToolkitConfig.Volume.values()) {
                 builder.clientVolume(volume, volumes[volume.ordinal()]);
             }

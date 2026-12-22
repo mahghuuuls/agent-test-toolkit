@@ -228,4 +228,14 @@ class ToolkitConfigTest {
         assertTrue(all.isInboxLocalJoinOperator());
         assertTrue(all.isClientHudHeights());
     }
+
+    @Test
+    @DisplayName("the game takes the mouse as vanilla does unless the key is set, and the key is its own")
+    void leaveMouseAlone() {
+        assertFalse(ToolkitConfig.DEFAULTS.isClientLeaveMouseAlone());
+        ToolkitConfig set = ToolkitConfig.builder().clientLeaveMouseAlone(true).build();
+        assertTrue(set.isClientLeaveMouseAlone());
+        assertFalse(set.isClientHudHeights());
+        assertFalse(ToolkitConfig.builder().clientHudHeights(true).build().isClientLeaveMouseAlone());
+    }
 }

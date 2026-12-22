@@ -64,6 +64,7 @@ public final class ToolkitConfig {
     private final boolean inboxServerInbox;
     private final boolean inboxServerInboxSinglePlayer;
     private final boolean clientHudHeights;
+    private final boolean clientLeaveMouseAlone;
 
     /**
      * A named-setter builder, because the positional constructor stopped being readable.
@@ -106,6 +107,7 @@ public final class ToolkitConfig {
         private boolean serverInbox;
         private boolean serverInboxSinglePlayer;
         private boolean hudHeights;
+        private boolean leaveMouseAlone;
 
         public Builder arenaSize(int w, int h, int l) {
             this.width = w;
@@ -253,6 +255,12 @@ public final class ToolkitConfig {
             return this;
         }
 
+        /** Whether the game leaves the person's mouse alone. Off by default. */
+        public Builder clientLeaveMouseAlone(boolean value) {
+            this.leaveMouseAlone = value;
+            return this;
+        }
+
         public ToolkitConfig build() {
             return new ToolkitConfig(this);
         }
@@ -268,7 +276,7 @@ public final class ToolkitConfig {
                 b.clientDefaults, b.brightness, b.musicVolume, b.volumes, b.noPauseOnLostFocus, b.allowActions,
                 b.inbox, b.rejoinWindowSeconds, b.requestChannel, b.openOnLocalJoin, b.localJoinOperator,
                 b.dismissTutorial, b.hideChatHistory, b.removeIncludeUnloads, b.serverInbox,
-                b.serverInboxSinglePlayer, b.hudHeights);
+                b.serverInboxSinglePlayer, b.hudHeights, b.leaveMouseAlone);
     }
 
     ToolkitConfig(int defaultArenaWidth,
@@ -298,11 +306,13 @@ public final class ToolkitConfig {
                   boolean removeIncludeUnloads,
                   boolean inboxServerInbox,
                   boolean inboxServerInboxSinglePlayer,
-                  boolean clientHudHeights) {
+                  boolean clientHudHeights,
+                  boolean clientLeaveMouseAlone) {
         this.removeIncludeUnloads = removeIncludeUnloads;
         this.inboxServerInbox = inboxServerInbox;
         this.inboxServerInboxSinglePlayer = inboxServerInboxSinglePlayer;
         this.clientHudHeights = clientHudHeights;
+        this.clientLeaveMouseAlone = clientLeaveMouseAlone;
         this.clientDismissTutorial = clientDismissTutorial;
         this.clientHideChatHistory = clientHideChatHistory;
         this.inboxLocalJoinOperator = inboxLocalJoinOperator;
@@ -642,5 +652,14 @@ public final class ToolkitConfig {
      */
     public boolean isClientHudHeights() {
         return clientHudHeights;
+    }
+
+    /**
+     * Whether the game leaves the person's mouse alone: it takes the mouse only for a person's own
+     * click in its window, and never moves it. Read once, at game start. Off by default, so a game
+     * played by hand takes the mouse as vanilla does.
+     */
+    public boolean isClientLeaveMouseAlone() {
+        return clientLeaveMouseAlone;
     }
 }

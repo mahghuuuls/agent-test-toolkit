@@ -740,6 +740,8 @@ The client writes one `ENVIRONMENT` record with `side=CLIENT` when it applies th
 
 `hudHeights` under `client` (default `false`, from 1.12.0, no `applyOnJoin` needed) records Forge's HUD heights from game start; `devtool client hud on|off` changes it until the game closes. See [Reading the camera and the HUD heights](#reading-the-camera-and-the-hud-heights-1120).
 
+`leaveMouseAlone` under `client` (default `false`, from 1.15.0, read at game start, no `applyOnJoin` needed) makes the game leave your mouse alone, so you can use the computer while a test runs. The game does not move, hide or hold the mouse on its own. Click inside the game window to play by hand; a screen that opens gives the mouse back. The toolkit's steps work the same, and every input record says `mouseHeld`. A mod that reads the real mouse itself, or asks whether the game holds the mouse, can behave differently, so turn the key off to test one. A mod that moves the mouse in its own screen still does. It is tested on Windows; on macOS the game can still take the mouse when the pointer leaves the window.
+
 ### Hiding the chat history (1.10.0)
 
 `hideChatHistory` under `client` (default `false`, no `applyOnJoin` needed) starts the game with the chat history hidden. The key binding **Toggle chat history**, in the Controls screen under "Agent Test Toolkit", turns it off and on while you play; it is unbound until you set a key, so it takes none your pack already uses. The key's change lasts until the game closes; the next game starts from the option again.

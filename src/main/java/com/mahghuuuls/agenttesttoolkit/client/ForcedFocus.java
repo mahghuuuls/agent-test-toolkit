@@ -100,7 +100,8 @@ final class ForcedFocus {
                 .add("forced", false)
                 .add("reason", reason));
         if (ForcedFocusRule.takeFocusAfter(reason, mc.currentScreen != null)) {
-            // The window is active now, so the game's own call grabs the mouse as a click would.
+            // The window is active now, so the game's own call does all that a click would; it
+            // also grabs the mouse, unless the game leaves the mouse alone.
             mc.setIngameFocus();
         }
     }
