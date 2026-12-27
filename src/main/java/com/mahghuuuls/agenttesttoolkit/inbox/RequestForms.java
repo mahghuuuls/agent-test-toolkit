@@ -44,8 +44,12 @@ public final class RequestForms {
                 + ", or blocks compare <name> [from=<block>] [to=<block>] [limit=<0-1024>] [expect=<n>]"
                 + ", or blocks count <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>] [states=true]"
                 + ", or blocks forget <name>");
+        forms.put("phase", "phase <start|stop> <name>");
+        forms.put("item", "item snapshot <name> [player], or item compare <name> [player] [expect=same|changed]");
         forms.put("screenshot", "screenshot <label> [delayTicks 0-600] " + HIDE + " [wait=done [waitTicks=<1-1200>]]");
         forms.put("screenshots", PictureGroupOptions.USAGE);
+        forms.put("tour", "tour <label> <place> ... [player=<name>] " + HIDE + " [landTicks=<0-1200>], with 1 to 64 "
+                + "places as [<name>@]<x>,<y>,<z>,<yaw>,<pitch>, or tour stop [player=<name>]");
         forms.put("client", "client [for <player>] <step> [...], with a step of reconnect, respawn, close, quit, await, "
                 + "select, use, attack, hold, drop, inventory, tooltip, key, keys, look, face, view, focus, camera, "
                 + "hud, record, pose, body, screen, click, scroll, hover, pointer, type, config");
@@ -74,7 +78,7 @@ public final class RequestForms {
         forms.put("focus", "focus lost|gained [force=true]");
         forms.put("camera", "camera");
         forms.put("hud", "hud on|off");
-        forms.put("record", "record input|sounds|particles|camera|frames on|off [seconds=<1-600>], or record off");
+        forms.put("record", "record input|sounds|particles|camera|frames on|off [seconds=<1-600>] [players=<1-200> [playersTicks=<1-1200>]], or record off");
         forms.put("pose", "pose [player]");
         forms.put("body", "body <yaw> [of=<player>]");
         forms.put("screen", "screen");

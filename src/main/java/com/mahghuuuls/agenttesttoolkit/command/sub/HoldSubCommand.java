@@ -10,6 +10,7 @@ import com.mahghuuuls.agenttesttoolkit.hold.HoldTicker;
 import com.mahghuuuls.agenttesttoolkit.hold.Holds;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.tour.Tours;
 import com.mahghuuuls.agenttesttoolkit.wait.HoldWait;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -175,7 +176,7 @@ public final class HoldSubCommand implements SubCommand {
         Request request = parse(Arrays.copyOfRange(args, 1, args.length), new double[] {
                 player.posX, player.posY, player.posZ, player.rotationYaw, player.rotationPitch});
         Holds.HeldPlayer held = HoldTicker.of(player);
-        String refused = refusal(held);
+        String refused = Tours.isOn(player.getUniqueID()) ? Tours.KEY_ACTIVE : refusal(held);
         if (refused != null) {
             ToolkitLog.error("Hold refused (" + refused + ")", player.getName());
             throw new CommandException(refused, player.getName());
@@ -198,6 +199,11 @@ public final class HoldSubCommand implements SubCommand {
 
     private static void release(MinecraftServer server, ICommandSender sender, String name) throws CommandException {
         EntityPlayerMP player = online(server, sender, name);
+        if (Tours.isOn(player.getUniqueID())) {
+            // The tour's own hold: letting go of it would leave the player falling at a far place.
+            ToolkitLog.error("Hold release refused (" + Tours.KEY_ACTIVE + ")", player.getName());
+            throw new CommandException(Tours.KEY_ACTIVE, player.getName());
+        }
         Hold released = Holds.release(player.getUniqueID(), RecordContext.snapshot(player.world));
         // Releasing a player who is not held changes nothing and is not an error: the hold may have
         // ended on its own already, and its own record says how.
@@ -244,5 +250,13 @@ public final class HoldSubCommand implements SubCommand {
             return CommandBase.getListOfStringsMatchingLastWord(args, TICKS, WAIT + WAIT_DONE);
         }
         return Collections.emptyList();
+    }
+
+    /**
+     * Why a player who is held cannot be turned or seated: a tour's hold is the tour's own, so the
+     * refusal names the step that ends it.
+     */
+    static String heldKey(EntityPlayerMP player) {
+        return Tours.isOn(player.getUniqueID()) ? Tours.KEY_ACTIVE : Holds.KEY_ACTIVE;
     }
 }

@@ -63,14 +63,16 @@ final class ClientRequestGate {
         final boolean keysGiven;
         /** A {@code focus gained} forces the game's focus ({@code force=true}), a word only a 1.13.0 client parses. */
         final boolean forceGiven;
+        /** A recording waits for players ({@code players=}), a word only a 1.16.0 client parses. */
+        final boolean playersGiven;
 
         private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
                      boolean keysGiven) {
-            this(name, kind, logout, hide, routeGiven, probeGiven, keysGiven, false);
+            this(name, kind, logout, hide, routeGiven, probeGiven, keysGiven, false, false);
         }
 
         private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
-                     boolean keysGiven, boolean forceGiven) {
+                     boolean keysGiven, boolean forceGiven, boolean playersGiven) {
             this.name = name;
             this.kind = kind;
             this.logout = logout;
@@ -79,6 +81,7 @@ final class ClientRequestGate {
             this.probeGiven = probeGiven;
             this.keysGiven = keysGiven;
             this.forceGiven = forceGiven;
+            this.playersGiven = playersGiven;
         }
 
         static Step lifecycle(String name, boolean logout) {
@@ -99,9 +102,10 @@ final class ClientRequestGate {
             return new Step(name, Kind.NEW_STEP, false, "", false, false, false);
         }
 
-        /** An input step, whose words decide the version it needs: {@code force=true} on {@code focus gained}. */
+        /** An input step, whose words decide the version it needs: {@code force=true} on {@code focus gained}, {@code players=} on a recording. */
         static Step inputStep(InputOptions options) {
-            return new Step(options.getStep(), Kind.NEW_STEP, false, "", false, false, false, options.isForce());
+            return new Step(options.getStep(), Kind.NEW_STEP, false, "", false, false, false, options.isForce(),
+                    options.getPlayers() > 0);
         }
 
         /** A step on the open screen, whose words decide the version it needs. */
@@ -199,6 +203,9 @@ final class ClientRequestGate {
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
+                if (step.playersGiven) {
+                    return ToolkitChannel.VERSION_1_16_0;
+                }
                 if (STEPS_FROM_1_15_0.contains(step.name)) {
                     return ToolkitChannel.VERSION_1_15_0;
                 }

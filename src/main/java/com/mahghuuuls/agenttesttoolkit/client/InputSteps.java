@@ -455,7 +455,7 @@ final class InputSteps {
         records.finish(mc, asked, "done", null, screen, null, fields);
     }
 
-    /** Starts a recording, or ends one or all; the answer comes at once, never at the recording's end. */
+    /** Starts a recording, or ends one or all; the answer comes when it started, never at the recording's end. */
     private void record(Minecraft mc, Asked asked, InputOptions options, String screen) {
         Map<String, String> fields = new LinkedHashMap<String, String>();
         if (!options.getName().isEmpty()) {
@@ -463,6 +463,10 @@ final class InputSteps {
         }
         if (InputOptions.ON.equals(options.getMode())) {
             fields.put("seconds", String.valueOf(options.getSeconds()));
+            if (options.getPlayers() > 0) {
+                recordPlayers(mc, asked, options, fields);
+                return;
+            }
             String refusal = recordings.start(mc, options.getName(), options.getSeconds(), asked.requestTick());
             if (refusal != null) {
                 refuse(mc, asked, refusal, fields);
@@ -472,6 +476,20 @@ final class InputSteps {
             fields.put("stopped", String.valueOf(recordings.stop(mc, options.getName())));
         }
         records.finish(mc, asked, "done", null, screen, null, fields);
+    }
+
+    /** A {@code frames} recording that waits for its players first: the answer comes when it starts, or never can. */
+    private void recordPlayers(Minecraft mc, Asked asked, InputOptions options, Map<String, String> fields) {
+        fields.put("playersAsked", String.valueOf(options.getPlayers()));
+        String refusal = recordings.startWithPlayers(options.getSeconds(), asked.requestTick(), options.getPlayers(),
+                options.getPlayersTicks(), (game, why, highest) -> {
+                    fields.put("playersDrawn", String.valueOf(highest));
+                    records.finish(game, asked, why == null ? "done" : "failed", why,
+                            PlayerInput.screenName(game.currentScreen), null, fields);
+                });
+        if (refusal != null) {
+            refuse(mc, asked, refusal, fields);
+        }
     }
 
     /**

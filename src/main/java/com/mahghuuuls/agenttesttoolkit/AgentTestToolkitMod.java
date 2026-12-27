@@ -96,6 +96,8 @@ public class AgentTestToolkitMod {
         // Holds run at the tick's end, at a higher priority than the bundles, so a bundle waiting
         // for a hold sees it end in the same tick.
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.hold.HoldTicker());
+        // After the holds of the same tick: a tour reads there whether its player is still held.
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.tour.TourTicker());
         // The client steps held for a teleport are checked by the bundle ticker just before the
         // bundles advance, so a step sent in a tick is seen sent by the bundle waiting on it in that
         // same tick; a leaving player's held steps are dropped.
@@ -153,6 +155,7 @@ public class AgentTestToolkitMod {
         com.mahghuuuls.agenttesttoolkit.wait.ClientReports.install();
         com.mahghuuuls.agenttesttoolkit.wait.OpenScreens.install();
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.wait.OpenScreens.LogoutListener());
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.inspect.ItemSnapshots.LogoutListener());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.wait.ClientReports.LogoutListener());
         // A 1.10.0 client's report of a requested picture: the server's record, and the waits.
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setReportReceiver(
@@ -190,6 +193,9 @@ public class AgentTestToolkitMod {
             @Override
             public void run() {
                 com.mahghuuuls.agenttesttoolkit.wait.OperatorCheckpoints.reset();
+                // Before the holds, whose end would say less than the tour's own.
+                com.mahghuuuls.agenttesttoolkit.tour.Tours.endAll(
+                        com.mahghuuuls.agenttesttoolkit.tour.TourRun.SESSION_STOPPED);
                 // A hold is test state too: it ends with the session it ran in.
                 com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
                         com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SESSION_STOPPED,
@@ -228,8 +234,12 @@ public class AgentTestToolkitMod {
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
         // A new world starts with no hold, also after a server that ended without its stop.
+        com.mahghuuuls.agenttesttoolkit.tour.Tours.clear();
         com.mahghuuuls.agenttesttoolkit.hold.Holds.clear();
         com.mahghuuuls.agenttesttoolkit.land.Lands.serverStarting();
+        com.mahghuuuls.agenttesttoolkit.phase.ServerPhases.serverStarting();
+        com.mahghuuuls.agenttesttoolkit.work.ServerWork.serverStarting();
+        com.mahghuuuls.agenttesttoolkit.inspect.ItemSnapshots.clear();
         // Files may have changed since the game started, as when an agent edits a bundle while
         // the owner sits at the title screen. Reloading here makes a world run them as they are
         // on disk, without anyone typing devtool reload (REQ-199).
@@ -273,6 +283,8 @@ public class AgentTestToolkitMod {
             return;
         }
         net.minecraft.world.World overworld = server.getEntityWorld();
+        // Every mod has registered its commands by now, so an entry no command has is a mistake.
+        com.mahghuuuls.agenttesttoolkit.inbox.ListedCommands.listRead(server);
         com.mahghuuuls.agenttesttoolkit.inbox.ServerInbox.atServerStart(server.isDedicatedServer(),
                 ToolkitConfigLoader.get().isInboxServerInbox(),
                 ToolkitConfigLoader.get().isInboxServerInboxSinglePlayer(), () -> proxy.isOpenToLan(server),
@@ -289,6 +301,9 @@ public class AgentTestToolkitMod {
      */
     @Mod.EventHandler
     public void serverStopping(net.minecraftforge.fml.common.event.FMLServerStoppingEvent event) {
+        // Before the players are saved, so nobody is saved away from where their tour began.
+        com.mahghuuuls.agenttesttoolkit.tour.Tours.endAll(
+                com.mahghuuuls.agenttesttoolkit.tour.TourRun.SERVER_STOPPING);
         // While the players are still listed, so each hold's end is stamped with its world.
         com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
                 com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SERVER_STOPPING,
@@ -297,6 +312,8 @@ public class AgentTestToolkitMod {
         com.mahghuuuls.agenttesttoolkit.land.Lands.endAll(
                 com.mahghuuuls.agenttesttoolkit.land.Lands.REASON_SERVER_STOPPING);
         com.mahghuuuls.agenttesttoolkit.work.ServerWork.serverStopping();
+        com.mahghuuuls.agenttesttoolkit.phase.ServerPhases.serverStopping();
+        com.mahghuuuls.agenttesttoolkit.inspect.ItemSnapshots.clear();
         if (!net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide().isClient()) {
             // A dedicated server takes back the operator rights it gave, while it can still write ops.json.
             com.mahghuuuls.agenttesttoolkit.inbox.LocalJoinOperators.revokeAtStop(

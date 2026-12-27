@@ -82,6 +82,9 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.screenshot.noReport` | From 1.10.0, `await screenshot` for a client older than 1.10.0, which does not report its pictures; from 1.13.0, for a picture a client step asked with `screenshot=`, a client older than 1.13.0 |
 | `devtool.screenshots.refused` | From 1.15.0, a player named in `devtool screenshots` is not online, has no toolkit, or has one too old for the picture. None was asked |
 | `devtool.screenshots.incomplete` | From 1.15.0, not every picture of a `devtool screenshots` was saved; the detail names each player with `failed`, `left` or `late` |
+| `devtool.tour.incomplete` | From 1.16.0, a `devtool tour` did not save every picture, or its player is not back; the detail says how many, `endedBy`, and why for each place |
+| `devtool.tour.active` | From 1.16.0, a `tour`, a `hold` or a `hold release` for a player who is on a tour |
+| `devtool.tour.playerRequired` | From 1.16.0, the console or the server's inbox asked a `tour` without `player=` |
 | `devtool.screenshot.labelInUse` | From 1.13.0, a picture asked of a player under a label already asked of them in the same tick, with `devtool screenshot` or a client step's `screenshot=`, while a bundle run still keeps the first picture (outside a run nothing is refused); refused before it is sent, since both would share one file and one report |
 | `devtool.client.noTooltip` | From 1.11.0, a hover with `item=` and `wait=done` saw no tooltip. A hover sees only a tooltip drawn through Forge's tooltip drawing (`watched=forgeTooltipEvent`), so this can also mean a tooltip a mod drew its own way. Use `item=` only for an item's tooltip; judge a mod's own control by the picture. With `probe=true` (1.12.0) the hover passes and says `matched=false` instead |
 | `devtool.client.wrongItem` | From 1.11.0, a hover with `item=` and `wait=done` saw another item's tooltip. It judges only a tooltip drawn through Forge's tooltip drawing, as `noTooltip` does. With `probe=true` (1.12.0) the hover passes and says `matched=false` instead |
@@ -115,7 +118,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.find.unknownBlock` | `devtool find block` names no block the game knows (1.8.0) |
 | `devtool.find.badState` | `devtool find block` asks a state the block cannot have: a property it lacks, a value it cannot take, or a property the world does not store, such as a fence's sides (1.8.0) |
 | `devtool.find.tooLarge` | The `devtool find block` box covers more than 1024 chunks (1.8.0) |
-| `devtool.session.none` | From 1.12.0, `dimension move` or `ride` outside a test session; from 1.13.0 its `ERROR` says `A test session is needed; start one with devtool session start <name>` |
+| `devtool.session.none` | From 1.12.0, `dimension move` or `ride` (from 1.16.0 also `land`) outside a test session; from 1.13.0 its `ERROR` says `A test session is needed; start one with devtool session start <name>` |
 | `devtool.hold.notOnline` | From 1.12.0, `hold` or `hold release` names a player who is not online |
 | `devtool.hold.riding` | From 1.12.0, `hold` names a riding player |
 | `devtool.hold.dead` | From 1.12.0, `hold` names a dead player |
@@ -124,6 +127,11 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.land.limit` | From 1.16.0, Forge's limits do not allow the area of a `land hold`, or a `land watch` is too large |
 | `devtool.land.unknown` | From 1.16.0, `land release` of a name nothing has |
 | `devtool.land.ended` | From 1.16.0, a `land hold` ended before its land was ready |
+| `devtool.phase.unknown` | From 1.16.0, no phase of this name runs; it may have ended at its limit |
+| `devtool.phase.running` | From 1.16.0, a phase of this name already runs |
+| `devtool.phase.tooMany` | From 1.16.0, 8 phases already run |
+| `devtool.item.unknown` | From 1.16.0, no items were remembered under this name for this player |
+| `devtool.item.tooMany` | From 1.16.0, 16 names are already in use for this player |
 | `devtool.blocks.unknown` | From 1.16.0, no snapshot of blocks has this name |
 | `devtool.blocks.otherWorld` | From 1.16.0, the snapshot is of another world |
 | `devtool.blocks.busy` | From 1.16.0, another step still works on the snapshot of this name |

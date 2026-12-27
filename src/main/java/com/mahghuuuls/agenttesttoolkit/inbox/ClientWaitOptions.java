@@ -160,10 +160,22 @@ public final class ClientWaitOptions {
         if (ticksGiven || wait.isEmpty()) {
             return this;
         }
-        int ticks = Math.min(MAX_WAIT_TICKS, Math.max(DEFAULT_WAIT_TICKS, units + delay + TYPE_WAIT_MARGIN));
-        ClientWaitOptions typing = new ClientWaitOptions(words, wait, ticks, expect);
-        typing.waitGiven = waitGiven;
-        return typing;
+        return atLeast(units + delay + TYPE_WAIT_MARGIN);
+    }
+
+    /**
+     * These options for a recording that waits for players itself: longer than the client's own wait
+     * when {@code waitTicks=} was not given, so its answer with the reason comes before the timeout.
+     */
+    public ClientWaitOptions forPlayers(int playersTicks) {
+        return ticksGiven || wait.isEmpty() ? this : atLeast(playersTicks + TYPE_WAIT_MARGIN);
+    }
+
+    private ClientWaitOptions atLeast(int needed) {
+        ClientWaitOptions longer = new ClientWaitOptions(words, wait,
+                Math.min(MAX_WAIT_TICKS, Math.max(DEFAULT_WAIT_TICKS, needed)), expect);
+        longer.waitGiven = waitGiven;
+        return longer;
     }
 
     /**

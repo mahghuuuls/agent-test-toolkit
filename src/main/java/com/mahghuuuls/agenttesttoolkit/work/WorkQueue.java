@@ -107,6 +107,11 @@ public final class WorkQueue {
         return false;
     }
 
+    /** Drops every job without a word: whoever waited for one is gone with its server. */
+    public void forgetAll() {
+        jobs.clear();
+    }
+
     /** Ends every job, as when the server stops: its world is about to unload. */
     public void failAll(String why) {
         List<ServerJob> now = new ArrayList<ServerJob>(jobs);

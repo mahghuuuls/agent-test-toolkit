@@ -232,7 +232,8 @@ public final class InboxPoller {
                 continue;
             }
             claimed++;
-            InboxRequest request = InboxRequest.parse(claim.getId(), claim.getContent());
+            InboxRequest request = ListedCommands.apply(server,
+                    InboxRequest.parse(claim.getId(), claim.getContent()));
             record(context, "claimed", request, null, inbox);
             if (!request.isAccepted()) {
                 record(context, "refused", request, request.getRefusal(), inbox);
@@ -334,6 +335,8 @@ public final class InboxPoller {
         if (reason != null) {
             record.add("detail", detail);
         }
+        // Only where it is so, so the records of the inbox's own words read as before.
+        record.add("allowedCommand", request.isListed() ? "true" : null);
         record.add("inbox", inbox.kind());
         ToolkitLog.write(record);
     }

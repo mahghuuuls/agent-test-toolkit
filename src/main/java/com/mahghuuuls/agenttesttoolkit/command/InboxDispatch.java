@@ -14,6 +14,7 @@ import com.mahghuuuls.agenttesttoolkit.inbox.InboxPoller;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxRequest;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxRequestHandler;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxResult;
+import com.mahghuuuls.agenttesttoolkit.inbox.ReplyLines;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.state.InboxOpening;
@@ -28,8 +29,8 @@ import java.io.File;
 /**
  * Runs an accepted inbox request as the player who opened the inbox, and answers it.
  *
- * <p>The request arrives already reduced to a {@code devtool} command line by the allow-list;
- * this class never sees the agent's raw text. It runs that line through the same
+ * <p>The request arrives already reduced to a {@code devtool} command line by the allow-list, or
+ * to a command of another mod that a person listed. It runs that line through the same
  * {@link CommandRunner} chat uses, with the opener's own player object as sender, so
  * permissions are exactly that player's, and with the run channel set to {@code inbox} for the
  * span of the request, so a bundle it starts says where it came from.
@@ -98,6 +99,10 @@ public final class InboxDispatch implements InboxRequestHandler {
                                  RecordContext.Snapshot pollContext, final ICommandSender sender,
                                  Inbox inbox) {
         final File directory = inbox.directory();
+        if (request.isListed()) {
+            dispatchListed(server, request, sender, inbox);
+            return;
+        }
         final String line = ownedCommandLine(server, request.getCommandLine());
         if (line == null) {
             // Another mod has taken both the name and the alias. Running the line would hand
@@ -168,6 +173,49 @@ public final class InboxDispatch implements InboxRequestHandler {
         } else {
             ("client".equals(request.getVerb()) ? InboxResult.sentToClient(request) : InboxResult.done(request))
                     .writeTo(directory);
+        }
+    }
+
+    /**
+     * A command of another mod that a person listed: run through the same runner as the inbox's
+     * own words, answered in the same tick with the lines it said. Not run quietly, since its lines
+     * are what the request asked for, and a quiet run would keep the game's own feedback from it.
+     */
+    private static void dispatchListed(MinecraftServer server, InboxRequest request, ICommandSender asker,
+                                       Inbox inbox) {
+        CommandRunner runner = new CommandRunner(server);
+        ReplyLines replies = new ReplyLines();
+        CommandOutcome outcome;
+        try {
+            outcome = RunChannel.during(RunOrigin.INBOX, request.getId(), () -> ReplyCapture.during(asker, replies,
+                    sender -> contained(runner, sender, request.getCommandLine())));
+        } catch (CommandException e) {
+            outcome = CommandOutcome.failure(e.getMessage());
+        }
+        boolean done = outcome.succeeded();
+        try {
+            InboxPoller.record(RecordContext.snapshot(asker), done ? "dispatched" : "failed", request,
+                    done ? null : outcome.getDetail(), inbox);
+        } catch (RuntimeException e) {
+            // The command ran: an escape here would let the poller answer that it failed.
+            ToolkitLog.error("Inbox record could not be written", request.getId() + ": " + e);
+        }
+        (done ? InboxResult.done(request) : InboxResult.failed(request, InboxResult.REASON_COMMAND_FAILED)
+                .with("key", outcome.getFailureKey()).with("detail", outcome.getDetail()))
+                .withLines("replies", replies.getLines()).with("repliesLeftOut", replies.getLeftOut())
+                .writeTo(inbox.directory());
+    }
+
+    /**
+     * The runner contains what the command itself throws. Another mod's permission check or command
+     * event can throw as well, and the request still gets its answer and the replies so far.
+     */
+    static CommandOutcome contained(CommandRunner runner, ICommandSender sender, String line) {
+        try {
+            return runner.run(sender, line);
+        } catch (Throwable t) {
+            ToolkitLog.error("Command threw", line + ": " + t);
+            return CommandOutcome.failure(String.valueOf(t), "commands.generic.exception");
         }
     }
 

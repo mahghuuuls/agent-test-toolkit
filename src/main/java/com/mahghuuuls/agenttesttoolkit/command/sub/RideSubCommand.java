@@ -134,7 +134,8 @@ public final class RideSubCommand implements SubCommand {
     static void refuseIfHeld(EntityPlayerMP player) throws CommandException {
         if (Holds.isHeld(player.getUniqueID())) {
             ToolkitLog.error("Mount refused, the player is held", player.getName());
-            throw new CommandException(Holds.KEY_ACTIVE, player.getName());
+            throw new CommandException(HoldSubCommand.heldKey(player),
+                    player.getName());
         }
     }
 

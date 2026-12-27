@@ -212,6 +212,10 @@ class CommandRunnerToleranceTest {
     }
 
     private static CommandOutcome run(ICommand command, String text, Collection<String> declared) throws Exception {
+        return runner(command).run(new Sender(), text, declared);
+    }
+
+    private static CommandRunner runner(ICommand command) throws Exception {
         // The fake server is created without its constructor, so only its command list is set up.
         // If CommandRunner starts calling another server method, these tests fail inside that method,
         // not because of the tolerance rules; set up the missing part here first.
@@ -224,11 +228,48 @@ class CommandRunnerToleranceTest {
         Manager manager = new Manager();
         manager.commands.put(command.getName(), command);
         server.manager = manager;
-        return new CommandRunner(server).run(new Sender(), text, declared);
+        return new CommandRunner(server);
     }
 
     private static CommandOutcome run(ICommand command, String text) throws Exception {
         return run(command, text, Collections.<String>emptySet());
+    }
+
+    @Test
+    @DisplayName("one slash is the chat's: a name with its own slash is found with two, and never by the game's name")
+    void namesWithASlash() throws Exception {
+        ICommand bigFill = new FailingCommand("/fill", "mod.fill", false);
+        assertEquals("mod.fill", run(bigFill, "//fill stone 5").getFailureKey());
+        assertEquals(CommandOutcomes.KEY_COMMAND_NOT_FOUND, run(bigFill, "/fill stone 5").getFailureKey());
+        assertEquals(CommandOutcomes.KEY_COMMAND_NOT_FOUND, run(bigFill, "fill stone 5").getFailureKey());
+    }
+
+    @Test
+    @DisplayName("an error before the command itself runs still gives a listed request its answer")
+    void errorInThePermissionCheck() throws Exception {
+        ICommand broken = new CommandBase() {
+            @Override
+            public String getName() {
+                return "broken";
+            }
+
+            @Override
+            public String getUsage(ICommandSender sender) {
+                return "broken";
+            }
+
+            @Override
+            public boolean checkPermission(MinecraftServer server, ICommandSender sender) {
+                throw new NoClassDefFoundError("gone");
+            }
+
+            @Override
+            public void execute(MinecraftServer server, ICommandSender sender, String[] args) {
+            }
+        };
+        CommandOutcome outcome = InboxDispatch.contained(runner(broken), new Sender(), "/broken");
+        assertEquals("commands.generic.exception", outcome.getFailureKey());
+        assertTrue(outcome.getDetail().contains("gone"), outcome.getDetail());
     }
 
     @Test

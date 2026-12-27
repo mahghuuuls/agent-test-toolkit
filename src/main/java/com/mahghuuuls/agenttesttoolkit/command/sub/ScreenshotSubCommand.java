@@ -65,7 +65,8 @@ public final class ScreenshotSubCommand implements SubCommand {
     public String getUsage() {
         return "screenshot <label> [delayTicks] [player] [hide=chat|hud|toasts[,...]]"
                 + " [find=#RRGGBB[,...] [tolerance=<0-64>]] [region=<x>,<y>,<width>,<height> [anchor=<point>]]"
-                + " [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4|gif|sheet[,...] [slow=<1-20>]]]";
+                + " [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4|gif|sheet[,...] [slow=<1-20>]]]"
+                + " [land=<x>,<z>[,<x2>,<z2>] [landTicks=<1-1200>]]";
     }
 
     @Override
@@ -84,7 +85,8 @@ public final class ScreenshotSubCommand implements SubCommand {
      * @param helloVersion the version the client said hello with; null before any hello
      */
     static Object[] tooOld(String player, String helloVersion, String hide, PictureOptions options) {
-        int[] needed = options.isEmpty() ? ClientRequestGate.hideVersion(hide) : ToolkitChannel.VERSION_1_14_0;
+        int[] needed = options.isEmpty() ? ClientRequestGate.hideVersion(hide)
+                : options.getLandChunks() == null ? ToolkitChannel.VERSION_1_14_0 : ToolkitChannel.VERSION_1_16_0;
         if (needed == null || (helloVersion != null && ToolkitChannel.atLeast(helloVersion, needed))) {
             return null;
         }

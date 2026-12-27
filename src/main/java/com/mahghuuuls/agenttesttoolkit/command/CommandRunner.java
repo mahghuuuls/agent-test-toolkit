@@ -77,7 +77,9 @@ public final class CommandRunner {
     /**
      * Runs one command as {@code sender}.
      *
-     * @param sender the caller's own object, never a substitute
+     * @param sender the caller's own object, never a substitute. One exception: {@link ReplyCapture}
+     *               stands in for the server itself, which is no entity and which commands ask only
+     *               for what the sender interface has
      * @return the outcome, classified by {@link CommandOutcomes}
      */
     public CommandOutcome run(ICommandSender sender, String rawCommand) {

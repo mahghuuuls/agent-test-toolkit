@@ -126,6 +126,7 @@ public final class ReloadSubCommand implements SubCommand {
         int categoriesBefore = ToolkitState.getEnabledCategories().size();
 
         Outcome outcome = reloadFromDisk(RecordContext.snapshot(sender), TRIGGER_COMMAND);
+        com.mahghuuuls.agenttesttoolkit.inbox.ListedCommands.listRead(server);
         Replies.send(sender, "[DevToolkit] Reloaded. bundles="
                 + outcome.getBundles() + " problems=" + outcome.getProblems());
 

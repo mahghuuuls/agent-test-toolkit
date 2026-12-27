@@ -93,6 +93,10 @@ public final class ClientActionReport implements IMessage {
     static final java.util.List<String> FIELDS_FROM_1_15_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList("mouseHeld", "endedHold", "bound", "bodyOf", "bodyYaw", "headYaw"));
 
+    /** The fields a server reads only from 1.16.0: the players a recording waited for, and the most one frame drew. */
+    static final java.util.List<String> FIELDS_FROM_1_16_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("playersAsked", "playersDrawn"));
+
     /**
      * The extra fields a client may report. Fixed, so a client can neither overwrite a field the
      * server writes itself nor fill the record with names of its own.
@@ -101,7 +105,7 @@ public final class ClientActionReport implements IMessage {
 
     /**
      * The fields of a report as a server that said hello with this version reads them: all of them
-     * from 1.15.0, without the ones newer than the server's version before, and without any of the
+     * from 1.16.0, without the ones newer than the server's version before, and without any of the
      * newer ones before any hello. The client's own record keeps every field either way.
      */
     public static java.util.Map<String, String> fieldsFor(String serverVersion, java.util.Map<String, String> fields) {
@@ -123,6 +127,9 @@ public final class ClientActionReport implements IMessage {
         }
         if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_15_0)) {
             out.keySet().removeAll(FIELDS_FROM_1_15_0);
+        }
+        if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_16_0)) {
+            out.keySet().removeAll(FIELDS_FROM_1_16_0);
         }
         return out;
     }
@@ -147,6 +154,7 @@ public final class ClientActionReport implements IMessage {
         names.addAll(FIELDS_FROM_1_13_0);
         names.addAll(FIELDS_FROM_1_14_0);
         names.addAll(FIELDS_FROM_1_15_0);
+        names.addAll(FIELDS_FROM_1_16_0);
         // A tooltip's lines, as many as the client reports; its own record has more.
         for (int i = 1; i <= 20; i++) {
             names.add("line" + i);

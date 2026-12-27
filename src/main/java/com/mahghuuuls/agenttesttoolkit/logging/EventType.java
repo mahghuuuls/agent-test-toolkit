@@ -389,6 +389,21 @@ public enum EventType {
     /** {@code devtool blocks update}: the blocks of one kind that got an update. From 1.16.0. */
     BLOCK_UPDATE,
 
+    /** {@code devtool phase}: a phase started, or ended with the times of its server ticks. From 1.16.0. */
+    TICK_TIME,
+
+    /** {@code devtool tour}: a list of pictures from fixed places ended, with the player's way back. From 1.16.0. */
+    PICTURE_TOUR,
+
+    /** One place of a tour, and what became of its picture. From 1.16.0. */
+    PICTURE_TOUR_STOP,
+
+    /** {@code devtool item snapshot}: the items in both hands were remembered. From 1.16.0. */
+    ITEM_SNAPSHOT,
+
+    /** {@code devtool item compare}: whether the item in one hand is still the same. From 1.16.0. */
+    ITEM_COMPARE,
+
     STARTUP,
     ERROR
 }

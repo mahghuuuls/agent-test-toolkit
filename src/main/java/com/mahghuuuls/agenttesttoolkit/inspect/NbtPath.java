@@ -150,6 +150,15 @@ public final class NbtPath {
         return text.length();
     }
 
+    /** A key as a path writes it: bare, or in double quotes when it needs them. */
+    static String key(String key) {
+        boolean bare = !key.isEmpty();
+        for (int i = 0; i < key.length(); i++) {
+            bare &= !isSpecial(key.charAt(i));
+        }
+        return bare ? key : '"' + key.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
     /** The steps, in order. Never empty. */
     public List<Segment> getSegments() {
         return segments;

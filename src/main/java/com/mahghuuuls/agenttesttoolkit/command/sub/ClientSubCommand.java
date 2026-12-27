@@ -975,7 +975,8 @@ public final class ClientSubCommand implements SubCommand {
     private static void refuseIfHeld(EntityPlayerMP player, String step) throws CommandException {
         if (isTurn(step) && com.mahghuuuls.agenttesttoolkit.hold.Holds.isHeld(player.getUniqueID())) {
             ToolkitLog.error("A held player cannot turn (" + step + ")", player.getName());
-            throw new CommandException(com.mahghuuuls.agenttesttoolkit.hold.Holds.KEY_ACTIVE, player.getName());
+            throw new CommandException(
+                    HoldSubCommand.heldKey(player), player.getName());
         }
     }
 

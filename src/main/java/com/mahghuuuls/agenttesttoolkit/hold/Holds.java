@@ -95,7 +95,9 @@ public final class Holds {
         record.addDecimal("z", hold.getZ());
         record.addDecimal("yaw", hold.getYaw());
         record.addDecimal("pitch", hold.getPitch());
-        record.add("ticks", hold.getTicks());
+        if (hold.hasEnd()) {
+            record.add("ticks", hold.getTicks());
+        }
         ToolkitLog.write(record);
     }
 
@@ -177,7 +179,9 @@ public final class Holds {
         LogRecord record = record(hold, "ended", context);
         record.add("reason", reason);
         record.add("heldTicks", hold.getHeldTicks());
-        record.add("ticks", hold.getTicks());
+        if (hold.hasEnd()) {
+            record.add("ticks", hold.getTicks());
+        }
         record.add("teleports", hold.getTeleports());
         ToolkitLog.write(record);
     }

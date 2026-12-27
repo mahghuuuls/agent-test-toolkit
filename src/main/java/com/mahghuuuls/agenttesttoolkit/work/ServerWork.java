@@ -36,6 +36,12 @@ public final class ServerWork {
         return QUEUE.getUnitsRun();
     }
 
+    /** After a server that ended without its stop: its jobs belong to worlds that are gone, so none ends. */
+    public static void serverStarting() {
+        QUEUE.forgetAll();
+        stopListening();
+    }
+
     /** Before the worlds are saved and unloaded, so no job reads a world that is going away. */
     public static void serverStopping() {
         QUEUE.failAll("serverStopping");

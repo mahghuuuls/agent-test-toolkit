@@ -97,6 +97,11 @@ final class PictureAsk {
 
     /** Sends the request, writes its record, and keeps it for a wait of the run that asked, if one did. */
     void send(ICommandSender sender) {
+        send(sender, Bundles.scheduler().getCurrentExecution());
+    }
+
+    /** As above, for a request made later than its command: {@code run} is the run it belongs to, or null. */
+    void send(ICommandSender sender, BundleExecution run) {
         ScreenshotRequest request = new ScreenshotRequest(label, delay, requestTick, hide, options);
         ToolkitChannel.send(request, target);
 
@@ -115,8 +120,8 @@ final class PictureAsk {
         if (!options.isEmpty()) {
             record.add("options", options.toText());
         }
+        record.add("serverViewDistance", target.server.getPlayerList().getViewDistance());
         ToolkitLog.write(record);
-        BundleExecution run = Bundles.scheduler().getCurrentExecution();
         if (run != null) {
             // Kept for a wait later in this run; a typed request keeps nothing.
             EntityPlayer self = Senders.asPlayer(sender);

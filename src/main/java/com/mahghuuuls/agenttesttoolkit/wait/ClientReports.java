@@ -8,6 +8,8 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 
+import java.util.List;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -145,6 +147,30 @@ public final class ClientReports {
             return screen;
         }
 
+        /** Whether the client saved the picture; null while it has not said. */
+        public Boolean isSaved() {
+            return saved;
+        }
+
+        /** Why the picture was not saved, in the client's own word; null when it was, or gave none. */
+        public String getReason() {
+            return reason;
+        }
+
+        /** The client's tick of the picture's frame. */
+        public long getFrameClientTick() {
+            return frameClientTick;
+        }
+
+        /** Whether the player left before the picture was settled, so it never will be. */
+        public boolean isPlayerGone() {
+            return playerLeft;
+        }
+
+        private boolean isAnsweredBy(UUID who, String asked, long tick) {
+            return saved == null && player.equals(who) && label.equals(asked) && requestTick == tick;
+        }
+
         /** The player whose client takes the picture. */
         public UUID getPlayer() {
             return player;
@@ -162,6 +188,9 @@ public final class ClientReports {
             new HashMap<UUID, Map<BundleExecution, Map<String, String>>>();
     private static final Map<BundleExecution, Map<String, Picture>> PICTURES =
             new IdentityHashMap<BundleExecution, Map<String, Picture>>();
+    /** Pictures someone other than a run looks after, each until it is let go. */
+    private static final Set<Picture> WATCHED_PICTURES =
+            Collections.newSetFromMap(new IdentityHashMap<Picture, Boolean>());
     /** The runs already told to forget their entries when they end. */
     private static final Set<BundleExecution> WATCHED =
             Collections.newSetFromMap(new IdentityHashMap<BundleExecution, Boolean>());
@@ -368,10 +397,8 @@ public final class ClientReports {
     /** As above, with the screen open in the picture's frame; null or empty when the client did not say. */
     public static synchronized void pictureReported(UUID player, String label, long requestTick, boolean saved,
                                                     String file, long frameClientTick, String reason, String screen) {
-        for (Map<String, Picture> pictures : PICTURES.values()) {
-            Picture picture = pictures.get(label);
-            if (picture != null && picture.player.equals(player) && picture.requestTick == requestTick
-                    && picture.saved == null) {
+        for (Picture picture : kept()) {
+            if (picture.isAnsweredBy(player, label, requestTick)) {
                 picture.saved = Boolean.valueOf(saved);
                 picture.file = file;
                 picture.frameClientTick = frameClientTick;
@@ -383,10 +410,8 @@ public final class ClientReports {
 
     /** Keeps what a client measured with the picture it belongs to; its own report follows. */
     public static synchronized void pictureMeasured(UUID player, PictureReport report) {
-        for (Map<String, Picture> pictures : PICTURES.values()) {
-            Picture picture = pictures.get(report.getLabel());
-            if (picture != null && picture.player.equals(player) && picture.requestTick == report.getRequestTick()
-                    && picture.saved == null) {
+        for (Picture picture : kept()) {
+            if (picture.isAnsweredBy(player, report.getLabel(), report.getRequestTick())) {
                 picture.measured = report;
             }
         }
@@ -396,13 +421,34 @@ public final class ClientReports {
     public static synchronized void loggedOut(UUID player) {
         STEPS.remove(player);
         HOLDS.remove(player);
-        for (Map<String, Picture> pictures : PICTURES.values()) {
-            for (Picture picture : pictures.values()) {
-                if (picture.player.equals(player) && picture.saved == null) {
-                    picture.playerLeft = true;
-                }
+        for (Picture picture : kept()) {
+            if (picture.player.equals(player) && picture.saved == null) {
+                picture.playerLeft = true;
             }
         }
+    }
+
+    /**
+     * Keeps a picture for something that is not a run, whoever asked it. {@link #dropPicture} must be
+     * called for it once nobody waits for it any more.
+     */
+    public static synchronized Picture watchPicture(UUID player, String playerName, String label, long requestTick) {
+        Picture picture = new Picture(player, playerName, false, null, label, requestTick);
+        WATCHED_PICTURES.add(picture);
+        return picture;
+    }
+
+    /** Lets a watched picture go; its own answer is then nobody's here. */
+    public static synchronized void dropPicture(Picture picture) {
+        WATCHED_PICTURES.remove(picture);
+    }
+
+    private static List<Picture> kept() {
+        List<Picture> all = new ArrayList<Picture>(WATCHED_PICTURES);
+        for (Map<String, Picture> pictures : PICTURES.values()) {
+            all.addAll(pictures.values());
+        }
+        return all;
     }
 
     /** Forgets everything a run kept. Called when the run ends, however it ends. */
@@ -438,6 +484,7 @@ public final class ClientReports {
         STEPS.clear();
         HOLDS.clear();
         PICTURES.clear();
+        WATCHED_PICTURES.clear();
         WATCHED.clear();
     }
 

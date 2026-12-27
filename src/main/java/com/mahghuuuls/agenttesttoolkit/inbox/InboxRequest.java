@@ -10,15 +10,16 @@ import java.util.regex.Pattern;
 /**
  * One request from the agent, parsed and checked against the allow-list.
  *
- * <p>This class is the inbox's security boundary, and the only place that decides what may
- * run. A request names one toolkit verb; anything else is refused before it can meet a command
- * manager. The handler receives the normalized command line this class built and never sees
- * the raw text, so a check elsewhere cannot be skipped or contradicted.
+ * <p>This class is the inbox's security boundary. A request names one toolkit verb; anything else
+ * is refused before it can meet a command manager. One other place may lift that refusal:
+ * {@link AllowedCommands}, for a word that is none of the inbox's own and that a person has put on
+ * the list of allowed commands. The handler receives the command line this class built, never the
+ * raw text, so what runs is what was judged.
  *
- * <p>What a request cannot do, by construction: run a vanilla command, run another mod's
- * command, change the world except through a bundle the agent already wrote and the owner can
- * read, or carry more than one command. Bundles are the reviewable unit; the inbox only starts
- * them.
+ * <p>What a request cannot do, by construction: run a command of the game, run a command of another
+ * mod that nobody listed, or carry more than one command. With an empty list it changes the world
+ * only through a bundle the agent already wrote and the owner can read; a listed command can do all
+ * that its mod lets it do.
  */
 public final class InboxRequest {
 
@@ -30,7 +31,7 @@ public final class InboxRequest {
     public static final String REASON_BAD_ARGUMENTS = "badArguments";
 
     /** Longest accepted request line. A real request is a few dozen characters. */
-    public static final int MAX_LINE_LENGTH = 512;
+    public static final int MAX_LINE_LENGTH = 2048;
 
     /** Verbs that take no argument. */
     private static final Set<String> NO_ARGUMENT = Collections.unmodifiableSet(
@@ -80,6 +81,8 @@ public final class InboxRequest {
      * waits itself, or nothing does.
      */
     private String waitLine;
+    /** A command of another mod that a person listed, rather than one of the inbox's own words. */
+    private boolean listed;
 
     private InboxRequest(String id, String line, String verb, String commandLine, String refusal, String detail) {
         this(id, line, verb, commandLine, refusal, detail, null);
@@ -201,6 +204,14 @@ public final class InboxRequest {
             return PictureGroupOptions.parse(args) == null ? refused(id, line, verb, REASON_BAD_ARGUMENTS)
                     : new InboxRequest(id, line, verb, "devtool screenshots " + join(args), null, null, null, true);
         }
+        if ("tour".equals(verb)) {
+            if (args.length >= 1 && args.length <= 2 && "stop".equals(args[0])) {
+                return accepted(id, line, verb, "devtool tour " + join(args));
+            }
+            // Always answered when the tour is over and the player is back.
+            return args.length < 2 || "stop".equals(args[0]) ? refused(id, line, verb, REASON_BAD_ARGUMENTS)
+                    : new InboxRequest(id, line, verb, "devtool tour " + join(args), null, null, null, true);
+        }
         if ("client".equals(verb)) {
             // client reconnect [awaySeconds] | respawn | close | quit, a player action, or an
             // input or screen step, to the operator's own client, or after for <player> to that
@@ -243,6 +254,14 @@ public final class InboxRequest {
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
             }
             return accepted(id, line, verb, "devtool " + verb + " " + join(args));
+        }
+        if ("phase".equals(verb)) {
+            return args.length == 2 && ("start".equals(args[0]) || "stop".equals(args[0]))
+                    ? accepted(id, line, verb, "devtool phase " + join(args)) : refused(id, line, verb, REASON_BAD_ARGUMENTS);
+        }
+        if ("item".equals(verb)) {
+            return args.length >= 2 && args.length <= 4 && ("snapshot".equals(args[0]) || "compare".equals(args[0]))
+                    ? accepted(id, line, verb, "devtool item " + join(args)) : refused(id, line, verb, REASON_BAD_ARGUMENTS);
         }
         if ("blocks".equals(verb)) {
             if (args.length > 0 && "update".equals(args[0])) {
@@ -343,6 +362,28 @@ public final class InboxRequest {
                 why + ", so it runs only from a bundle, the console or a person");
     }
 
+    /**
+     * Whether the inbox knows this first word itself, to run it or to say where it runs. Its own
+     * words always win over a command of the same name.
+     */
+    static boolean isOwnWord(String verb) {
+        return verb == null || "devtool".equals(verb) || "land".equals(verb) || RequestForms.takesInbox(verb);
+    }
+
+    /**
+     * This request, refused because its word is none of the inbox's own, as the list of allowed
+     * commands decides about it: the same line under the command's registered name, or refused.
+     */
+    InboxRequest listed(AllowedCommands.Verdict verdict) {
+        InboxRequest judged = new InboxRequest(id, line, verb,
+                // The rest of the line as it was written: spaces can mean something to the command. The
+                // slash is the one the runner takes off, so a name with its own slash keeps it.
+                verdict.getCommand() == null ? null : "/" + verdict.getCommand() + line.substring(verb.length()),
+                verdict.getRefusal(), null);
+        judged.listed = verdict.getCommand() != null;
+        return judged;
+    }
+
     /** The step a {@code client} line names, after {@code for <player>} when it is there; null for none. */
     private static String clientStep(String verb, String line) {
         String[] words = line.split(" +");
@@ -373,7 +414,10 @@ public final class InboxRequest {
         return refusal == null;
     }
 
-    /** The command line to run, always beginning with {@code devtool }; null when refused. */
+    /**
+     * The command line to run, beginning with {@code devtool }, or with the name of another mod's
+     * command when {@link #isListed}; null when refused.
+     */
     public String getCommandLine() {
         return commandLine;
     }
@@ -404,6 +448,11 @@ public final class InboxRequest {
      */
     public String getWaitLine() {
         return waitLine;
+    }
+
+    /** Whether this runs a command of another mod that a person put on the list of allowed commands. */
+    public boolean isListed() {
+        return listed;
     }
 
     /** Why it was refused, one of the {@code REASON_} constants; null when accepted. */

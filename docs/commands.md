@@ -244,8 +244,10 @@ From 1.8.0, `devtool find block <block> [<property=value,...>] <x1> <y1> <z1> <x
 
 | Command | Effect |
 | --- | --- |
-| `devtool screenshot <label> [delayTicks] [player] [hide=chat\|hud\|toasts[,...]] [find=#RRGGBB[,...]] [tolerance=<0-64>] [region=<x>,<y>,<width>,<height> [anchor=<point>]] [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4\|gif\|sheet[,...] [slow=<1-20>]]]` | Ask a player's client to save a screenshot after the delay |
+| `devtool screenshot <label> [delayTicks] [player] [hide=chat\|hud\|toasts[,...]] [find=#RRGGBB[,...]] [tolerance=<0-64>] [region=<x>,<y>,<width>,<height> [anchor=<point>]] [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4\|gif\|sheet[,...] [slow=<1-20>]]] [land=<x>,<z>[,<x2>,<z2>] [landTicks=<1-1200>]]` | Ask a player's client to save a screenshot after the delay |
 | `devtool screenshots <label> <delayTicks> <player>[@<yaw>,<pitch>,<distance>] ... [hide=<set>] [waitTicks=<1-1200>]` | From 1.15.0: ask 1 to 8 different players' clients for a picture in the same tick, each from its own camera or as it sees. In a bundle and in the inbox it waits for all of them and writes one `SCREENSHOT_GROUP`; anything but all saved fails with `devtool.screenshots.incomplete`. When one player cannot take a picture, none is asked: `devtool.screenshots.refused` names each. Equal ticks are not the same animation frame |
+| `devtool tour <label> <place> ... [player=<name>] [hide=<set>] [landTicks=<0-1200>]` | From 1.16.0: one picture from each of 1 to 64 places, `[<name>@]<x>,<y>,<z>,<yaw>,<pitch>` as in `tp`, in the player's dimension. The player is held at each place until the land around is there and drawn (at most `landTicks`, 200 if not given), and is back at the first place at the end, also after a failure. The labels are `<label>-<name>` or `<label>-<number>`. In a bundle and in the inbox it is waited for and writes one `PICTURE_TOUR` and one `PICTURE_TOUR_STOP` a place; anything but all saved and back fails with `devtool.tour.incomplete`. The player is really at each place, so mobs and traps can react, and flies there. Needs a 1.16.0 client. Refused: `devtool.hold.dead`, `devtool.hold.riding`, `devtool.hold.active`, `devtool.tour.active`, `devtool.tour.playerRequired`, `devtool.screenshot.noClient` |
+| `devtool tour stop [player=<name>]` | From 1.16.0: end a tour now and bring the player back; the places not yet visited are `notReached` |
 
 - The label is 1 to 48 letters, digits, `_` or `-`. It becomes a file name, so nothing else is accepted. A refused label writes an `ERROR` and fails with a message, not a failure key.
 - The delay is 0 to 600 ticks, default 0.
@@ -253,8 +255,9 @@ From 1.8.0, `devtool find block <block> [<property=value,...>] <x1> <y1> <z1> <x
 - The file is `screenshots/<label>-<requestTick>.png` on the target's computer, where `requestTick` is the target's world tick when the request was made. The capture includes an open inventory or menu.
 - The target's client must have the toolkit installed. If it does not, nothing is sent and the command fails with `devtool.screenshot.noClient`. A client without the toolkit can still join a server that has it.
 - From 1.14.0, `find=#RRGGBB[,...]` counts the pixels of up to 8 colours in the picture and gives the box around them (`PICTURE_COLOR`), with `tolerance=<0-64>` for near colours. `region=<x>,<y>,<width>,<height>`, in GUI points, gives the mean colour and a hash of that part (`PICTURE_REGION`), and `find` then searches only there. `anchor=<point>` counts `x` and `y` from a corner, the middle of a side or the center (`top_left`, `top_center`, `top_right`, `center_left`, `center`, `center_right`, `bottom_left`, `bottom_center`, `bottom_right`), so one region fits every window size; left and up are negative. Two regions with the same hash are the same, pixel by pixel. The options are the last words, in any order beside `hide`, and need a 1.14.0 client.
+- From 1.16.0, `land=<x>,<z>[,<x2>,<z2>]` takes the picture only when the client has that land and has drawn it, within `landTicks=<1-1200>` (200 if not given); else there is no file and the record says `landMissing`. Every picture's record says how much land it had. See [AGENTS.md](../AGENTS.md#land-in-a-picture-from-1160).
 - From 1.14.0, `burst=<2-100> every=<1-20>` takes a row of pictures, that many client ticks apart. `camera=<yaw>,<pitch>,<distance>` takes a picture from another side: 0 is behind the player, 90 at their left, -90 at their right, 180 in front; pitch 90 looks down. `clip=mp4|gif|sheet[,...]` joins the row into a video, a GIF or one image with all pictures side by side, and `slow=<1-20>` shows each picture longer. `devtool await screenshot <label>` waits for all of it. The MP4 is large, since it is not compressed: use a small window. The limits are in `AGENTS.md`, under Recording an animation.
-- From 1.8.0, `hide=chat`, after the other words, leaves the chat lines out of the picture, and `hide=hud` the whole HUD as F1 does: hotbar, crosshair, hand and chat. Only the captured frame is changed: the next frame shows chat again, and the player's own F1 state comes back. An open screen is not hidden, and with a screen open the game draws the HUD behind it anyway, so then `hide=hud` leaves out the chat lines, the hand and the block outline, and `hide=chat` the chat lines; close the screen first with `client close`. Because F1 hides the first-person hand, a `hide=hud` picture of your own view shows no held item and no arm; use `hide=chat,toasts` for a still of a held item or a first-person animation. `hide` needs the toolkit 1.8.0 on the target's client: an older one is refused at once with `devtool.screenshot.noClient`, and nothing is sent. Without `hide`, a screenshot is as in 1.7.0.
+- From 1.8.0, `hide=chat`, after the other words, leaves the chat lines out of the picture, and `hide=hud` the whole HUD as F1 does: hotbar, crosshair, hand and chat. Only the captured frame is changed: the next frame shows chat again, and the player's own F1 state comes back. From 1.16.0 a picture with `land=` is drawn that way from the moment its chunks are there until it is taken, usually for less than a second. An open screen is not hidden, and with a screen open the game draws the HUD behind it anyway, so then `hide=hud` leaves out the chat lines, the hand and the block outline, and `hide=chat` the chat lines; close the screen first with `client close`. Because F1 hides the first-person hand, a `hide=hud` picture of your own view shows no held item and no arm; use `hide=chat,toasts` for a still of a held item or a first-person animation. `hide` needs the toolkit 1.8.0 on the target's client: an older one is refused at once with `devtool.screenshot.noClient`, and nothing is sent. Without `hide`, a screenshot is as in 1.7.0.
 - Known limit: with Gnetum 1.4.3 installed (a mod that spreads HUD drawing over several frames), the chat stays in a `hide=chat` picture, and the record still says `hide=chat`; without Gnetum the chat is left out. Other HUD-caching mods may do the same; none was tested. Use `hide=hud` there: it left out the whole HUD with Gnetum too.
 - From 1.9.0, `hide=toasts` leaves the toasts in the top right corner (recipes, advancements, the tutorial's hints) out of the picture; they are put back, in order, right after it. The toolkit's own prompt panel is not a toast: `hide=toasts` leaves it, with any failure line it shows, in the picture; only F1 or `hide=hud` leaves it out. `hide` also takes a comma list, such as `hide=chat,toasts`, written back in the order `chat,hud,toasts`. `toasts` and lists need the toolkit 1.9.0 on the target's client: an older one is refused at once with `devtool.screenshot.noClient`, the message naming its version and 1.9.0. When the toasts cannot be reached, the picture is still taken and the client's record says `hideFailed=toasts`.
 - The player actions take the same choice as `screenshotHide=chat|hud|toasts[,...]`, next to their `screenshot=`.
@@ -271,7 +274,7 @@ Four steps a person used to do by hand, so a test can run them from a bundle or 
 | Command | What the client does |
 | --- | --- |
 | `devtool client reconnect [awaySeconds] [logout]` | Leave the world, wait `awaySeconds` at the menu (0 to 60, default 0), and come back to the same place: the same server entry on a dedicated server, the same save in single player, saved in full before it stopped. With `logout` (1.7.0), a single-player leave logs you out as Save and Quit does |
-| `devtool client respawn` | Press Respawn on the death screen, once its buttons are enabled (20 ticks). Waits up to 100 ticks for a death screen still opening |
+| `devtool client respawn` | Press Respawn on the death screen, once its buttons are enabled (20 ticks). Waits up to 100 ticks for a death screen still opening. In a bundle add `wait=done` before a step that needs the living player: without it the step passes while the game still brings them back. The `screen` in its answer is the one whose button was pressed, `GuiGameOver`, not the one open afterwards |
 | `devtool client close` | Close the open screen the way Escape does, telling the server when it is a container. A tick later it records what is showing |
 | `devtool client quit` | Close the game. The client reports `left` first, leaves as a reconnect does, and then closes the game instead of coming back. In single player the world is saved as the game stops; on a dedicated server the client disconnects cleanly first |
 
@@ -294,6 +297,8 @@ The client refuses what only it can know. The command itself has already succeed
 The server writes `CLIENT_ACTION action=requested` before sending. The client writes `CLIENT_ACTION side=CLIENT` with `step`, `result` (`done`, `refused`, `failed`, or `left` for a reconnect or a quit leaving), `reason`, `screen` and `showing`, and sends the same as a report, which the server writes as `CLIENT_ACTION action=reported`, together with `player`, `step` and `requestTick`. From 1.10.0 both server records also carry `playerUuid` and `connection`, the number of that client's connection, so a rejoin shows a new number. A logout forgets a close, respawn or quit its client had not answered, so no answer is taken from an earlier connection. A report nobody asked for is dropped without a record. See [logging.md](logging.md).
 
 **Put `client reconnect` and `client quit` last in a bundle.** The client leaves about a second after the request, and the bundle's later steps are lost with it: on a dedicated server they end with `senderLost`, and in single player the run is discarded when the integrated server stops. Do the work after the return in a second bundle or request.
+
+**Closing a game whose player has no operator rights:** `client quit` then fails with `caller lacks permission`. Write `quit` into the client's own request channel, which needs no rights, or let the server inbox ask with `client for <player> quit`.
 
 ### Another player's client (1.11.0)
 
@@ -366,7 +371,7 @@ In a bundle, a client step can pause the bundle until its client reports, and fa
 
 | Option or step | Effect |
 | --- | --- |
-| `wait=started\|done` | On the player actions, `key ... press\|hold`, `look`, `face`, `view` and the screen steps, and from 1.11.0 on `respawn` and `close` (not on `reconnect` or `quit`, whose leave ends the bundle). `done` waits for the final answer: `done` passes; `refused`, `failed` or `left` fails with `devtool.client.actionFailed` (`result=refused reason=screenOpen` in the detail); a hold or turn released other than `done` fails with `devtool.client.releasedEarly` (`released=focusLost heldTicks=12`). `started` passes on the first answer that is not a refusal; a hover with `item=` or `screenshot=` needs `done`, since it judges the tooltip and takes the picture at its end |
+| `wait=started\|done` | On the player actions, `key ... press\|hold`, `look`, `face`, `view`, `record` and the screen steps, and from 1.11.0 on `respawn` and `close` (not on `reconnect` or `quit`, whose leave ends the bundle). `done` waits for the final answer: `done` passes; `refused`, `failed` or `left` fails with `devtool.client.actionFailed` (`result=refused reason=screenOpen` in the detail); a hold or turn released other than `done` fails with `devtool.client.releasedEarly` (`released=focusLost heldTicks=12`). `started` passes on the first answer that is not a refusal; a hover with `item=` or `screenshot=` needs `done`, since it judges the tooltip and takes the picture at its end |
 | `wait=server` | From 1.11.0, on `look`, `face` and `select`: waits as `done`, then until the server sees the result: the rotation within 0.5 degrees of the client's reported end yaw and pitch (yaw modulo 360), or the held slot. Not seen by the end of `waitTicks`: `devtool.client.serverMismatch`, with `clientYaw` `clientPitch` `serverYaw` `serverPitch` or `slot` `serverSlot` in the detail. Server-side, so any toolkit client works. A paused single player sends no held slot, so there the server sees a selection only once the game is unpaused |
 | `waitTicks=<1-1200>` | How long to wait, counted from the request (default 200). Cover the step's `delay` and a hold's ticks. No answer in time: `devtool.wait.timeout`; your client leaving: `devtool.wait.cancelled` |
 | `expect=<selector\|uuid>` | On `use`, `attack`, `hold use\|attack` and `face <selector\|uuid>`. Resolved when asked to exactly one loaded entity in your dimension (none: `devtool.client.noTarget`; several: `devtool.client.ambiguousTarget`, both at once). A dying mob is found only by its UUID; a vanilla selector skips it. Waits as `wait=done`, and fails with `devtool.client.wrongTarget` when the client reported another entity under the crosshair, or none, and `devtool.client.targetDead` when it reported that one dying or dead |
@@ -446,7 +451,7 @@ These need a 1.12.0 client; an older one is refused at once with `devtool.client
 - `sounds`: one `SOUND` line for each sound about to play, also with the volume at 0 (`muted=true`), with its category, volume, pitch, place and distance. A mod with its own sound player is not seen.
 - `particles`: one `PARTICLES` line for each tick with new particles: what the world was asked for by type, and what the game really added by class. A mod with its own particle engine is not seen.
 - `camera`: one `CAMERA_TRACE` line for each tick: the camera as mods left it, and as it was really drawn with the game's own tilts.
-- `frames`: one `FRAME_TIME` record at the end, with the shortest, average, longest and 99 percent frame time, how many frames took over 50 and 100 ms, and what else shapes them: the frame limit, vertical sync, focus, a pause, and the toolkit's own pictures.
+- `frames`: from 1.16.0 with `players=<1-200> [playersTicks=<1-1200>]`, starts only when one frame drew that many other players. One `FRAME_TIME` record at the end, with how many other players the frames drew (from 1.16.0), the shortest, average, longest and 99 percent frame time, how many frames took over 50 and 100 ms, and what else shapes them: the frame limit, vertical sync, focus, a pause, and the toolkit's own pictures.
 
 A recording only reads; it never changes what it watches, and costs nothing while off.
 
@@ -458,7 +463,7 @@ From 1.15.0 the record also has `bodyYaw` and `headYaw`, the directions in the w
 
 ## Holding, dimension moves and riding (1.12.0)
 
-These run on the server and work with any client. `dimension move` and `ride` need a test session; outside one they fail `devtool.session.none`, and from 1.13.0 the `ERROR` record says `A test session is needed; start one with devtool session start <name>` with the step as `detail`. `hold` needs none.
+These run on the server and work with any client. `dimension move` and `ride` (and from 1.16.0 `land`) need a test session; outside one they fail `devtool.session.none`, and from 1.13.0 the `ERROR` record says `A test session is needed; start one with devtool session start <name>` with the step as `detail`. `hold` needs none.
 
 | Command | Effect |
 | --- | --- |
@@ -490,6 +495,16 @@ Refusals: `devtool.hold.notOnline`, `devtool.hold.dead`, `devtool.hold.riding`; 
 | `devtool blocks update <block> <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>]` | Gives every such block one update, so standing lava or water can start to flow |
 
 Forge limits how much land a mod may keep loaded: `config/forgeChunkLoading.cfg`, by default 5,000 chunks in each dimension. A `land hold` that does not fit is refused with the numbers and the setting's name; the toolkit does not change the file. The rules, the records and a worked example are in [AGENTS.md](../AGENTS.md#land-without-a-player-from-1160).
+
+## Server speed and items (1.16.0)
+
+| Command | What it does |
+| --- | --- |
+| `devtool phase start <name>` / `phase stop <name>` | Measures every server tick between the two: mean, median, 95 and 99 percent, the longest and its tick, ticks over 50 ms, new chunks, and a file with every tick |
+| `devtool item snapshot <name> [player]` | Remembers the items in both hands with all the data that is saved of them |
+| `devtool item compare <name> [player] [expect=same\|changed]` | Says for each hand whether the item is still the same, and names the first difference |
+
+The tick times are the ones `/forge tps` reads; they leave out what mods, a bundle's commands included, do at the very end of a tick. What the numbers and the comparison cannot tell is in [AGENTS.md](../AGENTS.md#how-fast-the-server-runs-from-1160).
 
 ## Command inbox
 
@@ -547,7 +562,7 @@ A leave by the pause menu is an ordinary leave and closes it with `operatorLeft`
 
 The folder is `config/devtool/inbox/`, on the machine running the server. While the inbox is open the toolkit reads it every 10 ticks. While it is closed, no request is read and no request, claim or result file is changed. The one exception is at server start: a `status.json` left behind by a crash or a killed process is deleted, since the inbox is closed.
 
-- A request is a file `<id>.req` holding one line of printable ASCII, at most 512 characters. The id is 1 to 64 letters, digits, `_`, `.` or `-`. Other files are ignored.
+- A request is a file `<id>.req` holding one line of printable ASCII, at most 2,048 characters (512 up to 1.15.0). The id is 1 to 64 letters, digits, `_`, `.` or `-`. Other files are ignored.
 - Write it as `<id>.tmp` and rename it to `<id>.req` when complete. The rename is required: on some systems a file written straight to its `.req` name can be read half-written.
 - The toolkit claims a request by renaming it to `<id>.claimed` before reading it, so each runs at most once. Ids must be unique: a new `<id>.req` whose `<id>.claimed` is still there is never run, and only an `INBOX action=refused reason=duplicateId` record says so. It gets no result file, since one would overwrite the earlier answer.
 - Requests already waiting when the inbox opens are refused with `placedBeforeOpen`, never run.
@@ -565,14 +580,29 @@ Accepted lines, and nothing else:
 | `mark <label>` | `devtool mark <label>` |
 | `inspect ...`, `entities ...`, `nbt ...`, `find ...` | The toolkit command of that name, with the same arguments (`find` from 1.8.0) |
 | `blocks snapshot\|compare\|count\|forget ...` | From 1.16.0: `devtool blocks ...`, answered when the work is over. Not `blocks update` |
+| `phase start\|stop <name>`, `item snapshot\|compare ...` | From 1.16.0: `devtool phase ...` and `devtool item ...` |
 | `screenshot <label> [delayTicks] [hide=chat\|hud\|toasts[,...]]` | `devtool screenshot`, to the inbox operator only (`hide` from 1.8.0, last; `toasts` and lists from 1.9.0). From 1.15.0 the last words may be `wait=done [waitTicks=<1-1200>]`: the request is then answered when the picture is saved, with `file` and, from a 1.15.0 client, `screen`, or `failed` with the reason in `detail`. It waits 200 ticks after the picture's own delay unless `waitTicks` says otherwise |
 | `screenshots <label> <delayTicks> <player>[@...] ...` | `devtool screenshots` with the same words, answered when every picture is saved or has failed (from 1.15.0) |
+| `tour <label> <place> ...`, `tour stop` | `devtool tour` with the same words; the tour is answered when it is over (from 1.16.0) |
+| A command of another mod | From 1.16.0, when you put its name on `S:allowedCommands` under `inbox`; see below |
 | `client for <player> <step>` | From 1.11.0: any `client` line below, sent to that online player's client instead of the operator's. The player is a plain name of 1 to 16 letters, digits or `_` |
 | `client reconnect [awaySeconds] [logout]`, `client respawn`, `client close`, `client quit`, and the player actions (`client select <0-8>`, `use`, `attack`, `hold use\|attack <ticks>`, `drop [all]`, `inventory`, `tooltip <0-40> [advanced] [shift] [ctrl] [alt]`, with `delay=`, `screenshot=`, `screenshotDelay=`, `screenshotHide=`, `showTicks=` last) | `devtool client ...`, for the inbox operator's own client. `awaySeconds` is 0 to 60. Lower case only: `client Reconnect` is `badArguments`. `client quit` is answered in the tick it runs; then the game closes, and the inbox with it |
 
 From 1.10.0 every line other than `run` runs quietly, as an inbox-started bundle does: its toolkit replies and vanilla feedback stay out of the chat, since the result file and the log carry the result, and a failure shows as one red line `[DevToolkit] Inbox request '<verb>' failed: <key>`, a `client` request named with its step (`'client close'`). A `client` step that its client reports refused or failed after the request was answered, such as `client close` with nothing open (`CLIENT_ACTION result=failed reason=noScreen`), shows one red line `[DevToolkit] Inbox request 'client <step>' failed: <reason>` when the report arrives; a `done` report shows nothing. See [bundles.md](bundles.md#quiet-runs) for what quiet mode does and does not keep out of the chat.
 
 A leading `/` is accepted. A vanilla command, any other toolkit command, or a line starting with `devtool` is refused with `verbNotAllowed`; from 1.7.0 a line starting with `devtool` carries a `detail` with the same line without the root (`use:client respawn`). Other refusal reasons: `badArguments` (from 1.16.0 always with a `detail`: what was wrong, or `use: <form>` with the accepted form; an allowed verb with arguments it does not take, such as `client reconnect 99`, `screenshot s1 hide=all`, or `screenshotHide=` without `screenshot=`), `malformed` (empty, several lines, non-ASCII, too long, or a file over 4096 bytes), `placedBeforeOpen`, `operatorLeft` (the operator is no longer online; the inbox closes too), `duplicateId`, and `noHandler` (the toolkit's request handler is not installed yet, which cannot happen once the mod has started). An accepted request fails with `rootShadowed` when another mod has taken both `devtool` and `att`, so the request is never handed to that mod's command.
+
+**Commands of other mods (from 1.16.0).** List their names in `devtool.cfg` under `inbox`, one on each line, and both inboxes run them with the rights of the inbox: its operator's, or the server's in the server inbox. The list is empty by default and is read at the server's start and at `devtool reload`.
+
+```
+S:allowedCommands <
+    ast
+ >
+```
+
+- The answer adds `replies`, the lines the command said while it ran (at most 200 of 500 characters, `repliesLeftOut` counts the rest). A failure has its `key`. Lines sent later, after the command ended, are not in it. A name that you type with two slashes in chat, such as `//wand`, is listed and sent with two.
+- Commands of the game, of Forge and of the toolkit never run this way: `gameCommand` or `verbNotAllowed`. A listed name that no command has is `unknownCommand`. One `ERROR` record names such entries when the list is read, and `status.json` lists the usable ones in `allowedCommands`.
+- **A listed command can do all that its mod lets it do.** List only what your test needs. The list protects against mistakes, not against a program that can change files.
 
 ### Results and status
 
@@ -593,7 +623,7 @@ From 1.13.0 a `client` request with `wait=started` or `wait=done` (and an option
 
 The log differs in one detail: when a command fails, the `INBOX action=failed` record's `reason` is the command's own message, where the result file says `commandFailed` and puts the message in `detail`.
 
-While the inbox is open, `status.json` in the same folder holds `schemaVersion`, `open`, `operator`, `operatorUuid`, `world` (the save folder), `openedWorldTick` and `openedAtMillis`, and while suspended also `suspended`, `reason` and `resumeDeadlineMillis`. From 1.8.0 `operator` is your current name after a reconnect. It is deleted when the inbox closes and when the server stops, and a stale one is removed at server start. A request written while the inbox is suspended waits and runs after the return.
+While the inbox is open, `status.json` in the same folder holds `schemaVersion`, `open`, `operator`, `operatorUuid`, `world` (the save folder), `openedWorldTick`, `openedAtMillis` and from 1.16.0 `allowedCommands`, and while suspended also `suspended`, `reason` and `resumeDeadlineMillis`. From 1.8.0 `operator` is your current name after a reconnect. It is deleted when the inbox closes and when the server stops, and a stale one is removed at server start. A request written while the inbox is suspended waits and runs after the return.
 
 Every open, close, claim, refusal, dispatch, suspension and resume writes an `INBOX` record, from 1.8.0 with `operatorUuid`. See [logging.md](logging.md).
 

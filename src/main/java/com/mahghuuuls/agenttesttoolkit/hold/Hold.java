@@ -26,15 +26,29 @@ public final class Hold {
     private String endReason;
 
     /**
+     * A hold with no end of its own, for a step that keeps a player for as long as it works and
+     * always lets them go. A line can never ask for one.
+     */
+    public static Hold untilReleased(UUID player, String playerName, int dimension, double x, double y, double z,
+                                     float yaw, float pitch) {
+        return new Hold(player, playerName, dimension, x, y, z, yaw, pitch, Integer.MAX_VALUE, Integer.MAX_VALUE);
+    }
+
+    /**
      * @param dimension the dimension the player is held in; leaving it ends the hold
      * @param ticks     how many server ticks to hold, 1 to {@link Holds#MAX_TICKS}
      */
     public Hold(UUID player, String playerName, int dimension, double x, double y, double z, float yaw, float pitch,
                 int ticks) {
+        this(player, playerName, dimension, x, y, z, yaw, pitch, ticks, Holds.MAX_TICKS);
+    }
+
+    private Hold(UUID player, String playerName, int dimension, double x, double y, double z, float yaw, float pitch,
+                 int ticks, int most) {
         if (player == null) {
             throw new IllegalArgumentException("player must not be null");
         }
-        if (ticks < 1 || ticks > Holds.MAX_TICKS) {
+        if (ticks < 1 || ticks > most) {
             throw new IllegalArgumentException("ticks out of range: " + ticks);
         }
         this.player = player;
@@ -82,6 +96,11 @@ public final class Hold {
 
     public int getTicks() {
         return ticks;
+    }
+
+    /** False for a hold that only its owner ends, which has no number of ticks to say. */
+    boolean hasEnd() {
+        return ticks != Integer.MAX_VALUE;
     }
 
     /** Tick ends the hold has run through. */

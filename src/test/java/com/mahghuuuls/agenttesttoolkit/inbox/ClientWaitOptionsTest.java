@@ -121,4 +121,15 @@ class ClientWaitOptionsTest {
         assertEquals("badArguments", InboxRequest.parse("r3", "client use wait=soon").getRefusal());
         assertEquals("badArguments", InboxRequest.parse("r4", "client focus lost wait=done").getRefusal());
     }
+
+    @Test
+    @DisplayName("a recording that waits for players answers before its wait runs out, unless told otherwise")
+    void playersWait() {
+        ClientWaitOptions plain = ClientWaitOptions.split("record frames on players=2 wait=done".split(" "));
+        assertEquals(240, plain.forPlayers(200).getWaitTicks());
+        assertEquals(200, plain.forPlayers(40).getWaitTicks());
+        assertEquals(1200, plain.forPlayers(1200).getWaitTicks());
+        ClientWaitOptions told = ClientWaitOptions.split("record frames on players=2 wait=done waitTicks=30".split(" "));
+        assertEquals(30, told.forPlayers(200).getWaitTicks());
+    }
 }

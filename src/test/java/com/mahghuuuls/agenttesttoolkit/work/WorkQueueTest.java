@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The budget of a tick with a clock the test moves: how many units run, for whom, and what ends a job. */
@@ -181,6 +182,17 @@ class WorkQueueTest {
         assertFalse(queue.any(one -> one != job));
         job.cancel("over");
         assertFalse(queue.any(one -> one == job));
+    }
+
+    @Test
+    @DisplayName("a new server forgets the jobs of the last one, and none of them ends in it")
+    void forget() {
+        Job job = new Job(1, 5);
+        queue.add(job);
+        queue.forgetAll();
+        assertTrue(queue.isEmpty());
+        assertNull(job.failure);
+        assertEquals(0, job.done);
     }
 
     @Test

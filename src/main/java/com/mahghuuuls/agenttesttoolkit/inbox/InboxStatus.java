@@ -45,6 +45,12 @@ public final class InboxStatus {
         }
         root.addProperty("openedWorldTick", opening.getOpenedWorldTick());
         root.addProperty("openedAtMillis", opening.getOpenedAtMillis());
+        // What a request may run beside the inbox's own words, so nobody has to try.
+        com.google.gson.JsonArray allowed = new com.google.gson.JsonArray();
+        for (String command : ListedCommands.usable()) {
+            allowed.add(command);
+        }
+        root.add("allowedCommands", allowed);
         if (opening.isSuspended()) {
             // Requests may still be written: they wait and run when the operator is back. Past
             // the deadline the inbox has closed, even if a crash left this file behind.

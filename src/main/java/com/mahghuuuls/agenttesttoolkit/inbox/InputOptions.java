@@ -145,6 +145,11 @@ public final class InputOptions {
     private static final Pattern HOLD_TICKS = Pattern.compile("(?:[1-9][0-9]{0,2}|1[01][0-9]{2}|1200)");
 
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+    /** For {@code record frames on}: how many other players a frame must draw first, and the ticks to wait for them. */
+    public static final String OPTION_PLAYERS = "players";
+    public static final String OPTION_PLAYERS_TICKS = "playersTicks";
+    public static final int DEFAULT_PLAYERS_TICKS = 200;
+    private static final Pattern PLAYERS = Pattern.compile("[1-9][0-9]?|1[0-9]{2}|200");
     /** 1 to 600, without leading zeros. */
     private static final Pattern RECORD_SECONDS = Pattern.compile("(?:[1-9][0-9]?|[1-5][0-9]{2}|600)");
 
@@ -158,6 +163,9 @@ public final class InputOptions {
     private String mode = "";
     private int ticks;
     private int seconds = DEFAULT_RECORD_SECONDS;
+    /** 0 when not given. */
+    private int players;
+    private int playersTicks;
     private boolean raw;
     private boolean keepHold;
     private String route = ROUTE_BINDING;
@@ -217,7 +225,7 @@ public final class InputOptions {
                 return null;
             }
         }
-        return options.extras.isValid() ? options : null;
+        return options.extras.isValid() && (options.playersTicks == 0 || options.players > 0) ? options : null;
     }
 
     /** Reads the step's own words; the index of the first option word, or -1 when they are wrong. */
@@ -356,6 +364,9 @@ public final class InputOptions {
         }
         if (RECORD.equals(step)) {
             // A switch as well: it takes its length, and no delay and no picture.
+            if (ON.equals(mode) && RECORD_FRAMES.equals(name) && readPlayers(key, value)) {
+                return true;
+            }
             if (!OPTION_SECONDS.equals(key) || !ON.equals(mode) || !RECORD_SECONDS.matcher(value).matches()) {
                 return false;
             }
@@ -396,6 +407,18 @@ public final class InputOptions {
             return true;
         }
         return extras.take(key, value) == StepExtras.Take.TAKEN;
+    }
+
+    private boolean readPlayers(String key, String value) {
+        if (OPTION_PLAYERS.equals(key) && PLAYERS.matcher(value).matches()) {
+            players = Integer.parseInt(value);
+            return true;
+        }
+        if (OPTION_PLAYERS_TICKS.equals(key) && HOLD_TICKS.matcher(value).matches()) {
+            playersTicks = Integer.parseInt(value);
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -483,6 +506,12 @@ public final class InputOptions {
             if (seconds != DEFAULT_RECORD_SECONDS) {
                 words.add(OPTION_SECONDS + "=" + seconds);
             }
+            if (players != 0) {
+                words.add(OPTION_PLAYERS + "=" + players);
+            }
+            if (playersTicks != 0) {
+                words.add(OPTION_PLAYERS_TICKS + "=" + playersTicks);
+            }
         }
         if (raw) {
             words.add(OPTION_RAW + "=true");
@@ -563,6 +592,16 @@ public final class InputOptions {
     /** The ticks of a key's hold or of a {@code hold}; 0 otherwise. */
     public int getTicks() {
         return ticks;
+    }
+
+    /** For {@code record frames on}: how many other players one frame must draw before it starts; 0 when not given. */
+    public int getPlayers() {
+        return players;
+    }
+
+    /** How many client ticks those players are waited for. */
+    public int getPlayersTicks() {
+        return playersTicks == 0 ? DEFAULT_PLAYERS_TICKS : playersTicks;
     }
 
     /** For {@code record <kind> on}: the seconds after which it ends by itself. */

@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.client;
 
 import com.mahghuuuls.agenttesttoolkit.client.picture.BurstRun;
 import com.mahghuuuls.agenttesttoolkit.client.picture.CaptureCamera;
+import com.mahghuuuls.agenttesttoolkit.client.picture.LandInView;
 import com.mahghuuuls.agenttesttoolkit.client.picture.Pictures;
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
 import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
@@ -77,6 +78,7 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
      */
     static final int MAX_WAITING = 8;
     private static final String REASON_DISCONNECTED = "disconnected";
+    private static final String REASON_LAND = "landMissing";
 
     /** What became of a capture asked on this client; told to whoever asked, on the client thread. */
     public interface Taken {
@@ -124,6 +126,8 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         final PictureOptions options;
         /** The burst it started when it arrived; null for a single picture. */
         BurstRun burst;
+        /** The land it waits for after its delay; null when it asks none. */
+        final LandInView land;
         /** The connection it arrived on; null at a menu. What comes of it later is told to no other server. */
         NetHandlerPlayClient connection;
         int remaining;
@@ -136,6 +140,8 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
             this.reported = reported;
             this.options = PictureOptions.parseText(request.getOptions());
             this.remaining = request.getDelayTicks();
+            int[] chunks = options == null ? null : options.getLandChunks();
+            this.land = chunks == null ? null : new LandInView(chunks, options.getLandTicks());
         }
     }
 
@@ -213,9 +219,12 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
             playTicks++;
         }
         // Counted before the new arrivals join, so a delay of n waits n whole ticks.
-        for (Pending p : pending) {
+        for (Pending p : new ArrayList<Pending>(pending)) {
             if (p.remaining > 0) {
                 p.remaining--;
+            } else if (p.land != null && !p.land.tick()) {
+                pending.remove(p);
+                landMissing(p);
             }
         }
         Pending arrived;
@@ -251,8 +260,14 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         try {
             // Only a capture still waiting is taken: one the world's end already failed is not
             // taken late, even if its frame was armed.
+            if (due.land != null && !due.land.isReady()
+                    && (Minecraft.getMinecraft().world == null || !due.land.frame(Minecraft.getMinecraft()))) {
+                // Drawn as the picture would be, to see whether its land still waits; not taken.
+                return;
+            }
             if (due.burst != null) {
-                if (!due.burst.isOver() && Minecraft.getMinecraft().world != null) {
+                // Starts the burst when its land came only in this frame.
+                if (due.burst.isDue(playTicks) && Minecraft.getMinecraft().world != null) {
                     due.burst.take(Minecraft.getMinecraft(), started(due, hidOk), playTicks, event.renderTickTime,
                             cameraRefusal(due));
                     if (due.burst.isOver()) {
@@ -315,16 +330,24 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         return mc.getRenderViewEntity() == mc.player;
     }
 
-    /** The first waiting capture whose delay has run out; null when none is due. */
+    /** The first waiting capture whose delay has run out and whose land is there; null when none is due. */
     private Pending firstDue() {
-        Iterator<Pending> it = pending.iterator();
-        while (it.hasNext()) {
-            Pending p = it.next();
-            if (p.remaining <= 0 && (p.burst == null || p.burst.isDue(playTicks))) {
+        Pending waiting = null;
+        for (Pending p : pending) {
+            if (p.remaining > 0) {
+                continue;
+            }
+            if (p.land != null && !p.land.isReady()) {
+                // Looked at only when no other picture is due, and once its chunks are there.
+                if (waiting == null && Minecraft.getMinecraft().world != null
+                        && p.land.isThere(Minecraft.getMinecraft())) {
+                    waiting = p;
+                }
+            } else if (p.burst == null || p.burst.isDue(playTicks)) {
                 return p;
             }
         }
-        return null;
+        return waiting;
     }
 
     /** At a frame's start: the capture due in it says what the frame leaves out and from which side it is drawn. */
@@ -401,13 +424,29 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         return p.connection != null && p.connection == Minecraft.getMinecraft().getConnection();
     }
 
-    private void failed(Pending p, String reason) {
-        ToolkitLog.write(LogRecord.of(EventType.SCREENSHOT)
+    private static LogRecord failure(Pending p, String reason) {
+        return LogRecord.of(EventType.SCREENSHOT)
                 .add("side", "CLIENT")
                 .add("label", p.request.getLabel())
                 .add("requestTick", p.request.getRequestTick())
                 .add("action", "failed")
-                .add("reason", reason));
+                .add("reason", reason);
+    }
+
+    /** The land a picture waited for did not come in time: no file is made. */
+    private void landMissing(Pending p) {
+        LogRecord record = failure(p, REASON_LAND);
+        p.land.describeMissing(Minecraft.getMinecraft(), record);
+        ToolkitLog.write(record);
+        if (p.burst != null) {
+            p.burst.stop(REASON_LAND);
+        } else {
+            report(p, false, null, REASON_LAND);
+        }
+    }
+
+    private void failed(Pending p, String reason) {
+        ToolkitLog.write(failure(p, reason));
         if (p.local != null) {
             p.local.taken(false, null, reason);
         }
@@ -467,6 +506,7 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         if (camera.isSet()) {
             record.add("camera", p.options.cameraText()).add("cameraInBlock", camera.isInBlock());
         }
+        LandInView.describe(mc, record);
         return record;
     }
 

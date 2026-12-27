@@ -305,6 +305,16 @@ public final class ToolkitConfigLoader {
                             + "dead. Off by default. Closes when the world is opened to LAN. Read when a "
                             + "world starts; does nothing on a dedicated server. Use it for test worlds only.");
 
+            String[] allowedCommands = cfg.getStringList("allowedCommands", CATEGORY_INBOX, new String[0],
+                    "Commands of other mods that the command inbox and the server inbox may run, one name on "
+                            + "each line, such as 'ast'. Empty by default. Each runs with the rights of the "
+                            + "inbox: its operator's, or the server's in the server inbox. A listed command can "
+                            + "do all that its mod lets it do, so list only what your test needs. Commands of the "
+                            + "game, of Forge and of the toolkit never run this way. Read at server start and at "
+                            + "'devtool reload'. Lines that a command sends after it ended are not in the answer. "
+                            + "The list protects against mistakes, not against a program that can "
+                            + "change files.");
+
             boolean hudHeights = cfg.getBoolean("hudHeights", CATEGORY_CLIENT, d.isClientHudHeights(),
                     "Whether this client records Forge's HUD heights (HUD_HEIGHT) from game start, when "
                             + "they change. Off by default; 'devtool client hud on|off' turns it on and off "
@@ -343,6 +353,7 @@ public final class ToolkitConfigLoader {
                     .removeIncludeUnloads(removeIncludeUnloads)
                     .inboxServerInbox(serverInbox)
                     .inboxServerInboxSinglePlayer(serverInboxSinglePlayer)
+                    .inboxAllowedCommands(allowedCommands)
                     .clientHudHeights(hudHeights)
                     .clientLeaveMouseAlone(leaveMouseAlone);
             for (ToolkitConfig.Volume volume : ToolkitConfig.Volume.values()) {

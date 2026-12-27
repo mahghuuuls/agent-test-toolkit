@@ -7,6 +7,12 @@
 - **Land that works without a player.** `devtool land hold` keeps an area loaded and working in any dimension while a test session runs, within Forge's own limits, and waits until it is generated. `devtool land watch` says whether tested land unloaded, and `BUNDLE_END` says `landAsleep`.
 - **Compare a box of blocks.** `devtool blocks snapshot` remembers a box and `devtool blocks compare` says what changed, by kind and place, with `from=`, `to=` and `expect=`.
 - **Count and update blocks.** `devtool blocks count` counts an area by block or state. `devtool blocks update` gives each block of one kind one update, so generated lava starts to flow if it can.
+- **Server speed.** `devtool phase start` and `phase stop` measure every server tick between them: the longest tick by its number, the 95 and 99 percent times, new chunks, and a file with every tick.
+- **Did an item change?** `devtool item snapshot` and `devtool item compare` compare everything that is saved of the items in both hands, mod data included, and name the first difference.
+- **Land in pictures.** Every picture's record says how much land the client had. `devtool screenshot ... land=<x>,<z>[,<x2>,<z2>]` waits for that land and for it to be drawn, and makes no picture when it does not come.
+- **Pictures from fixed places.** `devtool tour <label> <place> ...` takes one picture from each of up to 64 places and brings the player back, also after a failure or a stop. One `PICTURE_TOUR` record says how it went, and an inbox line may now have 2,048 characters, so a list fits.
+- **How many players were drawn.** A `frames` recording says how many other players its frames drew, and `players=<n>` starts it only when that many are drawn.
+- **Commands of other mods from the inbox.** Put a command's name on `inbox.allowedCommands`, and both inboxes run it and answer with the lines it said. The list is empty until you fill it, and commands of the game never run this way.
 - **A second try for `connect`.** `connect <host> retries=<1-5>` on the client request channel tries again when the server gave no answer to the login. The answer says how many attempts it took.
 - **Why a `connect` failed.** When the login got no answer, the answer says `cause=noAnswer`, in every language of the game and also without `retries`.
 - **A wrong request says the right form.** Every request refused `badArguments` now has a `detail`: what was wrong, or `use: ` with the accepted form.

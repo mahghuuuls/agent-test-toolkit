@@ -130,7 +130,7 @@ public final class NbtLookup {
     }
 
     /** The number as stored, in Java's own text for its type: no {@code s}, {@code f} or {@code d} suffix. */
-    private static String numberText(NBTPrimitive tag) {
+    static String numberText(NBTPrimitive tag) {
         switch (tag.getId()) {
             case 1:
                 return Byte.toString(tag.getByte());

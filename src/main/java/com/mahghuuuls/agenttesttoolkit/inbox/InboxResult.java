@@ -116,6 +116,16 @@ public final class InboxResult {
         return this;
     }
 
+    /** Adds lines of text as a list, also an empty one. */
+    public InboxResult withLines(String name, java.util.List<String> lines) {
+        com.google.gson.JsonArray array = new com.google.gson.JsonArray();
+        for (String line : lines) {
+            array.add(line);
+        }
+        root.add(name, array);
+        return this;
+    }
+
     public String render() {
         return new GsonBuilder().setPrettyPrinting().create().toJson(root);
     }

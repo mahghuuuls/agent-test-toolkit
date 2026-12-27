@@ -63,6 +63,7 @@ public final class ToolkitConfig {
     private final boolean removeIncludeUnloads;
     private final boolean inboxServerInbox;
     private final boolean inboxServerInboxSinglePlayer;
+    private final java.util.List<String> inboxAllowedCommands;
     private final boolean clientHudHeights;
     private final boolean clientLeaveMouseAlone;
 
@@ -108,6 +109,7 @@ public final class ToolkitConfig {
         private boolean serverInboxSinglePlayer;
         private boolean hudHeights;
         private boolean leaveMouseAlone;
+        private java.util.List<String> allowedCommands = java.util.Collections.emptyList();
 
         public Builder arenaSize(int w, int h, int l) {
             this.width = w;
@@ -261,6 +263,13 @@ public final class ToolkitConfig {
             return this;
         }
 
+        /** The commands of other mods the inboxes may run, as a person wrote them. None by default. */
+        public Builder inboxAllowedCommands(String... value) {
+            this.allowedCommands = java.util.Collections.unmodifiableList(
+                    new java.util.ArrayList<String>(java.util.Arrays.asList(value)));
+            return this;
+        }
+
         public ToolkitConfig build() {
             return new ToolkitConfig(this);
         }
@@ -276,7 +285,7 @@ public final class ToolkitConfig {
                 b.clientDefaults, b.brightness, b.musicVolume, b.volumes, b.noPauseOnLostFocus, b.allowActions,
                 b.inbox, b.rejoinWindowSeconds, b.requestChannel, b.openOnLocalJoin, b.localJoinOperator,
                 b.dismissTutorial, b.hideChatHistory, b.removeIncludeUnloads, b.serverInbox,
-                b.serverInboxSinglePlayer, b.hudHeights, b.leaveMouseAlone);
+                b.serverInboxSinglePlayer, b.hudHeights, b.leaveMouseAlone, b.allowedCommands);
     }
 
     ToolkitConfig(int defaultArenaWidth,
@@ -307,7 +316,9 @@ public final class ToolkitConfig {
                   boolean inboxServerInbox,
                   boolean inboxServerInboxSinglePlayer,
                   boolean clientHudHeights,
-                  boolean clientLeaveMouseAlone) {
+                  boolean clientLeaveMouseAlone,
+                  java.util.List<String> inboxAllowedCommands) {
+        this.inboxAllowedCommands = inboxAllowedCommands;
         this.removeIncludeUnloads = removeIncludeUnloads;
         this.inboxServerInbox = inboxServerInbox;
         this.inboxServerInboxSinglePlayer = inboxServerInboxSinglePlayer;
@@ -643,6 +654,14 @@ public final class ToolkitConfig {
      */
     public boolean isInboxServerInboxSinglePlayer() {
         return inboxServerInboxSinglePlayer;
+    }
+
+    /**
+     * The commands of other mods that both inboxes may run, as a person wrote them. Empty by
+     * default: which of a mod's commands an agent's files may reach is a person's decision.
+     */
+    public java.util.List<String> getInboxAllowedCommands() {
+        return inboxAllowedCommands;
     }
 
     /**

@@ -32,6 +32,7 @@ import java.util.function.IntSupplier;
 public final class Recordings {
 
     static final String REASON_ALREADY = "alreadyRecording";
+    static final String REASON_NO_PLAYERS = "playersNotDrawn";
     static final String ENDED_OFF = "off";
     static final String ENDED_TIME = "timeUp";
     static final String ENDED_LEFT = "leftWorld";
@@ -41,6 +42,8 @@ public final class Recordings {
     static final int MAX_LINES = 20000;
 
     private final Map<String, Running> running = new LinkedHashMap<String, Running>();
+    /** The {@code frames} recording that waits for its players; null when none does. */
+    private PlayersWait waiting;
     private final IntSupplier picturesSaved;
     private final Consumer<ITextComponent> player;
 
@@ -53,7 +56,7 @@ public final class Recordings {
         this.player = player;
     }
 
-    private Recorder make(String kind) {
+    private Recorder make(String kind, int players) {
         if (InputOptions.RECORD_INPUT.equals(kind)) {
             return new InputRecorder();
         }
@@ -67,7 +70,7 @@ public final class Recordings {
             return new CameraRecorder();
         }
         if (InputOptions.RECORD_FRAMES.equals(kind)) {
-            return new FrameRecorder(picturesSaved);
+            return new FrameRecorder(picturesSaved, players);
         }
         throw new IllegalArgumentException("no recorder for " + kind);
     }
@@ -79,10 +82,42 @@ public final class Recordings {
      * @return why it was refused; null when it records
      */
     public String start(Minecraft mc, String kind, int seconds, long requestTick) {
-        if (running.containsKey(kind)) {
+        return start(mc, kind, seconds, requestTick, 0);
+    }
+
+    /**
+     * Starts a {@code frames} recording once one frame drew this many other players.
+     *
+     * @param over told when it started, or why it did not; never for a refusal this returns
+     * @return why it was refused at once; null when it waits
+     */
+    public String startWithPlayers(int seconds, long requestTick, int players, int ticks, PlayersOver over) {
+        if (isUnderWay(InputOptions.RECORD_FRAMES)) {
             return REASON_ALREADY;
         }
-        Recorder recorder = make(kind);
+        waiting = new PlayersWait(seconds, requestTick, players, ticks, over);
+        MinecraftForge.EVENT_BUS.register(waiting);
+        return null;
+    }
+
+    private boolean isUnderWay(String kind) {
+        return running.containsKey(kind) || waiting != null && InputOptions.RECORD_FRAMES.equals(kind);
+    }
+
+    private void endWait(Minecraft mc, String refusal) {
+        PlayersWait ended = waiting;
+        waiting = null;
+        MinecraftForge.EVENT_BUS.unregister(ended);
+        String why = refusal != null ? refusal
+                : start(mc, InputOptions.RECORD_FRAMES, ended.seconds, ended.requestTick, ended.asked);
+        ended.over.over(mc, why, ended.highest());
+    }
+
+    private String start(Minecraft mc, String kind, int seconds, long requestTick, int players) {
+        if (isUnderWay(kind)) {
+            return REASON_ALREADY;
+        }
+        Recorder recorder = make(kind, players);
         String refusal = recorder.refusal(mc);
         if (refusal != null) {
             return refusal;
@@ -104,6 +139,10 @@ public final class Recordings {
      */
     public int stop(Minecraft mc, String kind) {
         int stopped = 0;
+        if (waiting != null && (kind.isEmpty() || InputOptions.RECORD_FRAMES.equals(kind))) {
+            // It never recorded, so it is not counted; its own step says that it was ended.
+            endWait(mc, ENDED_OFF);
+        }
         for (Running one : new ArrayList<Running>(running.values())) {
             if (kind.isEmpty() || kind.equals(one.kind)) {
                 end(mc, one, ENDED_OFF);
@@ -116,7 +155,7 @@ public final class Recordings {
     /** After every other listener, so what the toolkit lets go at a tick's end still belongs to that tick. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || running.isEmpty()) {
+        if (event.phase != TickEvent.Phase.END || running.isEmpty() && waiting == null) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
@@ -130,6 +169,15 @@ public final class Recordings {
             String reason = endReason(left, one.budget.isFull(), System.nanoTime() - one.startNanos, one.limitSeconds);
             if (reason != null) {
                 end(mc, one, reason);
+            }
+        }
+        if (waiting != null) {
+            if (left) {
+                endWait(mc, ENDED_LEFT);
+            } else if (waiting.isMet()) {
+                endWait(mc, null);
+            } else if (!waiting.tick()) {
+                endWait(mc, REASON_NO_PLAYERS);
             }
         }
     }

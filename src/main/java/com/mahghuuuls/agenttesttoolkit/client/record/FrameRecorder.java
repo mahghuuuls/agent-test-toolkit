@@ -5,6 +5,7 @@ import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.GameSettings;
+import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -22,14 +23,19 @@ final class FrameRecorder implements Recorder {
 
     private final IntSupplier picturesSaved;
     private final FrameTimes times = new FrameTimes();
+    private final int playersAsked;
+    private final DrawnPlayers players;
     private Lines lines;
     private int picturesBefore;
     private boolean focused;
     private boolean unfocused;
     private boolean paused;
 
-    FrameRecorder(IntSupplier picturesSaved) {
+    /** @param playersAsked how many other players each frame should draw; 0 when none are asked */
+    FrameRecorder(IntSupplier picturesSaved, int playersAsked) {
         this.picturesSaved = picturesSaved;
+        this.playersAsked = playersAsked;
+        this.players = new DrawnPlayers(playersAsked);
     }
 
     @Override
@@ -55,12 +61,34 @@ final class FrameRecorder implements Recorder {
             return;
         }
         times.frameStart(System.nanoTime());
+        players.frameStart();
         if (Display.isActive()) {
             focused = true;
         } else {
             unfocused = true;
         }
         paused |= Minecraft.getMinecraft().isGamePaused();
+    }
+
+    /** After every mod, and also when one cancelled it: that player is one the mod draws itself. */
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public void onPlayerBegun(RenderPlayerEvent.Pre event) {
+        if (event.getEntityPlayer() != Minecraft.getMinecraft().player) {
+            players.begun(event.getEntityPlayer().getEntityId());
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerDrawn(RenderPlayerEvent.Post event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (event.getEntityPlayer() == mc.player) {
+            // Through another entity's eyes the game posts this without drawing the player.
+            if (mc.getRenderViewEntity() == mc.player) {
+                players.selfDrawn();
+            }
+        } else {
+            players.drawn(event.getEntityPlayer().getEntityId());
+        }
     }
 
     @Override
@@ -82,7 +110,15 @@ final class FrameRecorder implements Recorder {
                     .addDecimal("p99Ms", times.percentileMillis(99))
                     .add("over50Ms", times.over(50))
                     .add("over100Ms", times.over(100))
-                    .add("focus", focused && unfocused ? "changed" : String.valueOf(focused));
+                    .add("focus", focused && unfocused ? "changed" : String.valueOf(focused))
+                    .add("playersMin", players.min())
+                    .add("playersMax", players.max())
+                    .add("selfDrawn", players.isSelfDrawn())
+                    .add("playersTakenOver", players.takenOver());
+        }
+        if (playersAsked > 0) {
+            record.add("playersAsked", playersAsked).add("framesBelow", players.below())
+                    .add("sample", players.isComplete() ? "complete" : "incomplete");
         }
         int limit = mc.gameSettings.limitFramerate;
         record.add("fpsLimit", limit >= GameSettings.Options.FRAMERATE_LIMIT.getValueMax()

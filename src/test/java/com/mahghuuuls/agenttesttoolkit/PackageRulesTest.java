@@ -89,7 +89,10 @@ class PackageRulesTest {
             "land/LandLimit.java", "land/LandHold.java", "land/Lands.java", "blocks/BlockBox.java",
             "blocks/BlockFilter.java", "blocks/StateNames.java", "blocks/Totals.java", "blocks/SnapshotFile.java",
             "blocks/BlockJob.java", "blocks/SnapshotJob.java", "blocks/CompareJob.java", "blocks/CountJob.java",
-            "blocks/UpdateJob.java"};
+            "blocks/UpdateJob.java", "phase/PhaseTicks.java", "phase/Phases.java", "logging/Durations.java",
+            "client/picture/QuietFrames.java", "client/record/DrawnPlayers.java",
+            "tour/TourRun.java", "tour/TourPlace.java", "tour/TourPicture.java",
+            "inbox/AllowedCommands.java", "inbox/ReplyLines.java"};
     /** The packages of long server work, and what of the toolkit each may use beside itself. */
     private static final java.util.Map<String, List<String>> WORK_MAY_USE = workMayUse();
     /** The one class that asks Forge to keep land loaded, so every ticket has one owner who gives it back. */
@@ -102,6 +105,8 @@ class PackageRulesTest {
         rules.put("work", Arrays.asList("work", "logging", "state"));
         rules.put("land", Arrays.asList("land", "work", "logging", "state"));
         rules.put("blocks", Arrays.asList("blocks", "work", "logging", "state"));
+        rules.put("tour", Arrays.asList("tour", "logging", "state"));
+        rules.put("phase", Arrays.asList("phase", "work", "logging", "state"));
         return rules;
     }
 

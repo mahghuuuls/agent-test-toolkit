@@ -10,8 +10,8 @@ import java.util.regex.Pattern;
 
 /**
  * What a picture request asks beyond its label, delay and {@code hide}: the colours to count in
- * it and the region to read, a burst of pictures, the side it is taken from and the clips made of
- * a burst. The one owner of these words, their limits and which go together;
+ * it and the region to read, a burst of pictures, the side it is taken from, the clips made of
+ * a burst and the land it waits for. The one owner of these words, their limits and which go together;
  * the server's command and the client both parse them here, so neither takes what the other
  * refuses. Pure.
  */
@@ -26,6 +26,15 @@ public final class PictureOptions {
     public static final String CAMERA = "camera";
     public static final String CLIP = "clip";
     public static final String SLOW = "slow";
+    /** The land that must be there before the picture, and how long it is waited for. */
+    public static final String LAND = "land";
+    public static final String LAND_TICKS = "landTicks";
+    public static final int DEFAULT_LAND_TICKS = 200;
+    /** Chunks across the widest land a client can have: 32 on each side of the player's own. */
+    static final int MAX_LAND_CHUNKS = 65;
+    private static final int MAX_LAND_BLOCK = 30000000;
+    private static final Pattern LAND_BLOCK = Pattern.compile("0|-?[1-9][0-9]{0,7}");
+    private static final Pattern LAND_WAIT = Pattern.compile("[1-9][0-9]{0,2}|1[01][0-9]{2}|1200");
 
     public static final String CLIP_MP4 = "mp4";
     public static final String CLIP_GIF = "gif";
@@ -67,6 +76,10 @@ public final class PictureOptions {
     private List<String> clips = Collections.emptyList();
     /** How many times longer a clip shows each picture; 0 when not given. */
     private int slow;
+    /** The two corners of the land, in blocks, as they were asked; null when none was. */
+    private int[] land;
+    /** 0 when not given. */
+    private int landTicks;
 
     private PictureOptions() {
     }
@@ -90,7 +103,8 @@ public final class PictureOptions {
     private boolean fitTogether() {
         return (anchor == null ? region == null || region[0] >= 0 && region[1] >= 0 : region != null)
                 && !(toleranceGiven && colors.isEmpty()) && (burst > 0) == (every > 0)
-                && (clips.isEmpty() || burst > 0) && (slow == 0 || !clips.isEmpty());
+                && (clips.isEmpty() || burst > 0) && (slow == 0 || !clips.isEmpty())
+                && (landTicks == 0 || land != null);
     }
 
     /** The same from one text, the words separated by one space, as the message to the client has them. */
@@ -133,6 +147,16 @@ public final class PictureOptions {
         if (SLOW.equals(key)) {
             return slow == 0 && (slow = count(value, 1, 20)) > 0;
         }
+        if (LAND.equals(key)) {
+            return land == null && readLand(value);
+        }
+        if (LAND_TICKS.equals(key)) {
+            if (landTicks != 0 || !LAND_WAIT.matcher(value).matches()) {
+                return false;
+            }
+            landTicks = Integer.parseInt(value);
+            return true;
+        }
         if (CAMERA.equals(key)) {
             return camera == null && readCamera(value);
         }
@@ -162,6 +186,27 @@ public final class PictureOptions {
         }
         camera = read;
         return true;
+    }
+
+    /** One point, or two opposite corners. */
+    private boolean readLand(String value) {
+        String[] parts = value.split(",", -1);
+        if (parts.length != 2 && parts.length != 4) {
+            return false;
+        }
+        int[] read = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            if (!LAND_BLOCK.matcher(parts[i]).matches()) {
+                return false;
+            }
+            read[i] = Integer.parseInt(parts[i]);
+            if (Math.abs(read[i]) > MAX_LAND_BLOCK) {
+                return false;
+            }
+        }
+        land = read;
+        int[] chunks = getLandChunks();
+        return chunks[2] - chunks[0] < MAX_LAND_CHUNKS && chunks[3] - chunks[1] < MAX_LAND_CHUNKS;
     }
 
     private boolean readClips(String value) {
@@ -220,7 +265,7 @@ public final class PictureOptions {
 
     /** Whether nothing is asked beyond the picture. */
     public boolean isEmpty() {
-        return !measures() && burst == 0 && camera == null;
+        return !measures() && burst == 0 && camera == null && land == null;
     }
 
     /** Whether the picture is to be measured. */
@@ -236,6 +281,25 @@ public final class PictureOptions {
     /** The client ticks from one picture of a burst to the next. */
     public int getEvery() {
         return every;
+    }
+
+    /**
+     * The chunks that must be there before the picture: the lowest x and z, then the highest, both
+     * included; null when none were asked.
+     */
+    public int[] getLandChunks() {
+        if (land == null) {
+            return null;
+        }
+        int x2 = land.length == 4 ? land[2] : land[0];
+        int z2 = land.length == 4 ? land[3] : land[1];
+        return new int[] {Math.min(land[0], x2) >> 4, Math.min(land[1], z2) >> 4,
+                Math.max(land[0], x2) >> 4, Math.max(land[1], z2) >> 4};
+    }
+
+    /** How many client ticks after its delay a picture waits for its land. */
+    public int getLandTicks() {
+        return landTicks == 0 ? DEFAULT_LAND_TICKS : landTicks;
     }
 
     /** Yaw from where the player looks, pitch and distance in blocks; null for the player's own view. */
@@ -331,6 +395,16 @@ public final class PictureOptions {
         }
         if (slow > 0) {
             word(out, SLOW, Integer.toString(slow));
+        }
+        if (land != null) {
+            StringBuilder corners = new StringBuilder();
+            for (int block : land) {
+                corners.append(corners.length() == 0 ? "" : ",").append(block);
+            }
+            word(out, LAND, corners.toString());
+        }
+        if (landTicks > 0) {
+            word(out, LAND_TICKS, Integer.toString(landTicks));
         }
         return out.toString();
     }

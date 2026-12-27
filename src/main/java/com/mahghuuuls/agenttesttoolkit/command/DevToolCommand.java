@@ -21,7 +21,9 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.HoldSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.HeldSlotSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.HurtSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.InspectSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.ItemSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.LandSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.PhaseSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.LogSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.MarkSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.InboxSubCommand;
@@ -30,6 +32,7 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.RideSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.SaveSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ScreenshotSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ScreenshotsSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.TourSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.RunSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ScenarioSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.SessionSubCommand;
@@ -102,6 +105,7 @@ public final class DevToolCommand extends CommandBase {
         register(new SaveSubCommand());
         register(new ScreenshotSubCommand());
         register(new ScreenshotsSubCommand());
+        register(new TourSubCommand());
         register(new ClientSubCommand());
         register(new BaublesSubCommand());
         register(new InboxSubCommand());
@@ -117,6 +121,8 @@ public final class DevToolCommand extends CommandBase {
         register(new HeldSlotSubCommand());
         register(new LandSubCommand());
         register(new BlocksSubCommand());
+        register(new PhaseSubCommand());
+        register(new ItemSubCommand());
         // Reads the registry it is being added to, so it reports what the build actually has.
         register(new CapabilitiesSubCommand(subCommands.values()));
         // Help receives the live map view rather than a copy, so it lists every registered

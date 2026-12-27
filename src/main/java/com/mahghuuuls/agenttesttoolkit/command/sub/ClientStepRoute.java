@@ -114,6 +114,9 @@ final class ClientStepRoute {
     private static ClientStepRoute otherRoute(String step, String[] words, ClientWaitOptions wait) {
         InputOptions input = InputOptions.parse(words);
         if (input != null && input.travelsAsInput()) {
+            if (input.getPlayers() > 0) {
+                wait = wait.forPlayers(input.getPlayersTicks());
+            }
             return new ClientStepRoute(Message.INPUT, step, null, input, null, wait);
         }
         if (input != null) {
