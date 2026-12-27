@@ -1,0 +1,128 @@
+{
+  "v51_tour_from_ground": {
+    "description": "Single player, flat land, creative and standing on the ground: 30 tours of one place high in the air. Every HOLD record with action=ended must say reason=released and teleports=1 or 2. More means that the client turned the tour's flying off and the player fell. The tours tell the client to fly after the teleport; the other order failed only about 2 times in 100, and every time with a wait of 60 ms put between the two messages.",
+    "stopOnFailure": true,
+    "commands": [
+      {
+        "command": "devtool tour from_ground_1 40,100,40,0,60 landTicks=0",
+        "delayTicks": 7
+      },
+      {
+        "command": "devtool tour from_ground_2 40,100,40,0,60 landTicks=0",
+        "delayTicks": 8
+      },
+      {
+        "command": "devtool tour from_ground_3 40,100,40,0,60 landTicks=0",
+        "delayTicks": 9
+      },
+      {
+        "command": "devtool tour from_ground_4 40,100,40,0,60 landTicks=0",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool tour from_ground_5 40,100,40,0,60 landTicks=0",
+        "delayTicks": 11
+      },
+      {
+        "command": "devtool tour from_ground_6 40,100,40,0,60 landTicks=0",
+        "delayTicks": 7
+      },
+      {
+        "command": "devtool tour from_ground_7 40,100,40,0,60 landTicks=0",
+        "delayTicks": 8
+      },
+      {
+        "command": "devtool tour from_ground_8 40,100,40,0,60 landTicks=0",
+        "delayTicks": 9
+      },
+      {
+        "command": "devtool tour from_ground_9 40,100,40,0,60 landTicks=0",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool tour from_ground_10 40,100,40,0,60 landTicks=0",
+        "delayTicks": 11
+      },
+      {
+        "command": "devtool tour from_ground_11 40,100,40,0,60 landTicks=0",
+        "delayTicks": 7
+      },
+      {
+        "command": "devtool tour from_ground_12 40,100,40,0,60 landTicks=0",
+        "delayTicks": 8
+      },
+      {
+        "command": "devtool tour from_ground_13 40,100,40,0,60 landTicks=0",
+        "delayTicks": 9
+      },
+      {
+        "command": "devtool tour from_ground_14 40,100,40,0,60 landTicks=0",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool tour from_ground_15 40,100,40,0,60 landTicks=0",
+        "delayTicks": 11
+      },
+      {
+        "command": "devtool tour from_ground_16 40,100,40,0,60 landTicks=0",
+        "delayTicks": 7
+      },
+      {
+        "command": "devtool tour from_ground_17 40,100,40,0,60 landTicks=0",
+        "delayTicks": 8
+      },
+      {
+        "command": "devtool tour from_ground_18 40,100,40,0,60 landTicks=0",
+        "delayTicks": 9
+      },
+      {
+        "command": "devtool tour from_ground_19 40,100,40,0,60 landTicks=0",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool tour from_ground_20 40,100,40,0,60 landTicks=0",
+        "delayTicks": 11
+      },
+      {
+        "command": "devtool tour from_ground_21 40,100,40,0,60 landTicks=0",
+        "delayTicks": 7
+      },
+      {
+        "command": "devtool tour from_ground_22 40,100,40,0,60 landTicks=0",
+        "delayTicks": 8
+      },
+      {
+        "command": "devtool tour from_ground_23 40,100,40,0,60 landTicks=0",
+        "delayTicks": 9
+      },
+      {
+        "command": "devtool tour from_ground_24 40,100,40,0,60 landTicks=0",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool tour from_ground_25 40,100,40,0,60 landTicks=0",
+        "delayTicks": 11
+      },
+      {
+        "command": "devtool tour from_ground_26 40,100,40,0,60 landTicks=0",
+        "delayTicks": 7
+      },
+      {
+        "command": "devtool tour from_ground_27 40,100,40,0,60 landTicks=0",
+        "delayTicks": 8
+      },
+      {
+        "command": "devtool tour from_ground_28 40,100,40,0,60 landTicks=0",
+        "delayTicks": 9
+      },
+      {
+        "command": "devtool tour from_ground_29 40,100,40,0,60 landTicks=0",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool tour from_ground_30 40,100,40,0,60 landTicks=0",
+        "delayTicks": 11
+      }
+    ]
+  }
+}
