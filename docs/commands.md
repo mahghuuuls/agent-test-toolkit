@@ -476,6 +476,21 @@ Refusals: `devtool.hold.notOnline`, `devtool.hold.dead`, `devtool.hold.riding`; 
 
 **Random ticks.** Crops grow and leaves decay only in chunks that get random ticks: chunks that are forced, or that a player who is **not a spectator** watches from less than **128 blocks** away, measured horizontally from the chunk's centre. A spectator never counts. A bundle's world-time waits (a delay of 20 ticks or more, `await record`, `await log server`, `await chunks`) are watched for chunks without them, and a `WORLD_TICKS` record says why: see [bundles.md](bundles.md#random-ticks-during-a-delay-1120).
 
+## Land and blocks (1.16.0)
+
+| Command | What it does |
+| --- | --- |
+| `devtool land hold <name> <x1> <z1> <x2> <z2> [dimension=<id>] [waitTicks=<1-12000>]` | Keeps the area loaded and working without a player, with one chunk more on each side. Needs a test session, and ends with it. In a bundle it waits until the land is ready |
+| `devtool land watch <name> <x1> <z1> <x2> <z2> [dimension=<id>]` | Loads nothing; says whether the area unloaded meanwhile. Needs a test session |
+| `devtool land release <name>` / `land list` | Ends one; writes a record for each |
+| `devtool blocks snapshot <name> <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>]` | Remembers a box of blocks in a file, at most 16,777,216 blocks |
+| `devtool blocks compare <name> [from=<block>] [to=<block>] [limit=<0-1024>] [expect=<n>]` | Says which blocks changed since, and fails on another number than `expect` |
+| `devtool blocks forget <name>` | Deletes the file |
+| `devtool blocks count <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>] [states=true]` | Counts the blocks of an area by name or by state, at most 4,096 chunks |
+| `devtool blocks update <block> <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>]` | Gives every such block one update, so standing lava or water can start to flow |
+
+Forge limits how much land a mod may keep loaded: `config/forgeChunkLoading.cfg`, by default 5,000 chunks in each dimension. A `land hold` that does not fit is refused with the numbers and the setting's name; the toolkit does not change the file. The rules, the records and a worked example are in [AGENTS.md](../AGENTS.md#land-without-a-player-from-1160).
+
 ## Command inbox
 
 | Command | Effect |
@@ -549,6 +564,7 @@ Accepted lines, and nothing else:
 | `save` | `devtool save` |
 | `mark <label>` | `devtool mark <label>` |
 | `inspect ...`, `entities ...`, `nbt ...`, `find ...` | The toolkit command of that name, with the same arguments (`find` from 1.8.0) |
+| `blocks snapshot\|compare\|count\|forget ...` | From 1.16.0: `devtool blocks ...`, answered when the work is over. Not `blocks update` |
 | `screenshot <label> [delayTicks] [hide=chat\|hud\|toasts[,...]]` | `devtool screenshot`, to the inbox operator only (`hide` from 1.8.0, last; `toasts` and lists from 1.9.0). From 1.15.0 the last words may be `wait=done [waitTicks=<1-1200>]`: the request is then answered when the picture is saved, with `file` and, from a 1.15.0 client, `screen`, or `failed` with the reason in `detail`. It waits 200 ticks after the picture's own delay unless `waitTicks` says otherwise |
 | `screenshots <label> <delayTicks> <player>[@...] ...` | `devtool screenshots` with the same words, answered when every picture is saved or has failed (from 1.15.0) |
 | `client for <player> <step>` | From 1.11.0: any `client` line below, sent to that online player's client instead of the operator's. The player is a plain name of 1 to 16 letters, digits or `_` |

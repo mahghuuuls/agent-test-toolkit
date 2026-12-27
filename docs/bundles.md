@@ -121,6 +121,14 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.hold.dead` | From 1.12.0, `hold` names a dead player |
 | `devtool.hold.active` | From 1.12.0, a `look`, `face` or `ride mount` asked of a held player |
 | `devtool.hold.ended` | From 1.12.0, a `hold ... wait=done` ended for another reason than `done` |
+| `devtool.land.limit` | From 1.16.0, Forge's limits do not allow the area of a `land hold`, or a `land watch` is too large |
+| `devtool.land.unknown` | From 1.16.0, `land release` of a name nothing has |
+| `devtool.land.ended` | From 1.16.0, a `land hold` ended before its land was ready |
+| `devtool.blocks.unknown` | From 1.16.0, no snapshot of blocks has this name |
+| `devtool.blocks.otherWorld` | From 1.16.0, the snapshot is of another world |
+| `devtool.blocks.busy` | From 1.16.0, another step still works on the snapshot of this name |
+| `devtool.blocks.tooLarge` | From 1.16.0, a box of more than 16,777,216 blocks, or a count of more than 4,096 chunks |
+| `devtool.blocks.failed` | From 1.16.0, a snapshot's file could not be read or written, or the work was stopped |
 | `devtool.dimension.unknown` | From 1.12.0, `dimension move` names no registered dimension |
 | `devtool.dimension.same` | From 1.12.0, the player is already in that dimension |
 | `devtool.dimension.riding` | From 1.12.0, the player rides something or is ridden |

@@ -88,6 +88,11 @@ public class AgentTestToolkitMod {
         damageObserver = new DamageObserver();
 
         MinecraftForge.EVENT_BUS.register(new SessionTicker());
+        // Before any world loads: Forge hands back the land a killed server held only to a mod that
+        // has answered for it by then.
+        com.mahghuuuls.agenttesttoolkit.land.GameGround.install(this);
+        com.mahghuuuls.agenttesttoolkit.bundle.BundleRecorder.setLandAsleep(
+                com.mahghuuuls.agenttesttoolkit.land.Lands::asleepDuring);
         // Holds run at the tick's end, at a higher priority than the bundles, so a bundle waiting
         // for a hold sees it end in the same tick.
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.hold.HoldTicker());
@@ -189,6 +194,8 @@ public class AgentTestToolkitMod {
                 com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
                         com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SESSION_STOPPED,
                         com.mahghuuuls.agenttesttoolkit.hold.HoldTicker.GAME);
+                com.mahghuuuls.agenttesttoolkit.land.Lands.endAll(
+                        com.mahghuuuls.agenttesttoolkit.land.Lands.REASON_SESSION_STOPPED);
             }
         });
         // The prompt panels' owner is free of game types; it reaches a player's screen through
@@ -222,6 +229,7 @@ public class AgentTestToolkitMod {
     public void serverStarting(FMLServerStartingEvent event) {
         // A new world starts with no hold, also after a server that ended without its stop.
         com.mahghuuuls.agenttesttoolkit.hold.Holds.clear();
+        com.mahghuuuls.agenttesttoolkit.land.Lands.serverStarting();
         // Files may have changed since the game started, as when an agent edits a bundle while
         // the owner sits at the title screen. Reloading here makes a world run them as they are
         // on disk, without anyone typing devtool reload (REQ-199).
@@ -285,6 +293,10 @@ public class AgentTestToolkitMod {
         com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
                 com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SERVER_STOPPING,
                 com.mahghuuuls.agenttesttoolkit.hold.HoldTicker.GAME);
+        // Before the worlds are saved, so no ticket of a test goes into the save.
+        com.mahghuuuls.agenttesttoolkit.land.Lands.endAll(
+                com.mahghuuuls.agenttesttoolkit.land.Lands.REASON_SERVER_STOPPING);
+        com.mahghuuuls.agenttesttoolkit.work.ServerWork.serverStopping();
         if (!net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide().isClient()) {
             // A dedicated server takes back the operator rights it gave, while it can still write ops.json.
             com.mahghuuuls.agenttesttoolkit.inbox.LocalJoinOperators.revokeAtStop(

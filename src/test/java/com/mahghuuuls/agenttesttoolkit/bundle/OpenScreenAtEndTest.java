@@ -31,6 +31,7 @@ class OpenScreenAtEndTest {
     void stop() {
         ToolkitLog.stopCaptureForTesting();
         BundleRecorder.setOpenScreens(player -> "unknown");
+        BundleRecorder.setLandAsleep(lastTicks -> null);
     }
 
     private BundleExecution run(BundleExecution parent, UUID operator, Boolean quiet) {
@@ -69,6 +70,16 @@ class OpenScreenAtEndTest {
         assertTrue(record.contains("openScreen=a.Chest") && record.contains("failed=0"), record);
         assertEquals(1, chat.size());
         assertTrue(chat.get(0).contains("a.Chest"), chat.get(0));
+    }
+
+    @Test
+    @DisplayName("the end record says whether tested land slept, and nothing without such land")
+    void landAsleep() {
+        assertFalse(end(run(null, OPERATOR, true)).contains("landAsleep"));
+        BundleRecorder.setLandAsleep(lastTicks -> Boolean.FALSE);
+        assertTrue(end(run(null, OPERATOR, true)).contains(" landAsleep=false"));
+        BundleRecorder.setLandAsleep(lastTicks -> Boolean.TRUE);
+        assertTrue(end(run(null, OPERATOR, true)).contains(" landAsleep=true"));
     }
 
     @Test

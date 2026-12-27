@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Land that works without a player.** `devtool land hold` keeps an area loaded and working in any dimension while a test session runs, within Forge's own limits, and waits until it is generated. `devtool land watch` says whether tested land unloaded, and `BUNDLE_END` says `landAsleep`.
+- **Compare a box of blocks.** `devtool blocks snapshot` remembers a box and `devtool blocks compare` says what changed, by kind and place, with `from=`, `to=` and `expect=`.
+- **Count and update blocks.** `devtool blocks count` counts an area by block or state. `devtool blocks update` gives each block of one kind one update, so generated lava starts to flow if it can.
 - **A second try for `connect`.** `connect <host> retries=<1-5>` on the client request channel tries again when the server gave no answer to the login. The answer says how many attempts it took.
 - **Why a `connect` failed.** When the login got no answer, the answer says `cause=noAnswer`, in every language of the game and also without `retries`.
 - **A wrong request says the right form.** Every request refused `badArguments` now has a `detail`: what was wrong, or `use: ` with the accepted form.

@@ -31,6 +31,15 @@ public final class BundleRecorder implements BundleExecution.Listener {
         openScreens = source;
     }
 
+    private static java.util.function.LongFunction<Boolean> landAsleep = lastTicks -> null;
+
+    /**
+     * What tells whether land held or watched slept during a run of this many ticks: null when none was.
+     */
+    public static void setLandAsleep(java.util.function.LongFunction<Boolean> source) {
+        landAsleep = source;
+    }
+
     /**
      * The screen a run leaves open on its operator's client; null for a run that acts as no player.
      * What the client last said, so the run's end waits for nobody.
@@ -335,6 +344,10 @@ public final class BundleRecorder implements BundleExecution.Listener {
         record.add("inbox", serverInbox(execution));
         String openScreen = openScreen(execution);
         record.add("openScreen", openScreen);
+        Boolean asleep = landAsleep.apply(execution.getDurationTicks());
+        if (asleep != null) {
+            record.add("landAsleep", asleep.booleanValue());
+        }
         ToolkitLog.write(record);
         if (openScreen != null && !NO_SCREEN.equals(openScreen) && !UNKNOWN_SCREEN.equals(openScreen)) {
             // Not a failure, but the next run's first step would be refused by it.

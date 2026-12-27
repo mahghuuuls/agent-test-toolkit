@@ -361,6 +361,34 @@ public enum EventType {
      */
     LOGGING,
 
+    /**
+     * {@code devtool land}: land held without a player or watched for unloads, from its start to its
+     * end. The {@code action} says which moment: {@code started}, {@code ready}, {@code unloaded},
+     * {@code released}, {@code watched} or {@code listed}. From 1.16.0.
+     */
+    LAND,
+
+    /** {@code devtool blocks snapshot}: a box of blocks remembered in a file. From 1.16.0. */
+    BLOCK_SNAPSHOT,
+
+    /** {@code devtool blocks compare}: how many blocks of a remembered box changed. From 1.16.0. */
+    BLOCK_COMPARE,
+
+    /**
+     * One line of a {@code BLOCK_COMPARE}: {@code line=kind} is one kind of change with its count,
+     * {@code line=rest} the kinds left out, {@code line=place} one changed position. From 1.16.0.
+     */
+    BLOCK_CHANGE,
+
+    /** {@code devtool blocks count}: the blocks of an area counted, and whether all of it was loaded. From 1.16.0. */
+    BLOCK_COUNT,
+
+    /** One kind of block of a {@code BLOCK_COUNT} with its number, or the sum of the kinds left out. From 1.16.0. */
+    BLOCK_TOTAL,
+
+    /** {@code devtool blocks update}: the blocks of one kind that got an update. From 1.16.0. */
+    BLOCK_UPDATE,
+
     STARTUP,
     ERROR
 }

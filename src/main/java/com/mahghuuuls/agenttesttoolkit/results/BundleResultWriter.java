@@ -125,6 +125,7 @@ public final class BundleResultWriter {
                     copy(root, fields, "reason");
                     copy(root, fields, "discardedOnServerStop");
                     copy(root, fields, "openScreen");
+                    copy(root, fields, "landAsleep");
                     break;
                 case ASSERT:
                     assertions.add(object(fields));

@@ -85,7 +85,25 @@ class PackageRulesTest {
             "client/record/FrameTimes.java", "client/record/InputLine.java", "client/record/KeyNaming.java",
             "client/record/EventClock.java", "client/record/TopCounts.java", "client/record/CameraAngles.java",
             "inbox/PictureOptions.java", "client/picture/PictureMeasure.java", "client/picture/Burst.java",
-            "client/menu/ConnectAttempts.java", "inbox/RequestForms.java"};
+            "client/menu/ConnectAttempts.java", "inbox/RequestForms.java", "work/WorkQueue.java", "land/LandArea.java",
+            "land/LandLimit.java", "land/LandHold.java", "land/Lands.java", "blocks/BlockBox.java",
+            "blocks/BlockFilter.java", "blocks/StateNames.java", "blocks/Totals.java", "blocks/SnapshotFile.java",
+            "blocks/BlockJob.java", "blocks/SnapshotJob.java", "blocks/CompareJob.java", "blocks/CountJob.java",
+            "blocks/UpdateJob.java"};
+    /** The packages of long server work, and what of the toolkit each may use beside itself. */
+    private static final java.util.Map<String, List<String>> WORK_MAY_USE = workMayUse();
+    /** The one class that asks Forge to keep land loaded, so every ticket has one owner who gives it back. */
+    private static final String TICKETS_OWNER = "land/LandTickets.java";
+    private static final Pattern TICKETS = Pattern.compile(
+            "ForgeChunkManager\\s*\\.\\s*(?:requestTicket|requestPlayerTicket|forceChunk|unforceChunk|releaseTicket|setForcedChunkLoadingCallback)\\b");
+
+    private static java.util.Map<String, List<String>> workMayUse() {
+        java.util.Map<String, List<String>> rules = new java.util.HashMap<String, List<String>>();
+        rules.put("work", Arrays.asList("work", "logging", "state"));
+        rules.put("land", Arrays.asList("land", "work", "logging", "state"));
+        rules.put("blocks", Arrays.asList("blocks", "work", "logging", "state"));
+        return rules;
+    }
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -199,6 +217,10 @@ class PackageRulesTest {
                     && !("client".equals(pkg) && "mouse".equals(name))) {
                 out.add(unixPath + ": the mouse helper uses " + pkg + "." + name);
             }
+            List<String> workRule = WORK_MAY_USE.get(unixPath.contains("/") ? unixPath.substring(0, unixPath.indexOf('/')) : "");
+            if (workRule != null && !workRule.contains(pkg)) {
+                out.add(unixPath + ": long server work uses " + pkg + "." + name);
+            }
             if (hold && !HOLD_MAY_USE.contains(pkg)) {
                 out.add(unixPath + ": hold uses " + pkg + "." + name);
             }
@@ -259,6 +281,9 @@ class PackageRulesTest {
         }
         if (MOUSE_MOVE.matcher(code).find()) {
             out.add(unixPath + ": moves the person's mouse");
+        }
+        if (!TICKETS_OWNER.equals(unixPath) && TICKETS.matcher(code).find()) {
+            out.add(unixPath + ": asks Forge to keep land loaded outside " + TICKETS_OWNER);
         }
         if (CONTEXT_SENDER.matcher(code).find()) {
             out.add(unixPath + ": asks the message context who sent a message");
@@ -333,6 +358,14 @@ class PackageRulesTest {
     @DisplayName("each rule catches a planted breach, and allows what the rules allow")
     void rulesCatchBreaches() {
         assertFalse(violations("net/ClientHello.java", "ctx.getServerHandler().player").isEmpty(), "the shared sender");
+        assertFalse(violations("blocks/CountJob.java", "import com.mahghuuuls.agenttesttoolkit.land.Lands;").isEmpty(),
+                "one kind of long work knows no other");
+        assertTrue(violations("blocks/CountJob.java", "import com.mahghuuuls.agenttesttoolkit.work.ServerJob;").isEmpty());
+        assertFalse(violations("land/GameGround.java", "ForgeChunkManager.requestTicket(mod, world, type);").isEmpty(),
+                "a ticket outside its owner");
+        assertTrue(violations("land/LandTickets.java", "ForgeChunkManager.requestTicket(mod, world, type);").isEmpty());
+        assertTrue(violations("wait/RandomTickWatch.java", "ForgeChunkManager.getPersistentChunksFor(world);").isEmpty(),
+                "reading what is kept takes no ticket");
         assertFalse(violations("client/PlayerInput.java", "Mouse.setGrabbed(false);").isEmpty(), "takes the mouse elsewhere");
         assertFalse(violations("client/PlayerInput.java", "mc.mouseHelper = helper;").isEmpty(), "replaces the helper elsewhere");
         assertTrue(violations("client/mouse/FreeMouseHelper.java", "mc.mouseHelper = helper; Mouse.setGrabbed(false);").isEmpty());

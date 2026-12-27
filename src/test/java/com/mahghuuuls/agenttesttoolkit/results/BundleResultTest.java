@@ -229,7 +229,7 @@ class BundleResultTest {
         records.add(LogRecord.of(EventType.TOLERATED).add("key", "k"));
         records.add(LogRecord.of(EventType.BUNDLE_END).add("worldTick", "960").add("executed", "4")
                 .add("failed", "1").add("tolerated", "1").add("total", "5").add("stoppedEarly", "true")
-                .add("durationTicks", "60").add("senderLost", "true").add("discardedOnServerStop", "true"));
+                .add("durationTicks", "60").add("senderLost", "true").add("discardedOnServerStop", "true").add("landAsleep", "true"));
         BundleExecution execution = new BundleExecution(bundle("r5", true, "mark A"), DISPATCHER, CONTEXT);
 
         JsonObject without = BundleResultWriter.render(execution, records, null, null, null);
@@ -238,7 +238,7 @@ class BundleResultTest {
         String[][] expected = {
                 {"schemaVersion", "1"}, {"bundle", "r5"}, {"startTick", "900"}, {"endTick", "960"},
                 {"executed", "4"}, {"failed", "1"}, {"tolerated", "1"}, {"total", "5"},
-                {"stoppedEarly", "true"}, {"durationTicks", "60"}, {"senderLost", "true"},
+                {"stoppedEarly", "true"}, {"durationTicks", "60"}, {"senderLost", "true"}, {"landAsleep", "true"},
                 {"discardedOnServerStop", "true"}, {"session", "s1"}, {"operator", "Developer"}};
         for (String[] field : expected) {
             assertEquals(field[1], without.get(field[0]).getAsString(), field[0]);

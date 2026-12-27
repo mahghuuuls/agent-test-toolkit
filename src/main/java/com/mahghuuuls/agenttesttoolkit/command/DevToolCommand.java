@@ -4,6 +4,7 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.ArenaSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.AssertSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.AwaitSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.BaublesSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.BlocksSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.BundleSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.CapabilitiesSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.CheckpointSubCommand;
@@ -20,6 +21,7 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.HoldSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.HeldSlotSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.HurtSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.InspectSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.LandSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.LogSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.MarkSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.InboxSubCommand;
@@ -113,6 +115,8 @@ public final class DevToolCommand extends CommandBase {
         register(new RideSubCommand());
         register(new HurtSubCommand());
         register(new HeldSlotSubCommand());
+        register(new LandSubCommand());
+        register(new BlocksSubCommand());
         // Reads the registry it is being added to, so it reports what the build actually has.
         register(new CapabilitiesSubCommand(subCommands.values()));
         // Help receives the live map view rather than a copy, so it lists every registered

@@ -39,6 +39,10 @@ public final class InboxRequest {
     private static final Set<String> WITH_ARGUMENTS = Collections.unmodifiableSet(
             new HashSet<String>(Arrays.asList("mark", "inspect", "entities", "nbt", "find")));
 
+    /** What {@code blocks} may do from here: nothing that changes the world. */
+    private static final Set<String> BLOCKS_WORDS = Collections.unmodifiableSet(
+            new HashSet<String>(Arrays.asList("snapshot", "compare", "count", "forget")));
+
     private static final Pattern BUNDLE_NAME = Pattern.compile("[A-Za-z0-9_.\\-]{1,128}");
     /** A screenshot label: the file name on the operator's computer, so no path characters. */
     private static final Pattern SCREENSHOT_LABEL = Pattern.compile("[A-Za-z0-9_-]{1,48}");
@@ -136,6 +140,9 @@ public final class InboxRequest {
         if ("devtool".equals(verb) && args.length > 0) {
             // The inbox adds the root itself; the same line without it is what was meant.
             return new InboxRequest(id, line, verb, null, REASON_VERB_NOT_ALLOWED, "use:" + join(args));
+        }
+        if ("land".equals(verb)) {
+            return notHere(id, line, verb, "land changes what the server keeps loaded");
         }
         if (!RequestForms.takesInbox(verb)) {
             // The one list of what is allowed, so a word cannot be taken without a form to answer with.
@@ -237,6 +244,16 @@ public final class InboxRequest {
             }
             return accepted(id, line, verb, "devtool " + verb + " " + join(args));
         }
+        if ("blocks".equals(verb)) {
+            if (args.length > 0 && "update".equals(args[0])) {
+                return notHere(id, line, verb, "blocks update changes the world");
+            }
+            if (args.length < 2 || !BLOCKS_WORDS.contains(args[0])) {
+                return refused(id, line, verb, REASON_BAD_ARGUMENTS);
+            }
+            // Works over several ticks, so it is answered with its result when it is over.
+            return new InboxRequest(id, line, verb, "devtool blocks " + join(args), null, null, null, true);
+        }
         return refused(id, line, verb, REASON_VERB_NOT_ALLOWED);
     }
 
@@ -318,6 +335,12 @@ public final class InboxRequest {
     private static InboxRequest refused(String id, String line, String verb, String reason) {
         return new InboxRequest(id, line, verb, null, reason,
                 REASON_BAD_ARGUMENTS.equals(reason) ? RequestForms.forInbox(verb, clientStep(verb, line)) : null);
+    }
+
+    /** A step of the toolkit that no request may run, with why and where it does run. */
+    private static InboxRequest notHere(String id, String line, String verb, String why) {
+        return new InboxRequest(id, line, verb, null, REASON_VERB_NOT_ALLOWED,
+                why + ", so it runs only from a bundle, the console or a person");
     }
 
     /** The step a {@code client} line names, after {@code for <player>} when it is there; null for none. */

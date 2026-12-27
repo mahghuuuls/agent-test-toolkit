@@ -40,6 +40,10 @@ public final class RequestForms {
         forms.put("entities", "entities nearby <radius>");
         forms.put("nbt", "nbt <entity <selector|uuid|entityId>|block <x> <y> <z>|held> [path=<path>]");
         forms.put("find", "find block <block> [<property=value,...>] <x1> <y1> <z1> <x2> <y2> <z2> [limit <n>]");
+        forms.put("blocks", "blocks snapshot <name> <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>]"
+                + ", or blocks compare <name> [from=<block>] [to=<block>] [limit=<0-1024>] [expect=<n>]"
+                + ", or blocks count <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>] [states=true]"
+                + ", or blocks forget <name>");
         forms.put("screenshot", "screenshot <label> [delayTicks 0-600] " + HIDE + " [wait=done [waitTicks=<1-1200>]]");
         forms.put("screenshots", PictureGroupOptions.USAGE);
         forms.put("client", "client [for <player>] <step> [...], with a step of reconnect, respawn, close, quit, await, "
