@@ -75,14 +75,16 @@ final class TourGround implements TourStage {
     public String visit(TourPlace place) {
         letPictureGo();
         EntityPlayerMP moved = online();
-        // In the air a player who cannot fly would fall and be put back every tick, and shake in the
-        // picture. A client on the ground turns flying off by itself, so it is given at every place.
-        moved.capabilities.allowFlying = true;
-        moved.capabilities.isFlying = true;
-        moved.sendPlayerAbilities();
         hold = Hold.untilReleased(player, name, firstDimension, place.getX(), place.getY(), place.getZ(),
                 place.getYaw(), place.getPitch());
         Holds.start(hold, HoldTicker.of(moved));
+        // In the air a player who cannot fly would fall and be put back again and again, and shake in the
+        // picture. Told after the teleport: a client that stands on the ground turns flying off by itself,
+        // and it can run a tick between the two messages. Told at every place, because a place can be on
+        // the ground.
+        moved.capabilities.allowFlying = true;
+        moved.capabilities.isFlying = true;
+        moved.sendPlayerAbilities();
 
         PictureAsk ask = new PictureAsk(moved, place.getLabel(), SETTLE_TICKS, hide,
                 landAround(place, server.getPlayerList().getViewDistance(), landTicks));
