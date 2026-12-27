@@ -883,6 +883,8 @@ This run builds a stone box with lava in it, high above the land and with no pla
     "commands": [
       "devtool session start lava_stays_in",
       "devtool land hold pool 0 0 31 31 dimension=0",
+      { "command": "fill 0 180 0 31 199 31 minecraft:air", "toleratedFailures": ["commands.fill.failed"] },
+      { "command": "fill 0 200 0 31 220 31 minecraft:air", "toleratedFailures": ["commands.fill.failed"] },
       "fill 8 200 8 24 210 24 minecraft:stone 0 hollow",
       "fill 9 201 9 23 203 23 minecraft:lava",
       "devtool blocks snapshot before 0 180 0 31 220 31 dimension=0",
@@ -896,7 +898,9 @@ This run builds a stone box with lava in it, high above the land and with no pla
 }
 ```
 
-Put your own building command in the place of the two `fill` lines. A `fill` wakes its lava itself, so the update finds little to do here. Lava that a structure or generated land puts down without block updates stands still until the update wakes it. Both comparisons are needed: lava that still runs is another block than lava at rest. Give lava time: it moves one block in 30 ticks, in the Nether one in 10. `land` and `blocks` take `dimension=-1` for the Nether; a vanilla `fill` acts in the dimension of whoever runs the bundle, and that is the Overworld for the server.
+The first two `fill` lines empty the box. **Keep them for your own building too:** lava that ran out in an earlier run would be in the new snapshot, and the same leak would not show. Put your own building command in the place of the other two. A `fill` wakes its lava itself, so the update finds little to do here. Lava that a structure or generated land puts down without block updates stands still until the update wakes it. Both comparisons are needed: lava that still runs is another block than lava at rest. Give lava time: it moves one block in 30 ticks, in the Nether one in 10. `land` and `blocks` take `dimension=-1` for the Nether; a vanilla `fill` acts in the dimension of whoever runs the bundle, and that is the Overworld for the server.
+
+**What the numbers mean:** lava that your building lets flow into its own air counts as a leak too, so take the snapshot when it has come to rest. Lava that burns a block away, or turns to stone in water, does not match `from=minecraft:air`; `changed` counts it.
 
 **Generated land has lava of its own, and it moves too**, in the Nether for thousands of ticks, so `expect=0` over generated land fails without any mistake. Compare a box that holds your building and little else, or run once without the building and see in the `line=place` records what changes by itself.
 
@@ -925,7 +929,7 @@ All of these work in parts over several ticks and load nothing. Those with a box
 - Another busy program on the computer makes ticks longer too. Compare two phases of the same run, and repeat a result that surprises you.
 - Up to 8 phases at once, each with its own name and numbers, at most 72,000 ticks each (one hour). A phase that reaches it ends with `endedBy=limit`; the server's stop ends one with `endedBy=serverStopping`. Then `phase stop` fails with `devtool.phase.unknown`. A second start of a running name fails with `devtool.phase.running`, a ninth phase with `devtool.phase.tooMany`.
 
-Compare a quiet stretch with the one you test, in the same run. Here a player makes new land in the second phase, because they are moved into it (put your player's name in the place of `Alex`):
+Compare a quiet stretch with the one you test, in the same run. Here a player makes new land in the second phase, because they are moved into it (put your player's name in the place of `Alex`). They arrive high in the air, and creative mode keeps the fall from killing them:
 
 ```json
 {
@@ -933,6 +937,7 @@ Compare a quiet stretch with the one you test, in the same run. Here a player ma
     "stopOnFailure": true,
     "commands": [
       "devtool session start worldgen_speed",
+      "gamemode creative Alex",
       "devtool phase start quiet",
       { "command": "devtool phase stop quiet", "delayTicks": 200 },
       "devtool phase start generate",
@@ -1112,7 +1117,7 @@ The answer is `done`, or `failed` with `reason=commandFailed` and the failure's 
 - When the list is read, one `ERROR` record names its entries that never run anything, each with the reason (`op (gameCommand), gone (unknownCommand), mark (inboxWord)`).
 - **A listed command can do all that its mod lets it do**, also run other commands. The list protects against mistakes. It does not stop a program that can change files, since that program can change the list too. As an agent, ask the person before you add a name.
 - Lines that a command sends after it ended, from a later tick, are not in `replies`. Wait for its effect in a bundle, or read the log.
-- In the server inbox the asker is a sender that speaks for the server. A command that insists on a player fails there, as at the console. The operators and the log get the game's own notice of such a command as they do for a command block.
+- In the server inbox the asker is a sender that speaks for the server. A command that insists on a player fails there, as at the console. When such a command succeeds, the game may tell the operators and write a line to the log, as it does for a player's command: the rule `sendCommandFeedback` decides about the operators, `logAdminCommands` about the log.
 - **Empty `replies` do not prove that a command said nothing.** With the game rule `sendCommandFeedback false`, what a command says through the game's own notice (`notifyCommandListener`) reaches no asker, in both inboxes.
 - Write a name as you type it in chat. Some mods have names with a slash of their own: list `//wand` and send `//wand`.
 
