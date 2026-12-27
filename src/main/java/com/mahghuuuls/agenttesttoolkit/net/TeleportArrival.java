@@ -21,8 +21,8 @@ import java.util.List;
  * that step. When the client's answer to such a teleport is handled at the start of the next tick,
  * the noted place is still the one from before the teleport, so the server moves the player over the
  * whole way and looks for blocks in all of it. For the owner of a single-player world nothing limits
- * that move, and a very far teleport stops the server thread for good; every other player's move is
- * refused as too quick and the position is sent a second time.
+ * that move, and a very far teleport stops the server thread for good; any other player's move over
+ * 10 blocks is refused as too quick and the position is sent a second time.
  *
  * <p>The game's own method is called, the one its next network step calls first, and only for a
  * player whose teleport is still unconfirmed. Who made the teleport cannot be told, so one that
