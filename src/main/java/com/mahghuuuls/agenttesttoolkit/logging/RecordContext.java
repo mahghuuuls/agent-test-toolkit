@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.logging;
 
 import net.minecraft.command.ICommandSender;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.thread.SidedThreadGroup;
 
@@ -58,7 +59,7 @@ public final class RecordContext {
     }
 
     public static String side(ICommandSender sender) {
-        return sender == null ? SERVER : side(sender.getEntityWorld());
+        return side(worldOf(sender));
     }
 
     public static String side(World world) {
@@ -74,7 +75,20 @@ public final class RecordContext {
     }
 
     public static long worldTick(ICommandSender sender) {
-        return sender == null ? -1L : worldTick(sender.getEntityWorld());
+        return worldTick(worldOf(sender));
+    }
+
+    /**
+     * The sender's world, or null for none. A server that has stopped has no worlds left, and as a
+     * sender it fails when it is asked for its first one: a run it started can still end then.
+     */
+    private static World worldOf(ICommandSender sender) {
+        if (sender == null) {
+            return null;
+        }
+        MinecraftServer server = sender.getCommandSenderEntity() == null ? sender.getServer() : null;
+        boolean worldsGone = server != null && (server.worlds == null || server.worlds.length == 0);
+        return worldsGone ? null : sender.getEntityWorld();
     }
 
     /**

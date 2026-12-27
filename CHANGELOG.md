@@ -23,6 +23,7 @@
 - **Answers of two clients at the same moment.** With two or more clients, an answer such as "picture saved" could count for the other player when both arrived together, so a group picture could say `late` although every file was there. Every answer now counts for the player who sent it.
 - **`await client` during a reconnect.** After `client reconnect`, `devtool await client <player>` could pass on the connection the client was about to leave. It now waits until the client is back, and says `reconnecting` in its record and its timeout.
 - **An error line at a reconnect or a leave.** When the server was busy at that moment, the client could log `Error executing task` after it left the world.
+- **A server that did not close.** Stopping a dedicated server while a bundle that the server itself had started still waited ended in an error of the toolkit, and the server could hang. It now closes, and the run is recorded as ended.
 
 ## 1.15.0
 
