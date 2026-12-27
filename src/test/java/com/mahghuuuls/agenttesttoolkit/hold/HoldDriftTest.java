@@ -4,6 +4,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The hold's drift rule: in place within 0.01 blocks and the same view; drifted beyond that or
@@ -57,5 +59,28 @@ class HoldDriftTest {
         assertEquals(HoldDrift.State.DRIFTED, at(12.5D, 64.0D, -3.5D, 90.0D, 0.0D));
         assertEquals(HoldDrift.State.MOVED, at(12.51D, 64.0D, -3.5D, 90.0D, 0.0D));
         assertEquals(HoldDrift.State.MOVED, at(10.5D, 60.0D, -3.5D, 90.0D, 0.0D));
+    }
+
+    private static boolean fell(double x, double y, double z, boolean teleported, double fallen) {
+        return HoldDrift.fell(TARGET, new double[] {x, y, z, 90.0D, 0.0D}, teleported, fallen);
+    }
+
+    @Test
+    @DisplayName("only a way down, close to the held column, is a fall")
+    void fallsAreDown() {
+        assertTrue(fell(10.5D, 60.0D, -3.5D, false, 0.0D), "straight down, no teleport");
+        assertTrue(fell(12.5D, 60.0D, -3.5D, false, 0.0D), "2 blocks aside is still the column");
+        assertFalse(fell(12.51D, 60.0D, -3.5D, false, 4.0D), "more is a move");
+        assertFalse(fell(10.5D, 67.0D, -3.5D, false, 0.0D), "up is a move");
+        assertFalse(fell(14.5D, 64.0D, -3.5D, false, 0.0D), "level is a move");
+    }
+
+    @Test
+    @DisplayName("after a teleport, only a counted fall as long as the way is a fall")
+    void fallsAfterTeleport() {
+        assertTrue(fell(10.5D, 60.0D, -3.5D, true, 4.0D));
+        assertTrue(fell(10.5D, 60.0D, -3.5D, true, 3.5D), "the slack");
+        assertFalse(fell(10.5D, 60.0D, -3.5D, true, 3.49D));
+        assertFalse(fell(10.5D, 60.0D, -3.5D, true, 0.08D), "a tp straight down");
     }
 }

@@ -18,9 +18,10 @@ import java.util.UUID;
  *
  * <p>Each tick end, for each hold, the player is looked up by UUID: gone, dead, in another
  * dimension, riding something, or moved more than {@link HoldDrift#MOVED_BLOCKS} away by something
- * else ends the hold with that reason; a drift puts the player back with one teleport; the fall distance is set
- * to 0 every tick, so a long hold above air cannot end in a fatal landing. The game is reached only
- * through {@link PlayerSource}, so every end reason is tested with a fake player.
+ * else ends the hold with that reason; a drift, or a fall of any length, puts the player back with
+ * one teleport; the fall distance is set to 0 every tick, so the falls of a long hold above air do not
+ * add up to a fatal landing. The game is reached only through {@link PlayerSource}, so every end reason is
+ * tested with a fake player.
  *
  * <p>Server thread only: holds start from commands and tick at the server tick's end.
  */
@@ -45,6 +46,9 @@ public final class Holds {
     public static final String REASON_SESSION_STOPPED = "sessionStopped";
     public static final String REASON_SERVER_STOPPING = "serverStopping";
 
+    /** {@link HeldPlayer#teleportCount} when the server's count cannot be read. */
+    public static final int UNKNOWN_COUNT = -1;
+
     /** One online player, as a hold reads and moves them. */
     public interface HeldPlayer {
         boolean isDead();
@@ -59,6 +63,12 @@ public final class Holds {
 
         /** Puts the player at the hold's position and view. */
         void teleport(Hold hold);
+
+        /** The server's own count of the teleports it sent this player, or {@link #UNKNOWN_COUNT}. */
+        int teleportCount();
+
+        /** How far the player fell since {@link #clearFall}, in blocks. */
+        double fallen();
 
         void clearFall();
 
@@ -88,6 +98,7 @@ public final class Holds {
         HOLDS.put(hold.getPlayer(), hold);
         player.teleport(hold);
         hold.countTeleport();
+        hold.inPlaceAt(player.teleportCount());
         player.clearFall();
         LogRecord record = record(hold, "started", player.context());
         record.addDecimal("x", hold.getX());
@@ -133,10 +144,12 @@ public final class Holds {
                 end(hold, ended, player == null ? RecordContext.Snapshot.NONE : player.context());
                 continue;
             }
-            if (HoldDrift.judge(hold.target(), player.place()) == HoldDrift.State.DRIFTED) {
+            if (HoldDrift.judge(hold.target(), player.place()) != HoldDrift.State.IN_PLACE) {
+                // A little off, or fallen: a player moved away by something else has ended the hold above.
                 player.teleport(hold);
                 hold.countTeleport();
             }
+            hold.inPlaceAt(player.teleportCount());
             player.clearFall();
             hold.countTick();
             if (hold.getHeldTicks() >= hold.getTicks()) {
@@ -162,7 +175,10 @@ public final class Holds {
             // rider would be put back every tick, or seen as moved away, and neither says why.
             return REASON_RIDING;
         }
-        return HoldDrift.judge(hold.target(), player.place()) == HoldDrift.State.MOVED ? REASON_MOVED : null;
+        double[] now = player.place();
+        boolean moved = HoldDrift.judge(hold.target(), now) == HoldDrift.State.MOVED
+                && !HoldDrift.fell(hold.target(), now, hold.teleportedSince(player.teleportCount()), player.fallen());
+        return moved ? REASON_MOVED : null;
     }
 
     /** Ends every hold with this reason, as at a session's stop or the server's. */

@@ -81,6 +81,16 @@ public final class HoldTicker {
         }
 
         @Override
+        public int teleportCount() {
+            return TeleportCount.of(player);
+        }
+
+        @Override
+        public double fallen() {
+            return player.fallDistance;
+        }
+
+        @Override
         public void clearFall() {
             player.fallDistance = 0.0F;
         }

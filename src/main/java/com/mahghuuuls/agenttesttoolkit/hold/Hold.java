@@ -22,6 +22,8 @@ public final class Hold {
 
     private int heldTicks;
     private int teleports;
+    /** The server's count of the player's teleports when the hold last had them in place. */
+    private int teleportCount = Holds.UNKNOWN_COUNT;
     /** Why the hold ended; null while it runs. */
     private String endReason;
 
@@ -133,6 +135,16 @@ public final class Hold {
 
     void countTeleport() {
         teleports++;
+    }
+
+    /** Remembers the server's count of teleports while the player is in place. */
+    void inPlaceAt(int count) {
+        teleportCount = count;
+    }
+
+    /** Whether the server teleported the player since they were in place, or that is not known. */
+    boolean teleportedSince(int count) {
+        return count == Holds.UNKNOWN_COUNT || count != teleportCount;
     }
 
     void end(String reason) {

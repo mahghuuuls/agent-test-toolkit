@@ -473,7 +473,7 @@ These run on the server and work with any client. `dimension move` and `ride` (a
 | `devtool ride mount <player> <selector\|uuid> [force=true]` | Mounts the player on exactly one loaded entity in their dimension, within 16 blocks, through the game's own riding calls. `force=true` skips the room check, as the game's forced riding does. A player rider has no riding cooldown. Taming and saddles are never checked |
 | `devtool ride dismount <player>` | Dismounts the player |
 
-A hold ends with `reason` `done`, `released`, `replaced`, `died`, `left`, `dimensionChanged`, `riding` (the player started riding), `moved` (moved more than 2 blocks by something else), `sessionStopped` or `serverStopping`. While a hold runs, a `client look` or `face` and a `ride mount` of that player are refused at once with `devtool.hold.active`.
+A hold ends with `reason` `done`, `released`, `replaced`, `died`, `left`, `dimensionChanged`, `riding` (the player started riding), `moved` (moved more than 2 blocks by something else, not by the player's own fall through air), `sessionStopped` or `serverStopping`. While a hold runs, a `client look` or `face` and a `ride mount` of that player are refused at once with `devtool.hold.active`.
 
 **Block clicks during a hold.** Each time a hold puts the player back, the server ignores the client's right clicks on blocks until the client confirms that move. So a block click during a hold may do nothing. Let the hold end before a click that must land. **On a ladder, you need no hold:** holding sneak stops the slide down, as in the game, with no teleport (`devtool client key key.sneak hold 1200`).
 

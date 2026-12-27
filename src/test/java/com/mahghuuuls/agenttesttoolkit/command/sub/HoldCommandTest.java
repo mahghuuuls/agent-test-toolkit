@@ -161,6 +161,16 @@ class HoldCommandTest {
         }
 
         @Override
+        public int teleportCount() {
+            return 0;
+        }
+
+        @Override
+        public double fallen() {
+            return 0.0D;
+        }
+
+        @Override
         public void clearFall() {
         }
 
@@ -322,6 +332,16 @@ class HoldCommandTest {
 
             @Override
             public void teleport(Hold hold) {
+            }
+
+            @Override
+            public int teleportCount() {
+                return 0;
+            }
+
+            @Override
+            public double fallen() {
+                return 0.0D;
             }
 
             @Override

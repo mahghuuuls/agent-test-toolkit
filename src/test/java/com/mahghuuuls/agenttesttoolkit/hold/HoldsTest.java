@@ -42,6 +42,9 @@ class HoldsTest {
         boolean riding;
         int teleports;
         int fallClears;
+        /** The server's number of the last teleport, whoever asked for it. */
+        int count = 7;
+        double fallen;
 
         @Override
         public boolean isDead() {
@@ -66,6 +69,7 @@ class HoldsTest {
         @Override
         public void teleport(Hold hold) {
             teleports++;
+            count = count == Holds.UNKNOWN_COUNT ? count : count + 1;
             x = hold.getX();
             y = hold.getY();
             z = hold.getZ();
@@ -74,8 +78,25 @@ class HoldsTest {
         }
 
         @Override
+        public int teleportCount() {
+            return count;
+        }
+
+        @Override
+        public double fallen() {
+            return fallen;
+        }
+
+        @Override
         public void clearFall() {
             fallClears++;
+            fallen = 0.0D;
+        }
+
+        /** The client fell this far, and the server took each step of it. */
+        void fall(double blocks) {
+            y -= blocks;
+            fallen += blocks;
         }
 
         @Override
@@ -197,6 +218,84 @@ class HoldsTest {
         assertEquals(Holds.REASON_MOVED, moved.getEndReason());
         assertEquals(1, moved.getTeleports(), "a move away is not undone");
         assertFalse(Holds.isHeld(ALEX));
+    }
+
+    @Test
+    @DisplayName("a long fall while the server stood still puts the player back and the hold goes on")
+    void longFall() {
+        Hold hold = hold(ALEX, 100);
+        FakePlayer alex = online.get(ALEX);
+        Holds.tick(source);
+        alex.fall(4.5D);
+        Holds.tick(source);
+        assertNull(hold.getEndReason(), "nothing moved the player");
+        assertEquals(70.0D, alex.y, 0.0D, "put back");
+        assertEquals(2, hold.getTeleports());
+
+        // Landed on the way: the counted fall is gone, and still nothing teleported them.
+        alex.fall(6.0D);
+        alex.fallen = 0.0D;
+        Holds.tick(source);
+        assertNull(hold.getEndReason(), "landed");
+        assertEquals(70.0D, alex.y, 0.0D);
+
+        // The server corrected a client that fell too far at once: a teleport to a place on the way down.
+        alex.fall(9.8D);
+        alex.count++;
+        Holds.tick(source);
+        assertNull(hold.getEndReason(), "corrected on the way down");
+        assertEquals(70.0D, alex.y, 0.0D);
+    }
+
+    @Test
+    @DisplayName("a server that stands still right after the start puts a landed player back too")
+    void landedBeforeTheFirstTick() {
+        Hold hold = hold(ALEX, 100);
+        FakePlayer alex = online.get(ALEX);
+        alex.fall(6.0D);
+        alex.fallen = 0.0D;
+        Holds.tick(source);
+        assertNull(hold.getEndReason());
+        assertEquals(70.0D, alex.y, 0.0D);
+    }
+
+    @Test
+    @DisplayName("a teleport straight down still ends the hold moved, and so does one that cannot be told from it")
+    void movedDown() {
+        Hold down = hold(ALEX, 100);
+        FakePlayer alex = online.get(ALEX);
+        Holds.tick(source);
+        alex.fall(0.08D);
+        alex.y -= 5.0D;
+        alex.count++;
+        Holds.tick(source);
+        assertEquals(Holds.REASON_MOVED, down.getEndReason());
+        assertEquals(1, down.getTeleports(), "a move away is not undone");
+
+        // The count cannot be read: only a fall the server counted is a fall.
+        alex.count = Holds.UNKNOWN_COUNT;
+        Hold unknown = hold(ALEX, 100);
+        alex.fall(5.0D);
+        Holds.tick(source);
+        assertNull(unknown.getEndReason(), "counted");
+        alex.y -= 5.0D;
+        Holds.tick(source);
+        assertEquals(Holds.REASON_MOVED, unknown.getEndReason(), "not counted");
+    }
+
+    @Test
+    @DisplayName("a teleport that leaves the player in place is not remembered against a later fall")
+    void teleportInPlace() {
+        Hold hold = hold(ALEX, 100);
+        FakePlayer alex = online.get(ALEX);
+        // The server sends a teleport again when a client is slow to confirm it.
+        alex.count++;
+        Holds.tick(source);
+        alex.fall(6.0D);
+        alex.fallen = 0.0D;
+        Holds.tick(source);
+        assertNull(hold.getEndReason());
+        assertEquals(70.0D, alex.y, 0.0D);
     }
 
     @Test
