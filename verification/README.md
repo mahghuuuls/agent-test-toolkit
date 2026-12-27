@@ -71,6 +71,7 @@ and because they are development assets rather than something a user of the mod 
 | `v46_evidence` | 14 | 1.8.0: the session and operator, light in the block inspection, the health assert (a fractional health), a cleared fixture's placeholder, `find block` with its scene (diamonds, doors, a fence) and cleanup, item pickups full and partial, the pause note with a book and the inventory after it, screenshots with `hide` (and with a screen open), and waiting for decorated chunks in a flat forest world with decoration |
 | `v50_far_teleport` | 1 | Single player: teleports over more than 1,000,000 blocks by `tp` and by a hold, after which the game must go on |
 | `v51_tour_from_ground` | 1 | Single player, flat land: 30 tours of a high place, each from a player on the ground, who must not fall there (`teleports` 1 or 2 in every ended `HOLD`) |
+| `v52_hold_while_server_stands` | 1 | Flat land: six holds in the air while the server stands still for some seconds, which must end `done`, and one ended by a real teleport straight down, which must end `moved` |
 
 ## What they found
 

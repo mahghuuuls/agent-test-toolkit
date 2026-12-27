@@ -1,0 +1,149 @@
+{
+  "v52_hold_while_server_stands": {
+    "description": "Flat land, a creative player who does not fly. Six holds in the air while the server stands still for some seconds (four fills of 32768 blocks in one tick): each must end reason=done, three of them although the player lands on the stone below. The seventh is ended by a real teleport straight down and must end reason=moved. With 1.15.0 most of the six end reason=moved.",
+    "stopOnFailure": true,
+    "commands": [
+      {
+        "command": "tp @p 0 130 0"
+      },
+      {
+        "command": "fill -2 100 -2 2 100 2 stone",
+        "delayTicks": 40
+      },
+      {
+        "command": "devtool hold @p 0 150 0 0 0 ticks=40",
+        "delayTicks": 45
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 12
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool hold @p 0 150 0 0 0 ticks=40",
+        "delayTicks": 45
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 12
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool hold @p 0 150 0 0 0 ticks=40",
+        "delayTicks": 45
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 12
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool hold @p 0 104 0 0 0 ticks=40",
+        "delayTicks": 45
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 12
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool hold @p 0 104 0 0 0 ticks=40",
+        "delayTicks": 45
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 12
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool hold @p 0 104 0 0 0 ticks=40",
+        "delayTicks": 45
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 12
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 glass",
+        "delayTicks": 0
+      },
+      {
+        "command": "fill 40 80 40 71 111 71 stone",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool hold @p 0 150 0 0 0 ticks=40",
+        "delayTicks": 45
+      },
+      {
+        "command": "tp @p ~ ~-6 ~",
+        "delayTicks": 12
+      },
+      {
+        "command": "tp @p 0 101 0",
+        "delayTicks": 45
+      },
+      "fill -2 100 -2 2 100 2 air",
+      "fill 40 80 40 71 111 71 air"
+    ]
+  }
+}
