@@ -51,7 +51,7 @@ public final class LandInView {
         return missing == 0;
     }
 
-    /** The end of a frame drawn as the picture would be; whether that frame can be it. */
+    /** The end of a frame in which this picture was the next one due; whether that frame can be it. */
     public boolean frame(Minecraft mc) {
         ready |= frames.frame(isThere(mc), isPending(mc), System.nanoTime());
         return ready;

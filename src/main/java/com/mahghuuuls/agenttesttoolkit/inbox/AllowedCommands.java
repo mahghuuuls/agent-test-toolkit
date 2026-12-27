@@ -115,13 +115,13 @@ public final class AllowedCommands {
         return command == null ? new Verdict(null, REASON_UNKNOWN_COMMAND) : new Verdict(command, null);
     }
 
-    /** The commands on the list that a request can run now, by their registered names. */
+    /** The commands on the list that a request can run now, each as a request writes it. */
     public List<String> usable(Map<String, String> registered) {
         List<String> usable = new ArrayList<String>();
         for (String name : names) {
             Verdict verdict = judge(name, registered);
             if (verdict.getCommand() != null && !InboxRequest.isOwnWord(name)) {
-                usable.add(verdict.getCommand());
+                usable.add(written(verdict.getCommand()));
             }
         }
         return usable;
@@ -136,10 +136,15 @@ public final class AllowedCommands {
             String why = InboxRequest.REASON_VERB_NOT_ALLOWED.equals(verdict.getRefusal()) ? TOOLKIT_COMMAND
                     : InboxRequest.isOwnWord(name) ? INBOX_WORD : verdict.getRefusal();
             if (why != null) {
-                useless.add(name + " (" + why + ")");
+                useless.add(written(name) + " (" + why + ")");
             }
         }
         return useless;
+    }
+
+    /** A name with a slash of its own needs the chat's slash before it, or that one is taken for the chat's. */
+    private static String written(String name) {
+        return name.startsWith("/") ? "/" + name : name;
     }
 
     public boolean isEmpty() {

@@ -16,6 +16,7 @@
 - **A second try for `connect`.** `connect <host> retries=<1-5>` on the client request channel tries again when the server gave no answer to the login. The answer says how many attempts it took.
 - **Why a `connect` failed.** When the login got no answer, the answer says `cause=noAnswer`, in every language of the game and also without `retries`.
 - **A wrong request says the right form.** Every request refused `badArguments` now has a `detail`: what was wrong, or `use: ` with the accepted form.
+- **Twelve new record types**, `LAND`, `BLOCK_SNAPSHOT`, `BLOCK_COMPARE`, `BLOCK_CHANGE`, `BLOCK_COUNT`, `BLOCK_TOTAL`, `BLOCK_UPDATE`, `TICK_TIME`, `PICTURE_TOUR`, `PICTURE_TOUR_STOP`, `ITEM_SNAPSHOT` and `ITEM_COMPARE`, for 103 in total.
 
 ### Fixed
 

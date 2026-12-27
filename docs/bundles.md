@@ -83,7 +83,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.screenshots.refused` | From 1.15.0, a player named in `devtool screenshots` is not online, has no toolkit, or has one too old for the picture. None was asked |
 | `devtool.screenshots.incomplete` | From 1.15.0, not every picture of a `devtool screenshots` was saved; the detail names each player with `failed`, `left` or `late` |
 | `devtool.tour.incomplete` | From 1.16.0, a `devtool tour` did not save every picture, or its player is not back; the detail says how many, `endedBy`, and why for each place |
-| `devtool.tour.active` | From 1.16.0, a `tour`, a `hold` or a `hold release` for a player who is on a tour |
+| `devtool.tour.active` | From 1.16.0, a `tour`, `hold`, `hold release`, `ride mount`, `client look` or `client face` for a player who is on a tour |
 | `devtool.tour.playerRequired` | From 1.16.0, the console or the server's inbox asked a `tour` without `player=` |
 | `devtool.screenshot.labelInUse` | From 1.13.0, a picture asked of a player under a label already asked of them in the same tick, with `devtool screenshot` or a client step's `screenshot=`, while a bundle run still keeps the first picture (outside a run nothing is refused); refused before it is sent, since both would share one file and one report |
 | `devtool.client.noTooltip` | From 1.11.0, a hover with `item=` and `wait=done` saw no tooltip. A hover sees only a tooltip drawn through Forge's tooltip drawing (`watched=forgeTooltipEvent`), so this can also mean a tooltip a mod drew its own way. Use `item=` only for an item's tooltip; judge a mod's own control by the picture. With `probe=true` (1.12.0) the hover passes and says `matched=false` instead |

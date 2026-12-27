@@ -114,7 +114,10 @@ class AllowedCommandsTest {
             assertNull(line(request, "//fill", "/fill", "fill"), request);
         }
         assertNull(line("/wand on", "//wand"));
-        assertEquals(Collections.<String>emptyList(), AllowedCommands.of(Arrays.asList("//fill", "//wand")).useless(registered));
+        AllowedCommands list = AllowedCommands.of(Arrays.asList("//fill", "//Wand", "//gone"));
+        // Both lists write a name as a request must, so it can be copied from them.
+        assertEquals(Arrays.asList("//fill", "//wand"), list.usable(registered));
+        assertEquals(Collections.singletonList("//gone (unknownCommand)"), list.useless(registered));
     }
 
     @Test

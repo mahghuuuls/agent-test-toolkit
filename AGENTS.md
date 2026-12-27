@@ -460,7 +460,7 @@ A client draws only the land the server has sent it, so a picture right after a 
 - `viewDistance` is the client's own setting in chunks, `landExpected` all chunks within it, and `landChunks` those the client has. **Fewer than expected is normal when the server sends less:** compare with `serverViewDistance` on the server's `action=requested` record. A server at 4 sends at most 81 chunks (9 by 9) however far the client could see, and in new land only 49 (7 by 7): a chunk is sent once its neighbours are loaded too.
 - `landPending=true`: land in this view still waited to be drawn.
 
-**`land=<x>,<z>[,<x2>,<z2>]`** on `devtool screenshot` takes the picture only when the client has every chunk of that point or rectangle (block coordinates, at most 65 chunks each way), and no land in the picture's view has waited to be drawn for 10 frames in a row and a tenth of a second. `landTicks=<1-1200>`, 200 if not given, is how long it waits after the delay. A burst waits before its first picture. When the land does not come, **no file is made**: the client writes `action=failed reason=landMissing` with `missingChunks`, `firstMissingChunk` (chunk coordinates), `viewDistance`, `landPending`, `framesDrawn` (the frames drawn while it waited) and `quietFramesMost` (the most of them in a row without waiting land), and `await screenshot` fails with `devtool.screenshot.failed`. Give that wait more ticks than the delay and `landTicks` together.
+**`land=<x>,<z>[,<x2>,<z2>]`** on `devtool screenshot` takes the picture only when the client has every chunk of that point or rectangle (block coordinates, at most 65 chunks each way), and no land in the picture's view has waited to be drawn for 10 frames in a row and a tenth of a second. `landTicks=<1-1200>`, 200 if not given, is how long it waits after the delay. A burst waits before its first picture. When the land does not come, **no file is made**: the client writes `action=failed reason=landMissing` with `missingChunks`, `firstMissingChunk` (chunk coordinates), `viewDistance`, `landPending`, `framesDrawn` (the frames counted once its chunks were there and no other picture was due) and `quietFramesMost` (the most of them in a row without waiting land), and `await screenshot` fails with `devtool.screenshot.failed`. Give that wait more ticks than the delay and `landTicks` together.
 
 ```json
 "tp Alex 3000 70 3000",
@@ -874,22 +874,31 @@ Baubles is optional. The toolkit loads after it when it is present and never req
 
 `devtool land list` writes one `action=listed` record for each. A release of an unknown name fails with `devtool.land.unknown`; a hold that ends while a bundle waits for it fails with `devtool.land.ended`. No inbox takes `land` as a request (`verbNotAllowed`): put it in a bundle.
 
+This run builds a stone box with lava in it, high above the land and with no player near, and proves that nothing runs out:
+
 ```json
 {
-  "nether_lava": {
+  "lava_stays_in": {
     "stopOnFailure": true,
     "commands": [
-      "devtool session start nether_lava",
-      "devtool land hold lava 0 0 127 127 dimension=-1",
-      "devtool blocks snapshot before 0 0 0 127 127 127 dimension=-1",
-      "devtool blocks update minecraft:lava 0 0 0 127 127 127 dimension=-1",
-      { "command": "devtool blocks compare before to=minecraft:lava expect=0", "delayTicks": 600 },
-      "devtool land release lava",
+      "devtool session start lava_stays_in",
+      "devtool land hold pool 0 0 31 31 dimension=0",
+      "fill 8 200 8 24 210 24 minecraft:stone 0 hollow",
+      "fill 9 201 9 23 203 23 minecraft:lava",
+      "devtool blocks snapshot before 0 180 0 31 220 31 dimension=0",
+      "devtool blocks update minecraft:lava 0 180 0 31 220 31 dimension=0",
+      { "command": "devtool blocks compare before from=minecraft:air to=minecraft:flowing_lava expect=0", "delayTicks": 400 },
+      "devtool blocks compare before from=minecraft:air to=minecraft:lava expect=0",
+      "devtool land release pool",
       "devtool session stop"
     ]
   }
 }
 ```
+
+Put your own building command in the place of the two `fill` lines. A `fill` wakes its lava itself, so the update finds little to do here. Lava that a structure or generated land puts down without block updates stands still until the update wakes it. Both comparisons are needed: lava that still runs is another block than lava at rest. Give lava time: it moves one block in 30 ticks, in the Nether one in 10. `land` and `blocks` take `dimension=-1` for the Nether; a vanilla `fill` acts in the dimension of whoever runs the bundle, and that is the Overworld for the server.
+
+**Generated land has lava of its own, and it moves too**, in the Nether for thousands of ticks, so `expect=0` over generated land fails without any mistake. Compare a box that holds your building and little else, or run once without the building and see in the `line=place` records what changes by itself.
 
 ### Boxes of blocks: compare, count, update (from 1.16.0)
 
@@ -916,7 +925,7 @@ All of these work in parts over several ticks and load nothing. Those with a box
 - Another busy program on the computer makes ticks longer too. Compare two phases of the same run, and repeat a result that surprises you.
 - Up to 8 phases at once, each with its own name and numbers, at most 72,000 ticks each (one hour). A phase that reaches it ends with `endedBy=limit`; the server's stop ends one with `endedBy=serverStopping`. Then `phase stop` fails with `devtool.phase.unknown`. A second start of a running name fails with `devtool.phase.running`, a ninth phase with `devtool.phase.tooMany`.
 
-Compare a quiet stretch with the one you test, in the same run. Here new land is made in the second phase:
+Compare a quiet stretch with the one you test, in the same run. Here a player makes new land in the second phase, because they are moved into it (put your player's name in the place of `Alex`):
 
 ```json
 {
@@ -927,16 +936,15 @@ Compare a quiet stretch with the one you test, in the same run. Here new land is
       "devtool phase start quiet",
       { "command": "devtool phase stop quiet", "delayTicks": 200 },
       "devtool phase start generate",
-      "devtool land hold fresh 20000 20000 20255 20255 dimension=0",
-      "devtool phase stop generate",
-      "devtool land release fresh",
+      "tp Alex 20000 200 20000",
+      { "command": "devtool phase stop generate", "delayTicks": 200 },
       "devtool session stop"
     ]
   }
 }
 ```
 
-Read the two `TICK_TIME action=ended` records: `p95Ms` and `maxMs` of both, and `chunksDecorated` of the second, which must not be 0.
+Read the two `TICK_TIME action=ended` records: `p99Ms` and `maxMs` of both (new land takes a few long ticks, which `medianMs` and `p95Ms` hardly show), and `chunksDecorated` of the second, which must not be 0. Use land that is new in this world, and check `ownWork=false`. **`devtool land hold` is no way to measure this:** it makes its land outside these times, so a slow generator would look free. The cost of a hold is `slowestTickMs` and `ticks` of its `LAND action=ready`.
 
 ### Did an item change (from 1.16.0)
 
@@ -1104,7 +1112,8 @@ The answer is `done`, or `failed` with `reason=commandFailed` and the failure's 
 - When the list is read, one `ERROR` record names its entries that never run anything, each with the reason (`op (gameCommand), gone (unknownCommand), mark (inboxWord)`).
 - **A listed command can do all that its mod lets it do**, also run other commands. The list protects against mistakes. It does not stop a program that can change files, since that program can change the list too. As an agent, ask the person before you add a name.
 - Lines that a command sends after it ended, from a later tick, are not in `replies`. Wait for its effect in a bundle, or read the log.
-- In the server inbox the asker is a sender that speaks for the server. A command that insists on a player fails there, as at the console. Feedback that a command gives through the game's own notice (`notifyCommandListener`) follows the game rules there: with `sendCommandFeedback false` it is not in `replies`, and the operators and the log get it as they do for a command block.
+- In the server inbox the asker is a sender that speaks for the server. A command that insists on a player fails there, as at the console. The operators and the log get the game's own notice of such a command as they do for a command block.
+- **Empty `replies` do not prove that a command said nothing.** With the game rule `sendCommandFeedback false`, what a command says through the game's own notice (`notifyCommandListener`) reaches no asker, in both inboxes.
 - Write a name as you type it in chat. Some mods have names with a slash of their own: list `//wand` and send `//wand`.
 
 ### A paused game
