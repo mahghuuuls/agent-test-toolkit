@@ -1,0 +1,26 @@
+{
+  "v50_far_teleport": {
+    "description": "Single player, creative: three teleports over more than 1,000,000 blocks in x and in z, by tp and by a hold, and back. The game must go on and the bundle must end with failed=0; before 1.16.0 the first one could hang the game for good.",
+    "stopOnFailure": true,
+    "commands": [
+      "devtool mark v50_FAR_BEGIN",
+      "tp @p 1063250 140 1063250 0 60",
+      {
+        "command": "tp @p 0 140 0 0 60",
+        "delayTicks": 40
+      },
+      {
+        "command": "devtool hold @p -1100250 140 1100250 0 60 ticks=40 wait=done",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @p 0 140 0 0 60",
+        "delayTicks": 20
+      },
+      {
+        "command": "devtool mark v50_FAR_END",
+        "delayTicks": 100
+      }
+    ]
+  }
+}

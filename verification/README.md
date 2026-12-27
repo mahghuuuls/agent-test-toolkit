@@ -69,6 +69,7 @@ and because they are development assets rather than something a user of the mod 
 | `v44_player_actions_more` | 10 | Hold (a bow, a release by the next action, by a screen, by death), drop and drop all, a delayed attack and a screenshot after a use, the inventory, and the tooltip view with its fixtures and a click check |
 | `v45_server_ops` | 1 | Stops the development dedicated server from inside, so the rights given at a proven local join are taken back at the stop |
 | `v46_evidence` | 14 | 1.8.0: the session and operator, light in the block inspection, the health assert (a fractional health), a cleared fixture's placeholder, `find block` with its scene (diamonds, doors, a fence) and cleanup, item pickups full and partial, the pause note with a book and the inventory after it, screenshots with `hide` (and with a screen open), and waiting for decorated chunks in a flat forest world with decoration |
+| `v50_far_teleport` | 1 | Single player: teleports over more than 1,000,000 blocks by `tp` and by a hold, after which the game must go on |
 
 ## What they found
 

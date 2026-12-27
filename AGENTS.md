@@ -1739,6 +1739,8 @@ You want to build something 600 blocks away. A `delayTicks` after the teleport i
 
 **What would fool you:** a return teleport written as `~-600 ~ ~`. The person fell while the wait ran, so "the same height" is now the ground 600 blocks away, which at the start point may be inside rock. Give the return an absolute height. And a wait on a region nobody is near never becomes ready: `outcome=timedOut` with `firstUnloadedChunk` is the wait telling you that, and the command fails with `devtool.wait.timeout` so the bundle stops there instead of filling nothing. Last, loaded does not mean decorated: 600 blocks out the terrain is new, and the generator can still place a tree or a lake into those chunks after a plain wait ends. When what you build or clear must stay exactly as you left it, write `devtool await chunks ~-24 ~-24 ~24 ~24 400 populated`, and read `populatedChunks` against `populatedChecked` on its `AWAIT`.
 
+**A very far teleport of your own mod.** In single player the game can hang for good when a mod teleports the world's owner very far at the end of a server tick (seen at 1,000,000 blocks in x and in z). From 1.16.0 the toolkit prevents this for its own teleports, and it cannot tell them from yours. If your mod teleports players at the end of a server tick, try its farthest teleport once in a game without the toolkit.
+
 ### E. A checkpoint around an action only a person can perform
 
 Your feature reacts to a key press. You need the records from after the press, and you need to know when the press happened.

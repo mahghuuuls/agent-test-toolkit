@@ -66,7 +66,8 @@ public final class TeleportPending {
             return field;
         } catch (RuntimeException e) {
             unreadable = true;
-            ToolkitLog.error("The pending teleport cannot be read; turns are sent without waiting for it",
+            ToolkitLog.error("The pending teleport cannot be read; turns are sent without waiting for it,"
+                    + " and a very far teleport in single player can stop the game",
                     e.toString());
             return null;
         }

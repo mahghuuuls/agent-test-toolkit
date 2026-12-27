@@ -108,6 +108,8 @@ public class AgentTestToolkitMod {
             }
         }));
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.wait.DeferredSends.LogoutListener());
+        // Last at the tick's end: the server learns where the steps of this tick put a player.
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.net.TeleportArrival());
         MinecraftForge.EVENT_BUS.register(new BlockPlaceObserver());
         MinecraftForge.EVENT_BUS.register(new DiscreteActionObserver());
         // Always on, outside every logging category: an operator's death stops the bundles it runs.

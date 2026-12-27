@@ -24,6 +24,7 @@
 - **`await client` during a reconnect.** After `client reconnect`, `devtool await client <player>` could pass on the connection the client was about to leave. It now waits until the client is back, and says `reconnecting` in its record and its timeout.
 - **An error line at a reconnect or a leave.** When the server was busy at that moment, the client could log `Error executing task` after it left the world.
 - **A server that did not close.** Stopping a dedicated server while a bundle that the server itself had started still waited ended in an error of the toolkit, and the server could hang. In single player with `serverInboxSinglePlayer=true`, leaving the world at such a moment froze the game. Both now close normally, and the run is recorded as ended.
+- **A very far teleport no longer stops a single-player game.** After a `tp` in a bundle, or a `devtool hold`, over a very long way (seen at 1,000,000 blocks in x and in z; 10,000 was fine), the game could hang for good. For other players, a teleport by a bundle, a hold or the inbox no longer writes `moved too quickly!`, and the position is no longer sent a second time for that reason. This also covers a teleport that another mod makes at the end of a server tick, so test such a mod once without the toolkit.
 
 ## 1.15.0
 
