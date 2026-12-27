@@ -2,7 +2,6 @@ package com.mahghuuuls.agenttesttoolkit.net;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -168,18 +167,11 @@ public final class ScreenshotReport implements IMessage {
     public static final class Handler implements IMessageHandler<ScreenshotReport, IMessage> {
         @Override
         public IMessage onMessage(final ScreenshotReport message, MessageContext ctx) {
-            EntityPlayerMP sent = ctx.getServerHandler().player;
-            final java.util.UUID player = sent == null ? null : sent.getUniqueID();
-            final MinecraftServer server = sent == null ? null : sent.getServer();
-            if (server == null || !message.isValid()) {
-                return null;
-            }
-            server.addScheduledTask(new Runnable() {
+            MessageSender.onServerThread("ScreenshotReport", message.isValid(), new MessageSender.OnServer() {
                 @Override
-                public void run() {
-                    EntityPlayerMP current = server.getPlayerList().getPlayerByUUID(player);
+                public void run(EntityPlayerMP current) {
                     ToolkitChannel.ReportReceiver receiver = ToolkitChannel.reportReceiver();
-                    if (current != null && receiver != null
+                    if (receiver != null
                             && message.isAcceptedFrom(ClientCapabilities.helloVersion(current))) {
                         receiver.receive(current, message);
                     }

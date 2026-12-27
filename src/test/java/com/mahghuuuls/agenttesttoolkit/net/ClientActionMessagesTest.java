@@ -186,4 +186,34 @@ class ClientActionMessagesTest {
         }
         assertFalse(new ServerHello(big.toString()).isValid());
     }
+
+    @Test
+    @DisplayName("a player asked to reconnect is known to be on it by name, also while away, until the reconnect has answered")
+    void reconnectingByName() {
+        ClientCapabilities.resetForTesting();
+        java.util.UUID player = java.util.UUID.fromString("22222222-2222-2222-2222-222222222222");
+        assertFalse(ClientCapabilities.isReconnecting("Bob", System.currentTimeMillis(), 120000L), "nothing asked");
+        ClientCapabilities.expectReconnect(player, "Bob", 90L, "token", null, false, "");
+        assertTrue(ClientCapabilities.isReconnecting("Bob", System.currentTimeMillis(), 120000L), "still on the old connection");
+        assertTrue(ClientCapabilities.isReconnecting("bob", System.currentTimeMillis(), 120000L), "a name in another case");
+        assertFalse(ClientCapabilities.isReconnecting("Alex", System.currentTimeMillis(), 120000L));
+        ClientCapabilities.loggedOut(player);
+        assertTrue(ClientCapabilities.isReconnecting("Bob", System.currentTimeMillis(), 120000L), "away");
+        ClientCapabilities.loggedIn(player, System.currentTimeMillis());
+        assertTrue(ClientCapabilities.accept(player, new ClientActionReport("reconnect", "done", "", "", "", "", 90L)));
+        assertFalse(ClientCapabilities.isReconnecting("Bob", System.currentTimeMillis(), 120000L), "back and answered");
+        ClientCapabilities.resetForTesting();
+    }
+
+    @Test
+    @DisplayName("await client hears of the reconnect that was asked of its player")
+    void reconnectReachesTheWait() {
+        ClientCapabilities.resetForTesting();
+        ClientCapabilities.expectReconnect(java.util.UUID.randomUUID(), "Bob", 90L, "token", null, false, "");
+        com.mahghuuuls.agenttesttoolkit.wait.ClientPresentWait wait =
+                new com.mahghuuuls.agenttesttoolkit.wait.ClientPresentWait(null, "Bob");
+        wait.poll(1);
+        assertTrue(wait.subject().endsWith(" reconnecting=true"), wait.subject());
+        ClientCapabilities.resetForTesting();
+    }
 }

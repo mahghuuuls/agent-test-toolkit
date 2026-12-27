@@ -204,15 +204,13 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
      * {@code left} is told then, and the game is not closed here: the channel writes its answer
      * first. While it runs, this client is busy for every other toolkit step.
      *
-     * @param gameStaysOpen whether the game goes on at the title screen afterwards: a leave, not a quit
      * @return false when the leave cannot start: another step of this class is under way, or no world is open
      */
-    public boolean startChannelLeave(Minecraft mc, boolean gameStaysOpen, WorldLeave.Left left) {
+    public boolean startChannelLeave(Minecraft mc, WorldLeave.Left left) {
         if (reconnect != null || channelQuit != null || afterClose != null || respawn != null || mc.world == null) {
             return false;
         }
-        channelQuit = new ChannelQuit(new WorldLeave(liveLeave(mc), gameStaysOpen
-                ? WorldLeave.READ_SETTLE_STAYING_MS : WorldLeave.READ_SETTLE_MS), left);
+        channelQuit = new ChannelQuit(new WorldLeave(liveLeave(mc)), left);
         return true;
     }
 
@@ -307,29 +305,25 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
                 return mc.world != null;
             }
 
-            @Override
-            public void stopReading() {
-                if (mc.getConnection() != null) {
-                    mc.getConnection().getNetworkManager().disableAutoRead();
-                }
-            }
-
             /**
              * From the connection's own thread, the thread that queues packet handlers, so the
-             * marker runs after all of them; queued from the client thread it would run at once.
+             * marker runs after all of them and nothing comes between them and the gate; queued
+             * from the client thread it would run at once.
              * The marker only sets a flag: leaving inside it would hold the client's task queue
              * while the integrated server stops.
              */
             @Override
-            public boolean queueDrainMarker(final Runnable drained) {
+            public boolean stopReading(final Runnable drained) {
                 final io.netty.channel.Channel channel = mc.getConnection() == null ? null
                         : mc.getConnection().getNetworkManager().channel();
                 if (channel == null || !channel.isOpen()) {
                     return false;
                 }
+                channel.config().setAutoRead(false);
                 channel.eventLoop().execute(new Runnable() {
                     @Override
                     public void run() {
+                        LeaveGate.close(channel);
                         mc.addScheduledTask(drained);
                     }
                 });
@@ -338,9 +332,18 @@ public final class ClientActionExecutor implements ToolkitChannel.ActionReceiver
 
             @Override
             public void readAgain() {
-                if (mc.getConnection() != null && mc.getConnection().getNetworkManager().channel() != null) {
-                    mc.getConnection().getNetworkManager().channel().config().setAutoRead(true);
+                final io.netty.channel.Channel channel = mc.getConnection() == null ? null
+                        : mc.getConnection().getNetworkManager().channel();
+                if (channel == null || !channel.isOpen()) {
+                    return;
                 }
+                channel.eventLoop().execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        LeaveGate.open(channel);
+                        channel.config().setAutoRead(true);
+                    }
+                });
             }
         };
     }

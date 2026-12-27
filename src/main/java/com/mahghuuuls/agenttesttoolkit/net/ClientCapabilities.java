@@ -10,6 +10,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -61,6 +62,8 @@ public final class ClientCapabilities {
     private static final Map<UUID, Long> RECONNECT_RETURNED = new ConcurrentHashMap<UUID, Long>();
     /** What each outstanding reconnect's return is checked and recorded against. */
     private static final Map<UUID, ReturnExpected> RETURNS = new ConcurrentHashMap<UUID, ReturnExpected>();
+    /** The player last asked to reconnect under a name, lower case, so one who is away is found by name. */
+    private static final Map<String, UUID> RECONNECT_NAMES = new ConcurrentHashMap<String, UUID>();
     /** Each player's connection number, from the hello it said on that connection. */
     private static final Map<UUID, Integer> CONNECTION = new ConcurrentHashMap<UUID, Integer>();
     /** Counts every hello since this process started, so each connection has a number of its own. */
@@ -146,8 +149,14 @@ public final class ClientCapabilities {
      */
     public static void expectReconnect(EntityPlayerMP player, long requestTick, String token, String requestId,
                                        boolean logout, String forwardedBy) {
-        expect(player.getUniqueID(), ClientActionRequest.RECONNECT, requestTick, forwardedBy);
-        RETURNS.put(player.getUniqueID(), new ReturnExpected(token, requestId, logout, System.currentTimeMillis()));
+        expectReconnect(player.getUniqueID(), player.getName(), requestTick, token, requestId, logout, forwardedBy);
+    }
+
+    static void expectReconnect(UUID player, String name, long requestTick, String token, String requestId,
+                                boolean logout, String forwardedBy) {
+        expect(player, ClientActionRequest.RECONNECT, requestTick, forwardedBy);
+        RETURNS.put(player, new ReturnExpected(token, requestId, logout, System.currentTimeMillis()));
+        RECONNECT_NAMES.put(name.toLowerCase(Locale.ROOT), player);
     }
 
     /**
@@ -255,6 +264,16 @@ public final class ClientCapabilities {
             return false;
         }
         return LEAVING.contains(player) || RECONNECTS.containsKey(player);
+    }
+
+    /** The same for a player by name, who may be away: true until a reconnect asked of them is finished. */
+    public static boolean isReconnecting(String playerName, long windowMillis) {
+        return isReconnecting(playerName, System.currentTimeMillis(), windowMillis);
+    }
+
+    static boolean isReconnecting(String playerName, long nowMillis, long windowMillis) {
+        UUID player = RECONNECT_NAMES.get(playerName.toLowerCase(Locale.ROOT));
+        return player != null && isBusy(player, nowMillis, windowMillis);
     }
 
     private static String key(String step, long requestTick) {
@@ -548,6 +567,7 @@ public final class ClientCapabilities {
         OUTSTANDING.clear();
         ACTIONS.clear();
         RETURNS.clear();
+        RECONNECT_NAMES.clear();
         CONNECTION.clear();
         RECONNECTS.clear();
         RECONNECT_ASKED.clear();

@@ -241,7 +241,7 @@ From 1.13.0, with a 1.13.0 client and server:
 
 - `devtool client await screen [class] [timeoutTicks]` waits until a screen of that class (or a subclass), or any screen without a class, is open on the client, for a screen the server opens a round trip after a click. A timeout fails with `devtool.wait.timeout`. The `AWAIT` record names the `screen` the client found.
 - `await screenshot` also waits for a picture a client step asked with `screenshot=` in this run, such as a `tooltip`'s. When the step's answer says it took none, the wait fails at once with `devtool.screenshot.failed` and the detail `step-<result>:<reason>`, rather than running out of time.
-- `devtool await client <player>` says more of the client: `toolkitClient`, `hello`, `clientVersion` (`none` before a hello) and `allowActions`.
+- `devtool await client <player>` says more of the client: `toolkitClient`, `hello`, `clientVersion` (`none` before a hello) and `allowActions`; from 1.16.0 also `reconnecting`, and it waits until a reconnect the toolkit asked for is finished.
 
 ```json
 "devtool client use wait=done",

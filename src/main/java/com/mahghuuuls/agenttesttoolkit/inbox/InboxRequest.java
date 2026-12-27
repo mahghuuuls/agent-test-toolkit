@@ -133,6 +133,14 @@ public final class InboxRequest {
         String verb = words[0].toLowerCase(Locale.ROOT);
         String[] args = Arrays.copyOfRange(words, 1, words.length);
 
+        if ("devtool".equals(verb) && args.length > 0) {
+            // The inbox adds the root itself; the same line without it is what was meant.
+            return new InboxRequest(id, line, verb, null, REASON_VERB_NOT_ALLOWED, "use:" + join(args));
+        }
+        if (!RequestForms.takesInbox(verb)) {
+            // The one list of what is allowed, so a word cannot be taken without a form to answer with.
+            return refused(id, line, verb, REASON_VERB_NOT_ALLOWED);
+        }
         if ("run".equals(verb)) {
             // run <bundle> [quiet=true|false]: a run from here is quiet unless it says otherwise.
             boolean quietWord = args.length == 2
@@ -229,10 +237,6 @@ public final class InboxRequest {
             }
             return accepted(id, line, verb, "devtool " + verb + " " + join(args));
         }
-        if ("devtool".equals(verb) && args.length > 0) {
-            // The inbox adds the root itself; the same line without it is what was meant.
-            return new InboxRequest(id, line, verb, null, REASON_VERB_NOT_ALLOWED, "use:" + join(args));
-        }
         return refused(id, line, verb, REASON_VERB_NOT_ALLOWED);
     }
 
@@ -310,8 +314,17 @@ public final class InboxRequest {
         return new InboxRequest(id, line, verb, commandLine, null, null);
     }
 
+    /** A refusal; words an allowed verb does not take are answered with the form it does take. */
     private static InboxRequest refused(String id, String line, String verb, String reason) {
-        return new InboxRequest(id, line, verb, null, reason, null);
+        return new InboxRequest(id, line, verb, null, reason,
+                REASON_BAD_ARGUMENTS.equals(reason) ? RequestForms.forInbox(verb, clientStep(verb, line)) : null);
+    }
+
+    /** The step a {@code client} line names, after {@code for <player>} when it is there; null for none. */
+    private static String clientStep(String verb, String line) {
+        String[] words = line.split(" +");
+        int at = words.length > 1 && "for".equals(words[1]) ? 3 : 1;
+        return "client".equals(verb) && words.length > at ? words[at] : null;
     }
 
     public String getId() {

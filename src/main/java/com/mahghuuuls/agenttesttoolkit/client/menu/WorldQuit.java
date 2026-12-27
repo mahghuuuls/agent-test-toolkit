@@ -38,10 +38,8 @@ final class WorldQuit {
         /**
          * Starts the toolkit's leave of the world, which unloads it and then calls {@code left};
          * false when it cannot start.
-         *
-         * @param gameStaysOpen whether the game goes on at the title screen afterwards
          */
-        boolean startLeave(boolean gameStaysOpen, WorldLeave.Left left);
+        boolean startLeave(WorldLeave.Left left);
 
         /** Gives up the leave before the unload: the connection is read again and the player stays. */
         void cancelLeave();
@@ -76,7 +74,7 @@ final class WorldQuit {
      */
     static WorldQuit start(boolean closesGame, Game game) {
         final WorldQuit quit = new WorldQuit(closesGame, game);
-        if (!game.startLeave(!closesGame, new WorldLeave.Left() {
+        if (!game.startLeave(new WorldLeave.Left() {
             @Override
             public void left(WorldLeave.Unloaded unloaded) {
                 quit.left(unloaded);

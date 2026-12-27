@@ -2,7 +2,6 @@ package com.mahghuuuls.agenttesttoolkit.net;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -48,19 +47,10 @@ public final class LocalJoinProof implements IMessage {
     public static final class Handler implements IMessageHandler<LocalJoinProof, IMessage> {
         @Override
         public IMessage onMessage(final LocalJoinProof message, MessageContext ctx) {
-            EntityPlayerMP sent = ctx.getServerHandler().player;
-            final java.util.UUID player = sent == null ? null : sent.getUniqueID();
-            final MinecraftServer server = sent == null ? null : sent.getServer();
-            if (server == null || !message.isValid()) {
-                return null;
-            }
-            server.addScheduledTask(new Runnable() {
+            MessageSender.onServerThread("LocalJoinProof", message.isValid(), new MessageSender.OnServer() {
                 @Override
-                public void run() {
-                    EntityPlayerMP current = server.getPlayerList().getPlayerByUUID(player);
-                    if (current != null) {
-                        com.mahghuuuls.agenttesttoolkit.inbox.LocalJoinListener.onProof(current, message.getProof());
-                    }
+                public void run(EntityPlayerMP current) {
+                    com.mahghuuuls.agenttesttoolkit.inbox.LocalJoinListener.onProof(current, message.getProof());
                 }
             });
             return null;

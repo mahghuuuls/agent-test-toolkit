@@ -318,6 +318,14 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_15_0 = {1, 15, 0};
 
+    /**
+     * 1.16.0: a client that says how much land a picture had, waits for the land around a place, and
+     * waits for a number of drawn players. A word that needs it is refused to an older client before
+     * anything is sent or anyone is moved, and the new report fields go only to a server that reads
+     * them.
+     */
+    public static final int[] VERSION_1_16_0 = {1, 16, 0};
+
     /** Whether a client or server that said hello with this version is at least that version; null is no hello. */
     public static boolean saidAtLeast(String helloVersion, int[] minimum) {
         return helloVersion != null && atLeast(helloVersion, minimum);

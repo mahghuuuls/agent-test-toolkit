@@ -2,7 +2,6 @@ package com.mahghuuuls.agenttesttoolkit.net;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -64,21 +63,10 @@ public final class ClientHello implements IMessage {
     public static final class Handler implements IMessageHandler<ClientHello, IMessage> {
         @Override
         public IMessage onMessage(final ClientHello message, MessageContext ctx) {
-            EntityPlayerMP sent = ctx.getServerHandler().player;
-            final java.util.UUID player = sent == null ? null : sent.getUniqueID();
-            final MinecraftServer server = sent == null ? null : sent.getServer();
-            if (server == null || !message.isValid()) {
-                return null;
-            }
-            server.addScheduledTask(new Runnable() {
+            MessageSender.onServerThread("ClientHello", message.isValid(), new MessageSender.OnServer() {
                 @Override
-                public void run() {
-                    // Looked up again on the server thread, so a player who respawned in the
-                    // meantime is the current object.
-                    EntityPlayerMP current = server.getPlayerList().getPlayerByUUID(player);
-                    if (current != null) {
-                        ClientCapabilities.hello(current, message.getVersion(), message.isAllowActions());
-                    }
+                public void run(EntityPlayerMP current) {
+                    ClientCapabilities.hello(current, message.getVersion(), message.isAllowActions());
                 }
             });
             return null;

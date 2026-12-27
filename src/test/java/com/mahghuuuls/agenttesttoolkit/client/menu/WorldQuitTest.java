@@ -27,7 +27,6 @@ class WorldQuitTest {
     private static final class FakeGame implements WorldQuit.Game {
         long now = 1000L;
         boolean leaveStarts = true;
-        boolean staysOpen;
         WorldLeave.Left left;
         final List<String> calls = new ArrayList<String>();
         Map<String, String> fields;
@@ -45,8 +44,7 @@ class WorldQuitTest {
         }
 
         @Override
-        public boolean startLeave(boolean gameStaysOpen, WorldLeave.Left left) {
-            staysOpen = gameStaysOpen;
+        public boolean startLeave(WorldLeave.Left left) {
             calls.add("startLeave");
             this.left = left;
             return leaveStarts;
@@ -75,7 +73,6 @@ class WorldQuitTest {
     void leaveAnswerClose() {
         FakeGame game = new FakeGame();
         WorldQuit quit = WorldQuit.start(true, game);
-        assertFalse(game.staysOpen, "a quit");
         assertNotNull(quit);
         assertEquals(Arrays.asList("startLeave"), game.calls);
         game.now += 2000L;
@@ -148,7 +145,6 @@ class WorldQuitTest {
     void leaveStaysOpen() {
         FakeGame game = new FakeGame();
         WorldQuit leave = WorldQuit.start(false, game);
-        assertTrue(game.staysOpen, "a leave");
         game.left.left(new WorldLeave.Unloaded(true, "true", null));
         assertEquals(Arrays.asList("startLeave", "answer:done"), game.calls);
         assertEquals("true", game.fields.get("saved"));

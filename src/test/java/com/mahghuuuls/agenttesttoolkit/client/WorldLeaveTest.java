@@ -36,13 +36,8 @@ class WorldLeaveTest {
         }
 
         @Override
-        public void stopReading() {
+        public boolean stopReading(Runnable drained) {
             calls.add("stopReading");
-        }
-
-        @Override
-        public boolean queueDrainMarker(Runnable drained) {
-            calls.add("marker");
             marker = drained;
             return channelOpen;
         }
@@ -66,7 +61,7 @@ class WorldLeaveTest {
     }
 
     @Test
-    @DisplayName("after the wait the connection stops being read, the marker goes behind the packets, and the leave is ready once it ran")
+    @DisplayName("after the wait the connection stops being read, with the marker behind the packets, and the leave is ready once it ran")
     void drained() {
         FakeGame game = new FakeGame();
         WorldLeave leave = new WorldLeave(game);
@@ -74,28 +69,10 @@ class WorldLeaveTest {
             assertEquals(WorldLeave.Next.WAIT, leave.tick(), "tick " + i);
             game.now += 50L;
         }
-        assertEquals(Arrays.asList("stopReading", "marker"), game.calls, "the read stopped, then the marker queued");
+        assertEquals(Arrays.asList("stopReading"), game.calls, "the read stopped once, the marker queued with it");
         assertEquals(WorldLeave.Next.WAIT, leave.tick(), "the marker has not run");
         game.marker.run();
         assertEquals(WorldLeave.Next.LEAVE, leave.tick());
-    }
-
-    @Test
-    @DisplayName("when the game stays open the marker goes behind the server's next time packet, which comes once a second")
-    void drainedWhileStaying() {
-        FakeGame game = new FakeGame();
-        WorldLeave leave = new WorldLeave(game, WorldLeave.READ_SETTLE_STAYING_MS);
-        long stopped = 0L;
-        while (game.marker == null && game.now < 20000L) {
-            assertEquals(WorldLeave.Next.WAIT, leave.tick(), "at " + game.now);
-            if (stopped == 0L && !game.calls.isEmpty()) {
-                stopped = game.now;
-            }
-            game.now += 50L;
-        }
-        assertTrue(game.marker != null && game.now - 50L - stopped > 1000L);
-        game.world = false;
-        assertEquals(WorldLeave.Next.LEFT_ALREADY, leave.tick(), "gone during the drain");
     }
 
     @Test
@@ -118,7 +95,7 @@ class WorldLeaveTest {
         FakeGame never = new FakeGame();
         WorldLeave slow = new WorldLeave(never);
         assertEquals(WorldLeave.Next.LEAVE, run(slow, never, 200));
-        assertTrue(never.now - 10000L >= WorldLeave.DELAY_MS + WorldLeave.READ_SETTLE_MS + WorldLeave.DRAIN_TIMEOUT_MS);
+        assertTrue(never.now - 10000L >= WorldLeave.DELAY_MS + WorldLeave.DRAIN_TIMEOUT_MS);
 
         FakeGame closed = new FakeGame();
         closed.channelOpen = false;
@@ -160,7 +137,7 @@ class WorldLeaveTest {
         }
         leave.cancel();
         leave.cancel();
-        assertEquals(Arrays.asList("stopReading", "readAgain"), stopped.calls.subList(0, 2));
+        assertEquals(Arrays.asList("stopReading", "readAgain"), stopped.calls);
         assertEquals(1, stopped.calls.stream().filter("readAgain"::equals).count(), "read again once");
     }
 

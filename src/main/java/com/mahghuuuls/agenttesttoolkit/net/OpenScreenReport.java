@@ -2,13 +2,10 @@ package com.mahghuuuls.agenttesttoolkit.net;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-
-import java.util.UUID;
 
 /**
  * Client to server: the class of the screen open on this client, or {@code none}. Sent once the
@@ -66,17 +63,13 @@ public final class OpenScreenReport implements IMessage {
     public static final class Handler implements IMessageHandler<OpenScreenReport, IMessage> {
         @Override
         public IMessage onMessage(final OpenScreenReport message, MessageContext ctx) {
-            EntityPlayerMP sent = ctx.getServerHandler().player;
-            final UUID player = sent == null ? null : sent.getUniqueID();
-            final MinecraftServer server = sent == null ? null : sent.getServer();
-            if (server == null || !message.isValid()) {
-                return null;
-            }
-            server.addScheduledTask(() -> {
-                ToolkitChannel.OpenScreenReceiver receiver = ToolkitChannel.openScreenReceiver();
-                // Not for a player who left in the meantime: nothing would forget them again.
-                if (receiver != null && server.getPlayerList().getPlayerByUUID(player) != null) {
-                    receiver.receive(player, message.getScreen());
+            MessageSender.onServerThread("OpenScreenReport", message.isValid(), new MessageSender.OnServer() {
+                @Override
+                public void run(EntityPlayerMP current) {
+                    ToolkitChannel.OpenScreenReceiver receiver = ToolkitChannel.openScreenReceiver();
+                    if (receiver != null) {
+                        receiver.receive(current.getUniqueID(), message.getScreen());
+                    }
                 }
             });
             return null;

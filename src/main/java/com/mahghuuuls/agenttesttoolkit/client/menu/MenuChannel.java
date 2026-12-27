@@ -11,6 +11,7 @@ import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenClicker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenReader;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxFiles;
+import com.mahghuuuls.agenttesttoolkit.inbox.RequestForms;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
@@ -129,6 +130,15 @@ public final class MenuChannel {
         boolean joinExpected;
         String folder;
         ServerData server;
+        /** For {@code connect}: the number to connect to, resolved once, and its port. */
+        String literal;
+        int port;
+        /** For {@code connect}: its attempts, over which this one step stays open; null for any other step. */
+        ConnectAttempts attempts;
+        /** When the attempt under way began: the step's own start for its first. */
+        long attemptAtMillis = startedAtMillis;
+        /** When the next attempt begins; 0 while none is waited for. */
+        long retryAtMillis;
         int idleTicks;
         /** For {@code mods}: the list being driven. */
         ModListDriver driver;
@@ -312,8 +322,8 @@ public final class MenuChannel {
             }
 
             @Override
-            public boolean startLeave(boolean gameStaysOpen, WorldLeave.Left left) {
-                return actions.startChannelLeave(mc, gameStaysOpen, left);
+            public boolean startLeave(WorldLeave.Left left) {
+                return actions.startChannelLeave(mc, left);
             }
 
             @Override
@@ -726,12 +736,57 @@ public final class MenuChannel {
         int port = Integer.parseInt(hostPort[1]);
         String literal = addresses.get(0).getHostAddress();
         step = new Step(request, true);
-        record("started", request, null, null, null);
-        mc.displayGuiScreen(new GuiConnecting(new GuiMultiplayer(new GuiMainMenu()), mc, literal, port));
-        // After the screen's own loadWorld(null), which clears it: a later reconnect needs it.
+        step.attempts = new ConnectAttempts(request.getRetries());
+        step.literal = literal;
+        step.port = port;
         String shown = literal.indexOf(':') >= 0 ? "[" + literal + "]" : literal;
         step.server = new ServerData(hostPort[0], shown + ":" + port, false);
-        mc.setServerData(step.server);
+        record("started", request, null, null, null);
+        attempt(mc, step);
+    }
+
+    /** One attempt of a connect: the game's own connecting screen. */
+    private static void attempt(Minecraft mc, Step s) {
+        mc.displayGuiScreen(new GuiConnecting(new GuiMultiplayer(new GuiMainMenu()), mc, s.literal, s.port));
+        // After the screen's own loadWorld(null), which clears it: a later reconnect needs it.
+        mc.setServerData(s.server);
+    }
+
+    /**
+     * A connect between two attempts: the Disconnected screen of the last one stays until the pause
+     * is over. When a person has left that screen, they decided for themselves, so the step ends as
+     * a cancelled connection does.
+     */
+    private void awaitRetry(Minecraft mc, Step s) {
+        if (!(mc.currentScreen instanceof GuiDisconnected)) {
+            finish(s, "failed", "connectAborted", null);
+        } else if (System.currentTimeMillis() >= s.retryAtMillis) {
+            s.retryAtMillis = 0L;
+            s.idleTicks = 0;
+            s.attemptAtMillis = System.currentTimeMillis();
+            s.attempts.next();
+            attempt(mc, s);
+        }
+    }
+
+    /**
+     * The Disconnected screen came: a connect whose login got no answer waits for its next attempt
+     * while it has one, and everything else ends the step.
+     */
+    private void disconnected(Step s, GuiDisconnected screen) {
+        long now = System.currentTimeMillis();
+        String title = readText(screen, true);
+        boolean noAnswer = s.attempts != null && ConnectAttempts.isNoAnswer(
+                net.minecraft.client.resources.I18n.format(ConnectAttempts.TITLE_KEY).equals(title), messageKey(screen));
+        if (s.attempts != null && s.attempts.ended(noAnswer, now - s.attemptAtMillis)) {
+            s.retryAtMillis = now + ConnectAttempts.PAUSE_MS;
+            return;
+        }
+        Map<String, String> fields = disconnectFields(title, readText(screen, false), now - s.startedAtMillis);
+        if (noAnswer) {
+            fields.put("cause", ConnectAttempts.CAUSE_NO_ANSWER);
+        }
+        finish(s, "failed", s.folder == null ? "connectFailed" : "loadFailed", fields);
     }
 
     /** {@code host}, {@code host:port} or {@code [v6]:port} into host and port, or null. */
@@ -801,7 +856,8 @@ public final class MenuChannel {
 
     private void advance(Minecraft mc) {
         Step s = step;
-        long elapsed = System.currentTimeMillis() - s.startedAtMillis;
+        // Each attempt of a connect has the step's whole time; any other step is one attempt.
+        long elapsed = System.currentTimeMillis() - s.attemptAtMillis;
         if (s.driver != null) {
             s.driver.tick(mc);
             if (step != s) {
@@ -823,14 +879,14 @@ public final class MenuChannel {
         if (s.joinSeen && !s.joinExpected) {
             // Joined some other world: said at once, as nothing this step asked for can follow.
             finish(s, "failed", "joinedElsewhere", null);
+        } else if (s.retryAtMillis != 0L) {
+            awaitRetry(mc, s);
         } else if (JoinEnded.hasEnded(s.joinSeen, mc.world != null, mc.player != null, isJoining(mc.currentScreen))) {
             // Only now: a quit sent on this answer meets a world with no joining screen, so it is
             // not refused busy.
             finish(s, "done", null, null);
         } else if (mc.currentScreen instanceof GuiDisconnected) {
-            GuiDisconnected screen = (GuiDisconnected) mc.currentScreen;
-            finish(s, "failed", s.folder == null ? "connectFailed" : "loadFailed",
-                    disconnectFields(readText(screen, true), readText(screen, false), elapsed));
+            disconnected(s, (GuiDisconnected) mc.currentScreen);
         } else if (mc.world == null && isAtMenu(mc) && ++s.idleTicks >= LOAD_ABORT_TICKS) {
             // Back at a menu with nothing starting: the world never started, a Forge question
             // was answered with cancel, or the connection was cancelled.
@@ -865,10 +921,28 @@ public final class MenuChannel {
 
     /**
      * The Disconnected screen's title or message as shown, without colour codes; null when this
-     * game's screen does not have the field or it cannot be read. The screen keeps both private
-     * and offers no getter, so they are read by name, once looked up.
+     * game's screen does not have the field or it cannot be read.
      */
     private static String readText(GuiDisconnected screen, boolean title) {
+        Object value = readField(screen, title);
+        if (value instanceof net.minecraft.util.text.ITextComponent) {
+            return ((net.minecraft.util.text.ITextComponent) value).getUnformattedText();
+        }
+        return value instanceof String ? (String) value : null;
+    }
+
+    /** The translation key of the Disconnected screen's message; null when it has none or cannot be read. */
+    private static String messageKey(GuiDisconnected screen) {
+        Object value = readField(screen, false);
+        return value instanceof net.minecraft.util.text.TextComponentTranslation
+                ? ((net.minecraft.util.text.TextComponentTranslation) value).getKey() : null;
+    }
+
+    /**
+     * The Disconnected screen's title or message as the screen holds it. The screen keeps both
+     * private and offers no getter, so they are read by name, once looked up; null when it cannot be.
+     */
+    private static Object readField(GuiDisconnected screen, boolean title) {
         synchronized (MenuChannel.class) {
             if (!disconnectFieldsResolved) {
                 disconnectFieldsResolved = true;
@@ -881,11 +955,7 @@ public final class MenuChannel {
             return null;
         }
         try {
-            Object value = field.get(screen);
-            if (value instanceof net.minecraft.util.text.ITextComponent) {
-                return ((net.minecraft.util.text.ITextComponent) value).getUnformattedText();
-            }
-            return value instanceof String ? (String) value : null;
+            return field.get(screen);
         } catch (IllegalAccessException | RuntimeException unreadable) {
             return null;
         }
@@ -921,6 +991,14 @@ public final class MenuChannel {
         step = null;
         if (s.joins) {
             questions.disarm();
+        }
+        if (s.attempts != null) {
+            Map<String, String> all = new LinkedHashMap<String, String>();
+            if (fields != null) {
+                all.putAll(fields);
+            }
+            all.putAll(s.attempts.fields(System.currentTimeMillis() - s.attemptAtMillis));
+            fields = all;
         }
         record(outcome, s.request, reason, s.folder, fields);
         MenuResult result = "done".equals(outcome) ? MenuResult.done(s.request) : MenuResult.failed(s.request, reason);
@@ -968,6 +1046,10 @@ public final class MenuChannel {
 
     private void refuse(InboxFiles files, MenuRequest request, String reason, String detail, boolean paused,
                         Map<String, String> state) {
+        if (detail == null && MenuRequest.REASON_BAD_ARGUMENTS.equals(reason)) {
+            // Words found wrong only while the step ran, such as a port out of range.
+            detail = RequestForms.forChannel(request.getStep());
+        }
         LogRecord record = LogRecord.of(EventType.MENU_STEP)
                 .add("side", "CLIENT")
                 .add("action", "refused")

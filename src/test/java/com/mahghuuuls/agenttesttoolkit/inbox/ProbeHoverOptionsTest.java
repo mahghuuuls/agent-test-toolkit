@@ -73,8 +73,8 @@ class ProbeHoverOptionsTest {
         InboxRequest forwarded = InboxRequest.parse("r3", "client for Bob hover 10 10 probe=true wait=done");
         assertEquals(InboxRequest.REASON_BAD_ARGUMENTS, forwarded.getRefusal());
         assertEquals("probeNeedsItem", forwarded.getDetail());
-        assertNull(InboxRequest.parse("r4", "client hover 10 10 probe=maybe").getDetail(),
-                "a plain bad word names nothing");
+        assertTrue(InboxRequest.parse("r4", "client hover 10 10 probe=maybe").getDetail().startsWith("use: client hover <x> <y>"),
+                "a plain bad word is answered with the accepted form");
         assertTrue(InboxRequest.parse("r5", "client camera").isAccepted());
         assertTrue(InboxRequest.parse("r6", "client hud on").isAccepted());
     }
@@ -91,6 +91,6 @@ class ProbeHoverOptionsTest {
         assertEquals("probeNeedsItem", refused.getDetail());
         MenuRequest plain = MenuRequest.parse("m3", "hover 10 10 probe=no");
         assertEquals(MenuRequest.REASON_BAD_ARGUMENTS, plain.getRefusal());
-        assertNull(plain.getDetail());
+        assertTrue(plain.getDetail().startsWith("use: hover <x> <y>"));
     }
 }

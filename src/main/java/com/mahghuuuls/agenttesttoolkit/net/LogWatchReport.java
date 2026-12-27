@@ -2,7 +2,6 @@ package com.mahghuuuls.agenttesttoolkit.net;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -78,18 +77,11 @@ public final class LogWatchReport implements IMessage {
     public static final class Handler implements IMessageHandler<LogWatchReport, IMessage> {
         @Override
         public IMessage onMessage(final LogWatchReport message, MessageContext ctx) {
-            EntityPlayerMP sent = ctx.getServerHandler().player;
-            final java.util.UUID player = sent == null ? null : sent.getUniqueID();
-            final MinecraftServer server = sent == null ? null : sent.getServer();
-            if (server == null || !message.isValid()) {
-                return null;
-            }
-            server.addScheduledTask(new Runnable() {
+            MessageSender.onServerThread("LogWatchReport", message.isValid(), new MessageSender.OnServer() {
                 @Override
-                public void run() {
-                    EntityPlayerMP current = server.getPlayerList().getPlayerByUUID(player);
+                public void run(EntityPlayerMP current) {
                     ToolkitChannel.LogWatchReportReceiver receiver = ToolkitChannel.logWatchReportReceiver();
-                    if (current != null && receiver != null && ToolkitChannel.saidAtLeast(
+                    if (receiver != null && ToolkitChannel.saidAtLeast(
                             ClientCapabilities.helloVersion(current), ToolkitChannel.VERSION_1_11_0)) {
                         receiver.receive(current, message);
                     }

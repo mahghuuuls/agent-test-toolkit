@@ -3,7 +3,6 @@ package com.mahghuuuls.agenttesttoolkit.net;
 import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -11,7 +10,6 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -124,18 +122,14 @@ public final class PictureReport implements IMessage {
     public static final class Handler implements IMessageHandler<PictureReport, IMessage> {
         @Override
         public IMessage onMessage(final PictureReport message, MessageContext ctx) {
-            EntityPlayerMP sent = ctx.getServerHandler().player;
-            final UUID player = sent == null ? null : sent.getUniqueID();
-            final MinecraftServer server = sent == null ? null : sent.getServer();
-            if (server == null || !message.isValid()) {
-                return null;
-            }
-            server.addScheduledTask(() -> {
-                EntityPlayerMP current = server.getPlayerList().getPlayerByUUID(player);
-                ToolkitChannel.ReportReceiver receiver = ToolkitChannel.reportReceiver();
-                if (current != null && receiver != null
-                        && ToolkitChannel.measuresPictures(ClientCapabilities.helloVersion(current))) {
-                    receiver.receive(current, message);
+            MessageSender.onServerThread("PictureReport", message.isValid(), new MessageSender.OnServer() {
+                @Override
+                public void run(EntityPlayerMP current) {
+                    ToolkitChannel.ReportReceiver receiver = ToolkitChannel.reportReceiver();
+                    if (receiver != null
+                            && ToolkitChannel.measuresPictures(ClientCapabilities.helloVersion(current))) {
+                        receiver.receive(current, message);
+                    }
                 }
             });
             return null;

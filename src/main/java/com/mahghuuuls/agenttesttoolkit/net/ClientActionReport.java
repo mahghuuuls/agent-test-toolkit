@@ -2,7 +2,6 @@ package com.mahghuuuls.agenttesttoolkit.net;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -295,21 +294,10 @@ public final class ClientActionReport implements IMessage {
     public static final class Handler implements IMessageHandler<ClientActionReport, IMessage> {
         @Override
         public IMessage onMessage(final ClientActionReport message, MessageContext ctx) {
-            EntityPlayerMP sent = ctx.getServerHandler().player;
-            final java.util.UUID player = sent == null ? null : sent.getUniqueID();
-            final MinecraftServer server = sent == null ? null : sent.getServer();
-            if (server == null || !message.isValid()) {
-                return null;
-            }
-            server.addScheduledTask(new Runnable() {
+            MessageSender.onServerThread("ClientActionReport", message.isValid(), new MessageSender.OnServer() {
                 @Override
-                public void run() {
-                    // The current player object: a respawn report usually arrives before the
-                    // server has replaced the dead one.
-                    EntityPlayerMP current = server.getPlayerList().getPlayerByUUID(player);
-                    if (current != null) {
-                        ClientCapabilities.report(current, message);
-                    }
+                public void run(EntityPlayerMP current) {
+                    ClientCapabilities.report(current, message);
                 }
             });
             return null;

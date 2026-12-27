@@ -51,10 +51,11 @@ class PackageRulesTest {
             new HashSet<String>(Arrays.asList("client", "net", "logging", "config"));
     /**
      * From the inbox, the client uses only the request-file protocol, the pure parsers of the
-     * newer steps, and the pure hide set and options its pictures share with the server.
+     * newer steps, the pure hide set and options its pictures share with the server, and the
+     * accepted forms a refusal names.
      */
     private static final Set<String> CLIENT_MAY_USE_FROM_INBOX = new HashSet<String>(Arrays.asList(
-            "InboxFiles", "InputOptions", "ScreenOptions", "HideSet", "PictureOptions"));
+            "InboxFiles", "InputOptions", "ScreenOptions", "HideSet", "PictureOptions", "RequestForms"));
     /** From the inbox, the session code uses only the pure name check. */
     private static final Set<String> SESSION_MAY_USE_FROM_INBOX = new HashSet<String>(Arrays.asList("LocalJoin"));
 
@@ -83,7 +84,8 @@ class PackageRulesTest {
             "client/ForcedFocusRule.java", "client/mouse/MousePolicy.java", "client/screen/ScreenWait.java", "client/record/LineBudget.java",
             "client/record/FrameTimes.java", "client/record/InputLine.java", "client/record/KeyNaming.java",
             "client/record/EventClock.java", "client/record/TopCounts.java", "client/record/CameraAngles.java",
-            "inbox/PictureOptions.java", "client/picture/PictureMeasure.java", "client/picture/Burst.java"};
+            "inbox/PictureOptions.java", "client/picture/PictureMeasure.java", "client/picture/Burst.java",
+            "client/menu/ConnectAttempts.java", "inbox/RequestForms.java"};
 
     /**
      * The only toolkit packages the holds may use, besides their own: the command, the wait and the
@@ -167,6 +169,12 @@ class PackageRulesTest {
     private static final Pattern MOUSE_HELPER_CHANGE = Pattern.compile(
             "\\bextends\\s+MouseHelper\\b|\\bmouseHelper\\s*=(?!=)|\\bMouse\\s*\\.\\s*setGrabbed\\s*\\(");
     private static final Pattern MOUSE_MOVE = Pattern.compile("\\bMouse\\s*\\.\\s*setCursorPosition\\s*\\(");
+
+    /**
+     * The message context's own answer to who sent a message: shared by every connection, so it can
+     * name another player. The sender helper reads the packet instead, and nothing may ask this.
+     */
+    private static final Pattern CONTEXT_SENDER = Pattern.compile("\\bgetServerHandler\\s*\\(|\\.\\s*netHandler\\b");
 
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
@@ -252,6 +260,9 @@ class PackageRulesTest {
         if (MOUSE_MOVE.matcher(code).find()) {
             out.add(unixPath + ": moves the person's mouse");
         }
+        if (CONTEXT_SENDER.matcher(code).find()) {
+            out.add(unixPath + ": asks the message context who sent a message");
+        }
         if (!PICTURE_THREAD.equals(unixPath) && STARTS_THREAD.matcher(code).find()) {
             out.add(unixPath + ": starts a thread outside " + PICTURE_THREAD);
         }
@@ -321,6 +332,7 @@ class PackageRulesTest {
     @Test
     @DisplayName("each rule catches a planted breach, and allows what the rules allow")
     void rulesCatchBreaches() {
+        assertFalse(violations("net/ClientHello.java", "ctx.getServerHandler().player").isEmpty(), "the shared sender");
         assertFalse(violations("client/PlayerInput.java", "Mouse.setGrabbed(false);").isEmpty(), "takes the mouse elsewhere");
         assertFalse(violations("client/PlayerInput.java", "mc.mouseHelper = helper;").isEmpty(), "replaces the helper elsewhere");
         assertTrue(violations("client/mouse/FreeMouseHelper.java", "mc.mouseHelper = helper; Mouse.setGrabbed(false);").isEmpty());

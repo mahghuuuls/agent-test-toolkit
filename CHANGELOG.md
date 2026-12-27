@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.16.0
+
+### Added
+
+- **A second try for `connect`.** `connect <host> retries=<1-5>` on the client request channel tries again when the server gave no answer to the login. The answer says how many attempts it took.
+- **Why a `connect` failed.** When the login got no answer, the answer says `cause=noAnswer`, in every language of the game and also without `retries`.
+- **A wrong request says the right form.** Every request refused `badArguments` now has a `detail`: what was wrong, or `use: ` with the accepted form.
+
+### Fixed
+
+- **Answers of two clients at the same moment.** With two or more clients, an answer such as "picture saved" could count for the other player when both arrived together, so a group picture could say `late` although every file was there. Every answer now counts for the player who sent it.
+- **`await client` during a reconnect.** After `client reconnect`, `devtool await client <player>` could pass on the connection the client was about to leave. It now waits until the client is back, and says `reconnecting` in its record and its timeout.
+- **An error line at a reconnect or a leave.** When the server was busy at that moment, the client could log `Error executing task` after it left the world.
+
 ## 1.15.0
 
 ### Added

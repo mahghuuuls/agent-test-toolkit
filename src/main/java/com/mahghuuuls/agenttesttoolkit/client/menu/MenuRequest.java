@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.client.menu;
 
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
+import com.mahghuuuls.agenttesttoolkit.inbox.RequestForms;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 
 import java.util.Arrays;
@@ -59,6 +60,8 @@ public final class MenuRequest {
     static final List<String> ANSWERS = Collections.unmodifiableList(Arrays.asList(REPORT, CONFIRM, CANCEL));
     /** {@code screenshot}'s and {@code mods}' option: what the picture leaves out. */
     public static final String OPTION_HIDE = "hide";
+    /** {@code connect}'s option: how many times more to try a login that got no answer. */
+    public static final String OPTION_RETRIES = "retries";
     /** {@code mods}' option: the label of a picture of the entry. */
     public static final String OPTION_SCREENSHOT = "screenshot";
 
@@ -96,6 +99,8 @@ public final class MenuRequest {
     private String hide = "";
     /** {@code mods}: the picture's label; empty for none. */
     private String screenshot = "";
+    /** {@code connect}: how many times more a login that got no answer is tried; 0 for not at all. */
+    private int retries;
     /** {@code hover}, {@code pointer}, {@code click}, {@code type}, {@code config}: the step's words as a world's step reads them; null for the others. */
     private ScreenOptions screenOptions;
 
@@ -125,6 +130,10 @@ public final class MenuRequest {
         String[] words = line.split(" +");
         String verb = words[0].toLowerCase(Locale.ROOT);
         List<String> args = Collections.unmodifiableList(Arrays.asList(Arrays.copyOfRange(words, 1, words.length)));
+        if (!RequestForms.takesChannel(verb)) {
+            // The one list of the steps, so a step cannot be taken without a form to answer with.
+            return refused(id, line, null, REASON_VERB_NOT_ALLOWED);
+        }
         if (QUIT.equals(verb) || LEAVE.equals(verb)) {
             return args.isEmpty() ? accepted(id, line, verb, args) : refused(id, line, verb, REASON_BAD_ARGUMENTS);
         }
@@ -197,8 +206,13 @@ public final class MenuRequest {
             return request;
         }
         if (CONNECT.equals(verb)) {
-            return args.size() == 1 && ADDRESS.matcher(args.get(0)).matches()
-                    ? accepted(id, line, verb, args) : refused(id, line, verb, REASON_BAD_ARGUMENTS);
+            int retries = args.size() == 2 ? retries(args.get(1)) : 0;
+            if (args.isEmpty() || args.size() > 2 || retries < 0 || !ADDRESS.matcher(args.get(0)).matches()) {
+                return refused(id, line, verb, REASON_BAD_ARGUMENTS);
+            }
+            MenuRequest request = accepted(id, line, verb, Collections.singletonList(args.get(0)));
+            request.retries = retries;
+            return request;
         }
         if (CREATE.equals(verb)) {
             if (args.isEmpty() || !WORLD_NAME.matcher(args.get(0)).matches()) {
@@ -249,6 +263,14 @@ public final class MenuRequest {
         return request;
     }
 
+    /** The number of a {@code retries=<1-5>} word; -1 for any other word. */
+    private static int retries(String word) {
+        String prefix = OPTION_RETRIES + "=";
+        String value = word.startsWith(prefix) ? word.substring(prefix.length()) : "";
+        return value.length() == 1 && value.charAt(0) >= '1' && value.charAt(0) <= '0' + ConnectAttempts.MAX_RETRIES
+                ? value.charAt(0) - '0' : -1;
+    }
+
     /** A {@code wait=} or {@code waitTicks=} word, a world step's wait on its bundle. */
     private static boolean hasWait(String[] words) {
         for (int i = 1; i < words.length; i++) {
@@ -263,8 +285,10 @@ public final class MenuRequest {
         return new MenuRequest(id, line, step, args, null, null);
     }
 
+    /** A refusal; words an existing step does not take are answered with the form it does take. */
     private static MenuRequest refused(String id, String line, String step, String reason) {
-        return new MenuRequest(id, line, step, Collections.<String>emptyList(), reason, null);
+        return new MenuRequest(id, line, step, Collections.<String>emptyList(), reason,
+                REASON_BAD_ARGUMENTS.equals(reason) ? RequestForms.forChannel(step) : null);
     }
 
     private static boolean isPrintableAscii(String text) {
@@ -319,6 +343,11 @@ public final class MenuRequest {
     /** {@code screenshot}, {@code mods}: what the picture leaves out, a comma list in a fixed order; empty for nothing. */
     public String getHide() {
         return hide;
+    }
+
+    /** {@code connect}: how many times more a login that got no answer is tried; 0 when not asked. */
+    public int getRetries() {
+        return retries;
     }
 
     /** {@code mods}: the picture's label; empty for no picture. */

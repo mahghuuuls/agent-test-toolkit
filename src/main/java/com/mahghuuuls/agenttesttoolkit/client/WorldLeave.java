@@ -6,9 +6,9 @@ package com.mahghuuuls.agenttesttoolkit.client;
  * stop reading the connection, and let every packet already received be handled while the world
  * still exists. Handled after the leave, each would fail against the unloaded world and fill the
  * log with errors. Counting ticks is not enough: a slow frame runs several ticks after one pass
- * over the handler queue. So the leave waits a short time for a read the channel had already
- * asked for, then queues a marker from the channel's own thread, which lands behind every handler
- * queued before it, and is ready once the marker has run, or after a bounded wait for it.
+ * over the handler queue. So the leave lets nothing more through from the channel's own thread and
+ * queues a marker there, which lands behind every handler queued before it, and is ready once the
+ * marker has run, or after a bounded wait for it.
  *
  * <p>What each leave does once ready (the quitting message, unloading the world, rejoining or
  * closing the game) stays with its owner. Pure: what it needs of the running game is behind
@@ -26,14 +26,6 @@ public final class WorldLeave {
      * server must have handled the report saying the client leaves before it sees the logout.
      */
     static final long DELAY_MS = 1000L;
-    /** How long a read the channel had already asked for is given to arrive once reading stops. */
-    static final long READ_SETTLE_MS = 100L;
-    /**
-     * The same for a leave after which the game stays at the title screen. That read takes the next
-     * packet whenever it comes, and a quiet server sends one, its time, each second; later than this it
-     * would be handled without a world, which the game logs as an error.
-     */
-    static final long READ_SETTLE_STAYING_MS = 1200L;
     /** The marker is waited for at most this long; a closed channel never runs it. */
     static final long DRAIN_TIMEOUT_MS = 2000L;
 
@@ -95,16 +87,14 @@ public final class WorldLeave {
 
         boolean worldOpen();
 
-        /** The connection is no longer read. */
-        void stopReading();
-
         /**
-         * Queues {@code drained} behind the packets already received; false when there is no open
-         * connection, so nothing is left to drain.
+         * The connection is no longer read, what it still delivers is held back, and
+         * {@code drained} is queued behind the packets already received; false when there is no
+         * open connection, so nothing is left to drain.
          */
-        boolean queueDrainMarker(Runnable drained);
+        boolean stopReading(Runnable drained);
 
-        /** The connection is read again. */
+        /** What was held back is handled, in its order, and the connection is read again. */
         void readAgain();
     }
 
@@ -120,22 +110,14 @@ public final class WorldLeave {
 
     private final Game game;
     private final long askedAtMillis;
-    private final long readSettleMs;
     private int ticks;
     private boolean readStopped;
     private long readStoppedAtMillis;
-    private boolean markerQueued;
-    private long markerQueuedAtMillis;
     /** Set by the marker, which runs on the client thread from its task queue. */
     private volatile boolean drained;
 
     WorldLeave(Game game) {
-        this(game, READ_SETTLE_MS);
-    }
-
-    WorldLeave(Game game, long readSettleMs) {
         this.game = game;
-        this.readSettleMs = readSettleMs;
         this.askedAtMillis = game.nowMillis();
     }
 
@@ -150,18 +132,9 @@ public final class WorldLeave {
             return Next.LEFT_ALREADY;
         }
         if (!readStopped) {
-            game.stopReading();
             readStopped = true;
             readStoppedAtMillis = now;
-            return Next.WAIT;
-        }
-        if (!markerQueued) {
-            if (now - readStoppedAtMillis < readSettleMs) {
-                return Next.WAIT;
-            }
-            markerQueued = true;
-            markerQueuedAtMillis = now;
-            if (!game.queueDrainMarker(new Runnable() {
+            if (!game.stopReading(new Runnable() {
                 @Override
                 public void run() {
                     drained = true;
@@ -171,13 +144,13 @@ public final class WorldLeave {
             }
             return Next.WAIT;
         }
-        if (!drained && now - markerQueuedAtMillis < DRAIN_TIMEOUT_MS) {
+        if (!drained && now - readStoppedAtMillis < DRAIN_TIMEOUT_MS) {
             return Next.WAIT;
         }
         return Next.LEAVE;
     }
 
-    /** The leave is given up before the world was unloaded: the connection is read again when it had stopped. */
+    /** The leave is given up before the world was unloaded: when the connection had stopped, no packet of it is lost. */
     void cancel() {
         if (readStopped) {
             readStopped = false;

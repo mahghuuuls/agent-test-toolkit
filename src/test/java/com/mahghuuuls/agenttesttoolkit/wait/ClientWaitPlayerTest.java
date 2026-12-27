@@ -95,7 +95,7 @@ class ClientWaitPlayerTest {
     void readiness() {
         ClientPresentWait wait = new ClientPresentWait(null, "Bob");
         assertEquals(WaitCondition.Status.PENDING, wait.poll(1).getStatus(), "no server: nobody is online");
-        assertEquals("player=Bob online=false toolkitClient=false hello=false clientVersion=none allowActions=unknown",
+        assertEquals("player=Bob online=false toolkitClient=false hello=false clientVersion=none allowActions=unknown reconnecting=false",
                 wait.subject());
         LogRecord record = LogRecord.of(EventType.AWAIT);
         wait.describe(record);
