@@ -84,7 +84,7 @@ A verdict from an assertion means only that an observation matched, or did not m
 /devtool inbox open
 ```
 
-Off by default, and opened by you typing it, once each time you open a world, or, with `B:openOnLocalJoin=true` under `inbox`, by itself when you join from your own computer: as the single-player host with cheats on, or as an operator connecting through `localhost` to a development server that shares your client's folder. While it is open, an AI assistant can start one of its bundles, reload, save, take a screenshot, ask for a client action, or run a read-only inspection by writing a small file into `config/devtool/inbox/`, and reads the answer from a result file next to it. Requests run as you, with your permissions. Nothing else is accepted, and no vanilla command in particular: anything that changes the world has to be in a bundle, where you can read it. It closes when you leave, when the server stops, or when you type `/devtool inbox close`. While a screen pauses a single-player game, nothing is read, and your client leaves a `paused.json` note beside the requests saying which screen it is. A reconnect the toolkit started itself only suspends it: requests wait, and run once you are back. From 1.13.0 a single client step sent with `wait=done`, such as `client respawn wait=done`, is answered when the step has ended rather than when it is sent.
+Off by default, and opened by you typing it, once each time you open a world, or, with `B:openOnLocalJoin=true` under `inbox`, by itself when you join from your own computer: as the single-player host with cheats on, or as an operator connecting through `localhost` to a development server that shares your client's folder. While it is open, an AI assistant can start one of its bundles, reload, save, take a screenshot, ask for a client action, or run a read-only inspection by writing a small file into `config/devtool/inbox/`, and reads the answer from a result file next to it. Requests run as you, with your permissions. From 1.16.0 it also runs those commands of other mods whose names you list in `S:allowedCommands` under `inbox`; the list is empty at first. Nothing else is accepted, and no vanilla command in particular: put those in a bundle, where you can read them. It closes when you leave, when the server stops, or when you type `/devtool inbox close`. While a screen pauses a single-player game, nothing is read, and your client leaves a `paused.json` note beside the requests saying which screen it is. A reconnect the toolkit started itself only suspends it: requests wait, and run once you are back. From 1.13.0 a single client step sent with `wait=done`, such as `client respawn wait=done`, is answered when the step has ended rather than when it is sent.
 
 Turn it on with `B:enabled=true` under `inbox` in the configuration, in a development or test instance only.
 
@@ -131,6 +131,19 @@ Structured records rather than chat output. A selector matching more than one en
 
 Inspection only observes. A position whose chunk is not loaded is refused, or for `inspect chunk` and `find block` reported as not loaded, rather than loaded or generated.
 
+### Land, blocks, server speed and items
+
+```
+/devtool land hold nether -64 -64 63 63 dimension=-1
+/devtool blocks snapshot before -20 0 -20 20 80 20
+/devtool blocks compare before
+/devtool blocks count -128 0 -128 127 127 127
+/devtool phase start explosion
+/devtool item snapshot sword
+```
+
+All from 1.16.0. `land hold` needs a test session and keeps an area loaded and working without a player, within Forge's own limits, and `land watch` says whether tested land unloaded. `blocks` remembers a box and says what changed, counts an area, or gives each block of one kind one update, so generated lava starts to flow if it can. `phase start` and `phase stop` measure every server tick between them. `item snapshot` and `item compare` say whether anything saved of the items in both hands changed, and name the first difference. The inbox takes these too, except `land` and `blocks update`.
+
 ### Saves and screenshots
 
 ```
@@ -158,6 +171,14 @@ From 1.15.0 one command takes a picture in the games of up to 8 players, asked i
 ```
 
 In a bundle or an inbox request it waits for all of them, and its `SCREENSHOT_GROUP` record says which pictures were saved, failed or missing, and how many ticks lie between them.
+
+From 1.16.0 `devtool tour` takes one picture from each of up to 64 places and brings the player back:
+
+```
+/devtool tour castle front@100,80,40,180,10 back@100,80,-40,0,10 hide=hud
+```
+
+Every picture's record says how much land the client had, and `land=<x>,<z>[,<x2>,<z2>]` on a screenshot takes the picture only when that land is there and drawn.
 
 ### Client actions
 
@@ -206,7 +227,7 @@ From 1.15.0 `client key` also presses and holds a mod's key binding that has no 
 /devtool client record off
 ```
 
-From 1.14.0, your client can record what only a client knows: `input` (your keys, mouse and the target of each attack and use, for a test you play by hand), `sounds`, `particles`, `camera` (the angles as mods left them and as drawn) and `frames` (one record with the frame times). Each recording ends by itself, after 60 seconds if you give no time, and only reads. What you type in a screen is never recorded, only that something was typed, and a chat line says when an input recording starts and ends. `devtool client pose` writes the angles of the head, body, arms and legs a player was drawn with, and from 1.15.0 `devtool client body <yaw>` turns the body first, so two pictures show it the same way.
+From 1.14.0, your client can record what only a client knows: `input` (your keys, mouse and the target of each attack and use, for a test you play by hand), `sounds`, `particles`, `camera` (the angles as mods left them and as drawn) and `frames` (one record with the frame times, from 1.16.0 also with how many other players were drawn). Each recording ends by itself, after 60 seconds if you give no time, and only reads. What you type in a screen is never recorded, only that something was typed, and a chat line says when an input recording starts and ends. `devtool client pose` writes the angles of the head, body, arms and legs a player was drawn with, and from 1.15.0 `devtool client body <yaw>` turns the body first, so two pictures show it the same way.
 
 The records are in the client's `latest.log`, and the steps need `B:allowActions=true` under `client`, as the client actions do.
 
@@ -214,7 +235,7 @@ The records are in the client's `latest.log`, and the steps need `B:allowActions
 
 At the title screen no server runs, so nothing above can reach the game. With `B:requestChannel=true` under `client`, your client reads small request files from `config/devtool/client-inbox/` and acts on them: create a single-player world with the settings the Create New World screen offers, open a save (reporting or answering a question the world asks as it opens), connect to a server on your own computer or local network, quit, list or picture the screen on show, picture a mod's entry in the Mods list, or, while a menu or a book pauses single player, close it. From 1.11.0 it also hovers, parks the pointer, clicks, types and opens a mod's config screen at a menu; while a screen pauses single player, it lists, pictures, hovers, clicks and types in that screen; and its `quit` also leaves a world and then closes the game. From 1.13.0 `create`, `open` and `connect` answer only once the client is in the world with no joining screen open. A create never replaces an existing save, and a connect never goes anywhere outside your own network. Off by default; with it on, it listens from game start, with no click. Together with the inbox opening at your own join, an AI assistant can run a whole test from the title screen to closing the game while you only launch it.
 
-From 1.15.0 its `leave` goes back to the title screen and keeps the game open, so one launch can test several worlds.
+From 1.15.0 its `leave` goes back to the title screen and keeps the game open, so one launch can test several worlds. From 1.16.0 `connect` with `retries=<1-5>` tries again when the server gave no answer to the login.
 
 ### Sessions and marks
 

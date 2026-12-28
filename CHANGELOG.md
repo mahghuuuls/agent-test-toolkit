@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Land that works without a player.** `devtool land hold` keeps an area loaded and working in any dimension while a test session runs, within Forge's own limits, and waits until it is generated. `devtool land watch` says whether tested land unloaded, and `BUNDLE_END` says `landAsleep`.
+- **Land that works without a player.** `devtool land hold` keeps an area loaded and working in any dimension while a test session runs, within Forge's own limits, and waits until it is generated. `devtool land watch` says whether tested land unloaded, and `BUNDLE_END` has `landAsleep=true` when it did, or was not loaded at the start.
 - **Compare a box of blocks.** `devtool blocks snapshot` remembers a box and `devtool blocks compare` says what changed, by kind and place, with `from=`, `to=` and `expect=`.
 - **Count and update blocks.** `devtool blocks count` counts an area by block or state. `devtool blocks update` gives each block of one kind one update, so generated lava starts to flow if it can.
 - **Server speed.** `devtool phase start` and `phase stop` measure every server tick between them: the longest tick by its number, the 95 and 99 percent times, new chunks, and a file with every tick.
@@ -26,6 +26,12 @@
 - **A server that did not close.** Stopping a dedicated server while a bundle that the server itself had started still waited ended in an error of the toolkit, and the server could hang. In single player with `serverInboxSinglePlayer=true`, leaving the world at such a moment froze the game. Both now close normally, and the run is recorded as ended.
 - **A very far teleport no longer stops a single-player game.** After a `tp` in a bundle, or a `devtool hold`, over a very long way (seen at 1,000,000 blocks in x and in z; 10,000 was fine), the game could hang for good. For other players, a teleport by a bundle, a hold or the inbox no longer writes `moved too quickly!`, and the position is no longer sent a second time for that reason. This also covers a teleport that another mod makes at the end of a server tick, so test such a mod once without the toolkit.
 - **A hold in the air no longer ends by itself.** When the server stood still for a moment, a held player who was not flying fell more than 2 blocks, and `devtool hold` ended with `reason=moved` although nothing had moved them. Now the player is put back and the hold goes on.
+
+### Compatibility
+
+- **An older client on a 1.16.0 server** keeps working. `tour`, `screenshot ... land=` and a `frames` recording with `players=` need a 1.16.0 client and are refused at once for an older one. The land and player counts in the records come from a 1.16.0 client only.
+- **A 1.16.0 client on an older server** keeps working.
+- No command, key, record type or reason was removed or renamed.
 
 ## 1.15.0
 
