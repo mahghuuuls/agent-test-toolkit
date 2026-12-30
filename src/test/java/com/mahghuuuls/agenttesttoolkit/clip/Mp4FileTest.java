@@ -7,7 +7,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
+import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An MP4 written and read back by a reader that shares no code with the writer: the boxes, the
- * times, the stream's settings and the pixels. That a player opens it is checked by hand.
+ * times and the stream's settings. That a player shows it right is checked by hand.
  */
 class Mp4FileTest {
 
@@ -145,8 +147,8 @@ class Mp4FileTest {
     }
 
     @Test
-    @DisplayName("the stream: 34x18 stored as 3x2 blocks with the rest cut off, and every pixel within rounding")
-    void pixels() throws IOException {
+    @DisplayName("the stream: 34x18 stored as 3x2 blocks with the rest cut off, and pictures with ids in turn")
+    void stream() throws IOException {
         int width = 34;
         int height = 18;
         int[][] pictures = colourful(width, height, 2);
@@ -193,53 +195,70 @@ class Mp4FileTest {
             assertEquals(0, picture.unsigned());
             assertEquals(0, picture.take(4));
             assertEquals(number, picture.unsigned(), "pictures after each other have different ids");
-            assertEquals(0, picture.take(2));
-            assertEquals(0, picture.unsigned());
-            assertEquals(1, picture.unsigned());
-            int[][] luma = new int[32][48];
-            int[][][] chroma = new int[2][16][24];
-            for (int block = 0; block < 6; block++) {
-                assertEquals(25, picture.unsigned(), "a block stored uncompressed");
-                while (picture.at % 8 != 0) {
-                    assertEquals(0, picture.take(1));
-                }
-                for (int i = 0; i < 256; i++) {
-                    luma[block / 3 * 16 + i / 16][block % 3 * 16 + i % 16] = picture.take(8);
-                }
-                for (int i = 0; i < 128; i++) {
-                    chroma[i / 64][block / 3 * 8 + i % 64 / 8][block % 3 * 8 + i % 8] = picture.take(8);
-                }
-            }
-            assertEquals(0x80, picture.take(8), "the end mark");
-            assertEquals(picture.bytes.length * 8, picture.at);
-            int worst = 0;
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    double l = 1.16438 * (luma[y][x] - 16);
-                    double u = chroma[0][y / 2][x / 2] - 128;
-                    double v = chroma[1][y / 2][x / 2] - 128;
-                    int rgb = pictures[number][y * width + x];
-                    worst = Math.max(worst, off(l + 1.79274 * v, rgb >> 16 & 0xFF));
-                    worst = Math.max(worst, off(l - 0.21325 * u - 0.53291 * v, rgb >> 8 & 0xFF));
-                    worst = Math.max(worst, off(l + 2.11240 * u, rgb & 0xFF));
-                }
-            }
-            assertTrue(worst <= 3, "the worst pixel is off by " + worst);
         }
     }
 
-    private static int off(double shown, int wanted) {
-        return (int) Math.abs(Math.round(Math.max(0, Math.min(255, shown))) - wanted);
+    /** Eight kinds of blocks: noise, slopes both ways, a colour slope, one colour, stripes, a checkerboard, faint noise. */
+    private static int[] mixed(int width, int height, int seed) {
+        int[] pixels = new int[width * height];
+        Random random = new Random(seed);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int slope = Math.min(255, (x + y) * 2);
+                int value;
+                switch ((x / 16 + y / 16 * 3 + seed) % 8) {
+                    case 0: value = random.nextInt(1 << 24); break;
+                    case 1: value = (x * 7 & 255) * 0x010101; break;
+                    case 2: value = (y * 9 & 255) * 0x010101; break;
+                    case 3: value = slope << 16 | 255 - slope << 8 | slope / 2; break;
+                    case 4: value = 0x3060C0; break;
+                    case 5: value = (x & 1) == 0 ? 0xFFFFFF : 0; break;
+                    case 6: value = ((x ^ y) & 1) == 0 ? 0xFF0000 : 0x00FF00; break;
+                    default: value = random.nextInt(6) * 0x030303 + 0x808080;
+                }
+                pixels[y * width + x] = value;
+            }
+        }
+        return pixels;
     }
 
     @Test
-    @DisplayName("a full 1920x1080 picture is above the 3 MiB that players show; 1904x1070 is the same shape and fits")
+    @DisplayName("four mixed pictures give, byte for byte, the file that a browser was seen to decode")
+    void sameAsSeen() throws Exception {
+        // A Chromium browser showed this very file: every picture, 38 dB and more from its original. A
+        // change of one byte needs that look again, since no decoder runs here.
+        int[][] pictures = {mixed(50, 38, 0), mixed(50, 38, 1), mixed(50, 38, 2), mixed(50, 38, 5)};
+        byte[] made = file(50, 38, new int[] {250, 250, 250, 250}, pictures);
+        StringBuilder sum = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(made)) {
+            sum.append(String.format("%02x", b));
+        }
+        assertEquals("496bae226b878b342fdb843d11fa0af79dc435744d978556a4677867710ef158", sum.toString());
+    }
+
+    @Test
+    @DisplayName("what a player will show stays within 40 dB of the picture, and is far smaller than its pixels")
+    void quality() {
+        SmallH264 video = new SmallH264(160, 96);
+        byte[] made = video.picture(0, mixed(160, 96, 3));
+        double sum = 0;
+        for (int i = 0; i < 160 * 96; i++) {
+            double off = video.shownBrightness()[i] - video.wantedBrightness()[i];
+            sum += off * off;
+        }
+        double decibels = 10 * Math.log10(255.0 * 255.0 * 160 * 96 / sum);
+        assertTrue(decibels > 40, "dB: " + decibels);
+        assertTrue(made.length < 160 * 96 * 3 / 2, "bytes: " + made.length);
+        assertTrue(video.picture(1, new int[160 * 96]).length < 200, "one colour needs next to nothing");
+    }
+
+    @Test
+    @DisplayName("a full 1920x1080 picture is taken as it is; one row more is not")
     void pictureLimit() {
-        assertFalse(PlainH264.fits(1920, 1080));
-        assertTrue(PlainH264.fits(1904, 1070));
-        assertTrue(PlainH264.fits(854, 480));
-        assertTrue(new PlainH264(1904, 1070).pictureSize(1) < 3 * 1024 * 1024);
-        assertThrows(IllegalArgumentException.class, () -> new PlainH264(1920, 1080));
+        assertTrue(SmallH264.fits(1920, 1080));
+        assertFalse(SmallH264.fits(1920, 1082));
+        assertTrue(SmallH264.fits(854, 480));
+        assertThrows(IllegalArgumentException.class, () -> new SmallH264(1922, 1080));
     }
 
     @Test

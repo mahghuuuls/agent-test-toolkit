@@ -56,22 +56,11 @@ public final class ClipPlan {
 
     /**
      * The video's size for pictures of this size: as they are, an odd last row or column cut off,
-     * when a player can show that, and otherwise smaller in the same shape and a whole number of
-     * the video's blocks wide, since a block only partly used takes as many bytes as a full one.
+     * and smaller in the same shape when they are above the video's limit.
      */
     public static int[] videoSize(int width, int height) {
-        int w = even(width);
-        int h = even(height);
-        if (PlainH264.fits(w, h)) {
-            return new int[] {w, h};
-        }
-        for (w = Math.min(w, PlainH264.MAX_WIDTH) / PlainH264.BLOCK * PlainH264.BLOCK; w > 0; w -= PlainH264.BLOCK) {
-            h = even((int) ((long) w * height / width));
-            if (PlainH264.fits(w, h)) {
-                return new int[] {w, h};
-            }
-        }
-        throw new IllegalArgumentException("no video size for " + width + "x" + height);
+        int[] size = within(width, height, SmallH264.MAX_WIDTH, SmallH264.MAX_HEIGHT);
+        return new int[] {even(size[0]), even(size[1])};
     }
 
     public static int[] gifSize(int width, int height) {

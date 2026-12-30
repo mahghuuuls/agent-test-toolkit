@@ -7,11 +7,11 @@ import java.io.OutputStream;
 import java.nio.charset.Charset;
 
 /**
- * An MP4 file with one silent video track of {@link PlainH264} pictures, each shown for its own time.
+ * An MP4 file with one silent video track of {@link SmallH264} pictures, each shown for its own time.
  *
  * <p>The index comes before the pictures, so a player or a page can start before it has read the
- * whole file. That works in one pass because every picture's size is known beforehand, and lets the
- * pictures be read one at a time.
+ * whole file. It names every picture's size, so the compressed pictures wait in memory until the last
+ * one is made; the pictures themselves are read one at a time.
  */
 public final class Mp4File {
 
@@ -31,7 +31,7 @@ public final class Mp4File {
     /**
      * Writes the whole file; the stream stays open.
      *
-     * @param width         with {@code height}, a size that {@link PlainH264#fits}
+     * @param width         with {@code height}, a size that {@link SmallH264#fits}
      * @param shownMillis   how long each picture is shown, one entry a picture, each above zero
      */
     public static void write(OutputStream out, int width, int height, int[] shownMillis, Pictures pictures)
@@ -39,35 +39,43 @@ public final class Mp4File {
         if (shownMillis.length == 0) {
             throw new IllegalArgumentException("a clip needs a picture");
         }
-        PlainH264 video = new PlainH264(width, height);
+        SmallH264 video = new SmallH264(width, height);
+        checkTimes(shownMillis);
         long content = 8;
-        for (int i = 0; i < shownMillis.length; i++) {
-            content += 4 + video.pictureSize(i);
+        byte[][] made = new byte[shownMillis.length][];
+        for (int i = 0; i < made.length; i++) {
+            made[i] = video.picture(i, pictures.read(i));
+            content += 4 + made[i].length;
         }
         byte[] type = box("ftyp", text("isom"), number(0x200), text("isomiso2avc1mp41"));
         // The index names where the first picture starts, after itself: its length does not depend on it.
-        int indexLength = index(video, width, height, shownMillis, 0).length;
+        int indexLength = index(video, width, height, shownMillis, made, 0).length;
         long first = (long) type.length + indexLength + 8;
         if (first + content > Integer.MAX_VALUE) {
             throw new IOException("clip larger than 2 GB");
         }
         out.write(type);
-        out.write(index(video, width, height, shownMillis, (int) first));
+        out.write(index(video, width, height, shownMillis, made, (int) first));
         out.write(number((int) content));
         out.write(text("mdat"));
-        for (int i = 0; i < shownMillis.length; i++) {
-            out.write(number(video.pictureSize(i)));
-            video.writePicture(i, pictures.read(i), out);
+        for (byte[] picture : made) {
+            out.write(number(picture.length));
+            out.write(picture);
         }
     }
 
-    private static byte[] index(PlainH264 video, int width, int height, int[] shownMillis, int firstPicture)
-            throws IOException {
-        int total = 0;
+    private static void checkTimes(int[] shownMillis) {
         for (int millis : shownMillis) {
             if (millis <= 0) {
                 throw new IllegalArgumentException("a picture shown for " + millis + " ms");
             }
+        }
+    }
+
+    private static byte[] index(SmallH264 video, int width, int height, int[] shownMillis, byte[][] made,
+                                int firstPicture) throws IOException {
+        int total = 0;
+        for (int millis : shownMillis) {
             total += millis;
         }
         byte[] header = box("mvhd", number(0), number(0), number(0), number(TIMESCALE), number(total),
@@ -81,14 +89,14 @@ public final class Mp4File {
         byte[] table = box("stbl", box("stsd", number(0), number(1), pictureFormat(video, width, height)),
                 times(shownMillis),
                 box("stsc", number(0), number(1), number(1), number(shownMillis.length), number(1)),
-                sizes(video, shownMillis.length),
+                sizes(made),
                 box("stco", number(0), number(1), number(firstPicture)));
         byte[] media = box("mdia", mediaHeader, handler,
                 box("minf", box("vmhd", number(1), new byte[8]), data, table));
         return box("moov", header, box("trak", trackHeader, media));
     }
 
-    private static byte[] pictureFormat(PlainH264 video, int width, int height) throws IOException {
+    private static byte[] pictureFormat(SmallH264 video, int width, int height) throws IOException {
         byte[] sequence = video.sequence();
         byte[] settings = video.pictureSettings();
         byte[] decoder = box("avcC", new byte[] {1, sequence[1], sequence[2], sequence[3], (byte) 0xFF, (byte) 0xE1},
@@ -115,12 +123,12 @@ public final class Mp4File {
         return box("stts", number(0), number(count), entries.toByteArray());
     }
 
-    private static byte[] sizes(PlainH264 video, int count) throws IOException {
+    private static byte[] sizes(byte[][] made) throws IOException {
         ByteArrayOutputStream entries = new ByteArrayOutputStream();
-        for (int i = 0; i < count; i++) {
-            entries.write(number(4 + video.pictureSize(i)));
+        for (byte[] picture : made) {
+            entries.write(number(4 + picture.length));
         }
-        return box("stsz", number(0), number(0), number(count), entries.toByteArray());
+        return box("stsz", number(0), number(0), number(made.length), entries.toByteArray());
     }
 
     /** A box: its length, its four-letter name, its content. */

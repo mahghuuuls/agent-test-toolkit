@@ -57,10 +57,10 @@ class ClipPlanTest {
     void sizes() {
         assertArrayEquals(new int[] {854, 480}, ClipPlan.videoSize(854, 480));
         assertArrayEquals(new int[] {854, 480}, ClipPlan.videoSize(855, 481));
-        assertArrayEquals(new int[] {1904, 1070}, ClipPlan.videoSize(1920, 1080));
+        assertArrayEquals(new int[] {1920, 1080}, ClipPlan.videoSize(1920, 1080));
         for (int[] large : new int[][] {{2560, 1440}, {3840, 2160}, {1080, 1920}, {5120, 1440}}) {
             int[] size = ClipPlan.videoSize(large[0], large[1]);
-            assertTrue(PlainH264.fits(size[0], size[1]));
+            assertTrue(SmallH264.fits(size[0], size[1]));
             assertEquals((double) large[0] / large[1], (double) size[0] / size[1], 0.01);
         }
         assertArrayEquals(new int[] {640, 360}, ClipPlan.gifSize(854, 480));

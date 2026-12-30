@@ -239,7 +239,11 @@ public final class BurstRun {
         if (result.millis > 0) {
             record.addDecimal("seconds", result.millis / 1000.0);
         }
-        ToolkitLog.write(record.add("width", result.width).add("height", result.height).add("bytes", result.bytes));
+        record.add("width", result.width).add("height", result.height).add("bytes", result.bytes);
+        if (PictureOptions.CLIP_MP4.equals(result.format)) {
+            record.add("compressed", true);
+        }
+        ToolkitLog.write(record);
         return "";
     }
 

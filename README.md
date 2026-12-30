@@ -160,7 +160,7 @@ From 1.14.0 a picture can also be measured, taken from another side, and repeate
 /devtool screenshot swing burst=14 every=1 camera=90,0,4 hide=hud clip=mp4,gif,sheet slow=10
 ```
 
-The first counts the pixels of one colour in the part of the HUD where the hearts are, at any window size. In a bundle, after `devtool await screenshot`, `devtool assert picture` compares the count with a number, or two pictures' regions with each other. The second, right after a `devtool client attack` step, takes 14 pictures, one each tick, from the player's left side, and joins them into a video, a GIF and one image with all of them side by side; `slow=10` plays the video and the GIF ten times slower. The MP4 is not compressed, so use a small window.
+The first counts the pixels of one colour in the part of the HUD where the hearts are, at any window size. In a bundle, after `devtool await screenshot`, `devtool assert picture` compares the count with a number, or two pictures' regions with each other. The second, right after a `devtool client attack` step, takes 14 pictures, one each tick, from the player's left side, and joins them into a video, a GIF and one image with all of them side by side; `slow=10` plays the video and the GIF ten times slower. The MP4 is small enough to share.
 
 NBT goes to the log, bounded by a configurable limit, and truncation is always reported along with the original length.
 
