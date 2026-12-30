@@ -184,17 +184,17 @@ Every picture's record says how much land the client had, and `land=<x>,<z>[,<x2
 
 Some things only a person can judge. Both are from 1.17.0, and both need the toolkit on your own client.
 
-**A tour.** The AI assistant lists up to 64 places with a question each, for example "Does this look like ribs?". A panel says how many there are, and nothing moves you before you press the start key. At each place you can walk, fly and look around as long as you want. Then you press:
+**A tour.** The AI assistant lists up to 64 places with a question each, for example "Does this look like ribs?". A panel says how many there are, and nothing moves you before you press the start key, the right arrow. At each place you can walk, fly and look around as long as you want. Then you press:
 
 | Key | What it does |
 | --- | --- |
 | Up arrow | Good. You go to the next place |
-| Down arrow | Looks wrong. It saves a picture. Type a note if you want, then press Enter to go on |
+| Down arrow | Looks wrong. It saves a picture. Type a note if you want, then press Enter to go on. Escape goes back to the place without a note |
 | Right arrow | Go on without an answer |
 | Left arrow | Go back, for example to change an answer |
 | End | Stop the tour |
 
-When a key binding of your game already has one of these keys, the tour uses the number pad: 8, 2, 6, 4, and 5 to stop. The panel always shows the keys that count. At the end you are back where you were. A place without an answer stays "not answered"; the toolkit never answers for you. It does not protect you from monsters either, so do the tour in creative or on peaceful.
+When a key binding of your game already has one of these keys, the tour uses the number pad: 8 good, 2 looks wrong, 6 go on and start, 4 back, and 5 stop. The panel always shows the keys that count. At the end you are back where you were. A place without an answer stays "not answered"; the toolkit never answers for you. It does not protect you from monsters either, so do the tour in creative or on peaceful.
 
 **The "look at this" key.** You see a hole in a roof. Press F9: it saves a picture without the HUD and writes the exact place and the block you look at into the log. Then tell the assistant "look at my mark". F9 works at once in a test game with `B:requestChannel=true` under `client`. In your other games the key is empty until you set "Look at this" under Controls, "Agent Test Toolkit". A key that something else uses is never taken.
 

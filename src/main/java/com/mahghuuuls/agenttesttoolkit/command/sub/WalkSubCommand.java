@@ -120,6 +120,13 @@ public final class WalkSubCommand implements SubCommand {
         return request;
     }
 
+    /** The refusal of a person whose client cannot show a tour; it names both versions when the client has a toolkit. */
+    static CommandException noClient(String player, boolean toolkit, String helloVersion) {
+        return new CommandException(ClientSubCommand.KEY_NO_CLIENT, toolkit
+                ? ClientRequestGate.versionArguments(player, helloVersion, ToolkitChannel.VERSION_1_17_0, "a tour to answer")
+                : new Object[] {player});
+    }
+
     private static boolean isTooOld(String helloVersion) {
         return helloVersion == null || !ToolkitChannel.atLeast(helloVersion, ToolkitChannel.VERSION_1_17_0);
     }
@@ -173,9 +180,7 @@ public final class WalkSubCommand implements SubCommand {
         boolean toolkit = ToolkitChannel.canReceive(player);
         if (!toolkit || isTooOld(version)) {
             ToolkitLog.error("The walk's player has no toolkit of 1.17.0 or later", player.getName());
-            throw new CommandException(ScreenshotSubCommand.KEY_NO_CLIENT, toolkit
-                    ? ClientRequestGate.versionArguments(player.getName(), version, ToolkitChannel.VERSION_1_17_0, "a walk")
-                    : new Object[] {player.getName()});
+            throw noClient(player.getName(), toolkit, version);
         }
         BundleExecution run = Bundles.scheduler().getCurrentExecution();
         if (request.waitDone && run == null) {

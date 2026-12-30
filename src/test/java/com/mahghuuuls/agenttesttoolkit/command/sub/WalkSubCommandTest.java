@@ -63,4 +63,12 @@ class WalkSubCommandTest {
             assertEquals("badArguments", InboxRequest.parse("d", bad).getRefusal(), bad);
         }
     }
+
+    @Test
+    void anOldClientIsRefusedAsAClientStepNamingBothVersions() {
+        CommandException refused = WalkSubCommand.noClient("Alex", true, "1.16.0");
+        assertEquals("devtool.client.noClient", refused.getMessage());
+        assertEquals("Alex (client toolkit 1.16.0, a tour to answer needs 1.17.0)", refused.getErrorObjects()[0]);
+        assertEquals("Alex", WalkSubCommand.noClient("Alex", false, null).getErrorObjects()[0]);
+    }
 }
