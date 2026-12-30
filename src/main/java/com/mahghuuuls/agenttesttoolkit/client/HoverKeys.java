@@ -58,8 +58,8 @@ public final class HoverKeys {
     }
 
     /**
-     * A client tick or a frame is about to start: the keys are written again, since the keyboard
-     * library may have refilled its state, or let go for good by {@link #letsGo}.
+     * A client tick or a frame is about to start: the keys stay held, or are let go for good by
+     * {@link #letsGo}.
      *
      * @param openScreen  the screen open now
      * @param focusLosses how many times {@code client focus lost} has run on this client
@@ -70,8 +70,6 @@ public final class HoverKeys {
         }
         if (letsGo(openScreen == screen, focusedAtStart, focusedNow, focusLosses != lossesAtStart)) {
             keys.release();
-        } else {
-            keys.rewrite();
         }
     }
 
@@ -85,6 +83,11 @@ public final class HoverKeys {
     /** The hover ends: the keys go up. */
     public void release() {
         keys.release();
+    }
+
+    /** What is known of the hold, into the hover's record. */
+    public void putFields(java.util.Map<String, String> fields) {
+        keys.putFields(fields);
     }
 
     public boolean isHeld() {

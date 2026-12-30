@@ -288,9 +288,10 @@ class QueuedScreenClickTest {
         click.tickEnd();
         // The frame's refill from the real keyboard, where nothing is pressed.
         keyBuffer.put(org.lwjgl.input.Keyboard.KEY_LSHIFT, (byte) 0);
-        click.renderStart();
+        RawHold.writeAll();
         assertTrue(shiftDown(), "written again before the frame draws");
         keyBuffer.put(org.lwjgl.input.Keyboard.KEY_LSHIFT, (byte) 0);
+        RawHold.writeAll();
         click.tickStart();
         assertTrue(shiftDown(), "and at the release's tick start");
         click.tickEnd();
@@ -335,7 +336,7 @@ class QueuedScreenClickTest {
         assertTrue(shiftDown(), "its own screen again keeps them");
         click.screenOpening(new Object());
         assertFalse(shiftDown(), "up before the new screen reads a key");
-        click.renderStart();
+        RawHold.writeAll();
         click.tickStart();
         assertFalse(shiftDown(), "never written again");
         click.tickEnd();

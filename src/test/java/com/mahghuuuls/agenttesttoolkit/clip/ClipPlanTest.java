@@ -1,5 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.clip;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -88,10 +90,12 @@ class ClipPlanTest {
         int[] colors = {0xFF0000, 0, 0x0000FF};
         int[] reads = {0};
         File file = new File(folder, "a.gif");
-        GifFile.write(file, plan, new ClipPictures(plan, number -> {
+        ByteArrayOutputStream made = new ByteArrayOutputStream();
+        GifFile.write(made, plan, new ClipPictures(plan, number -> {
             reads[0]++;
             return plain(16, 8, colors[number]);
         }, 16, 8), 500);
+        Files.write(file.toPath(), made.toByteArray());
         assertEquals(2, reads[0]);
         ImageReader reader = ImageIO.getImageReadersByFormatName("gif").next();
         try (ImageInputStream in = ImageIO.createImageInputStream(file)) {

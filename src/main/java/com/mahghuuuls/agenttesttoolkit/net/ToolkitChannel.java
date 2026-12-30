@@ -326,6 +326,9 @@ public final class ToolkitChannel {
      */
     public static final int[] VERSION_1_16_0 = {1, 16, 0};
 
+    /** 1.17.0: a client that reads a key's name in quotes. */
+    public static final int[] VERSION_1_17_0 = {1, 17, 0};
+
     /** Whether a client or server that said hello with this version is at least that version; null is no hello. */
     public static boolean saidAtLeast(String helloVersion, int[] minimum) {
         return helloVersion != null && atLeast(helloVersion, minimum);

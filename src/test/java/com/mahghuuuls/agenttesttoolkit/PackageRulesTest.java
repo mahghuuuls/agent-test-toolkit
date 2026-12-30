@@ -48,14 +48,15 @@ class PackageRulesTest {
     private static final Pattern LOAD_BY_NAME = Pattern.compile("\\bClass\\.forName\\s*\\(|\\bloadClass\\s*\\(");
 
     private static final Set<String> CLIENT_MAY_USE =
-            new HashSet<String>(Arrays.asList("client", "net", "logging", "config"));
+            new HashSet<String>(Arrays.asList("client", "net", "logging", "config", "files"));
     /**
      * From the inbox, the client uses only the request-file protocol, the pure parsers of the
      * newer steps, the pure hide set and options its pictures share with the server, and the
      * accepted forms a refusal names.
      */
     private static final Set<String> CLIENT_MAY_USE_FROM_INBOX = new HashSet<String>(Arrays.asList(
-            "InboxFiles", "InputOptions", "ScreenOptions", "HideSet", "PictureOptions", "RequestForms"));
+            "InboxFiles", "InputOptions", "ScreenOptions", "HideSet", "PictureOptions", "RequestForms",
+            "QuotedName", "HeldRequests"));
     /** From the inbox, the session code uses only the pure name check. */
     private static final Set<String> SESSION_MAY_USE_FROM_INBOX = new HashSet<String>(Arrays.asList("LocalJoin"));
 
@@ -92,7 +93,8 @@ class PackageRulesTest {
             "blocks/UpdateJob.java", "phase/PhaseTicks.java", "phase/Phases.java", "logging/Durations.java",
             "client/picture/QuietFrames.java", "client/record/DrawnPlayers.java",
             "tour/TourRun.java", "tour/TourPlace.java", "tour/TourPicture.java",
-            "inbox/AllowedCommands.java", "inbox/ReplyLines.java"};
+            "inbox/AllowedCommands.java", "inbox/ReplyLines.java", "inbox/QuotedName.java",
+            "inbox/HeldRequests.java"};
     /** The packages of long server work, and what of the toolkit each may use beside itself. */
     private static final java.util.Map<String, List<String>> WORK_MAY_USE = workMayUse();
     /** The one class that asks Forge to keep land loaded, so every ticket has one owner who gives it back. */
@@ -100,13 +102,26 @@ class PackageRulesTest {
     private static final Pattern TICKETS = Pattern.compile(
             "ForgeChunkManager\\s*\\.\\s*(?:requestTicket|requestPlayerTicket|forceChunk|unforceChunk|releaseTicket|setForcedChunkLoadingCallback)\\b");
 
+    /** Writing or renaming a file: tried once, it is lost when another program holds the file. */
+    private static final Pattern WRITES_FILE = Pattern.compile("\\bFiles\\s*\\.\\s*(?:write|move)\\s*\\(|\\bATOMIC_MOVE\\b");
+    /** Written before any program waits for them: the shipped examples and the local join's secret. */
+    private static final Set<String> MAY_WRITE = new HashSet<String>(Arrays.asList(
+            "files/FileKeeper.java", "bundle/ExampleBundles.java", "inbox/LocalJoinListener.java"));
+
+    /** Setting a key in the keyboard's own state: written anywhere else, it comes after mods that read it first. */
+    private static final Pattern WRITES_KEY = Pattern.compile("\\bRawKeys\\s*\\.\\s*Choice\\s*\\.\\s*(write\\s*\\(|\\w+\\s*\\([^)]*\\)\\s*\\.\\s*setDown\\s*\\()");
+    /** The one that holds keys, and the two owners that let their keys go at a hold's end. */
+    private static final Set<String> MAY_WRITE_KEYS = new HashSet<String>(Arrays.asList(
+            "client/RawHold.java", "client/HeldInputs.java", "client/HeldModifiers.java"));
+
     private static java.util.Map<String, List<String>> workMayUse() {
         java.util.Map<String, List<String>> rules = new java.util.HashMap<String, List<String>>();
         rules.put("work", Arrays.asList("work", "logging", "state"));
         rules.put("land", Arrays.asList("land", "work", "logging", "state"));
-        rules.put("blocks", Arrays.asList("blocks", "work", "logging", "state"));
+        rules.put("blocks", Arrays.asList("blocks", "work", "logging", "state", "files"));
         rules.put("tour", Arrays.asList("tour", "logging", "state"));
-        rules.put("phase", Arrays.asList("phase", "work", "logging", "state"));
+        rules.put("phase", Arrays.asList("phase", "work", "logging", "state", "files"));
+        rules.put("files", Arrays.asList("files", "logging"));
         return rules;
     }
 
@@ -183,6 +198,8 @@ class PackageRulesTest {
     /** One thread for pictures and no other, so what runs beside the game can be seen in one place. */
     private static final Pattern STARTS_THREAD = Pattern.compile("\\bnew\\s+Thread\\s*\\(|\\bExecutors\\s*\\.|\\bextends\\s+Thread\\b");
     private static final String PICTURE_THREAD = "client/picture/PictureWriter.java";
+    /** Its one thread runs while the process ends, when no tick is left to write the last files. */
+    private static final String CLOSING_THREAD = "files/FileKeeper.java";
 
     /**
      * The game's mouse helper is replaced, and the real mouse taken or let go, in one package only,
@@ -240,6 +257,12 @@ class PackageRulesTest {
                 out.add(unixPath + ": hold uses " + root.group(1));
             }
         }
+        if (!MAY_WRITE.contains(unixPath) && WRITES_FILE.matcher(COMMENT.matcher(text).replaceAll(" ")).find()) {
+            out.add(unixPath + ": writes a file itself instead of through files/FileKeeper.java");
+        }
+        if (!MAY_WRITE_KEYS.contains(unixPath) && WRITES_KEY.matcher(COMMENT.matcher(text).replaceAll(" ")).find()) {
+            out.add(unixPath + ": sets a held key itself instead of through client/RawHold.java");
+        }
         if (unixPath.startsWith("client/record/")) {
             String source = COMMENT.matcher(text).replaceAll(" ");
             if (!RECORDINGS_OWNER.equals(unixPath) && REGISTERS.matcher(source).find()) {
@@ -293,7 +316,7 @@ class PackageRulesTest {
         if (CONTEXT_SENDER.matcher(code).find()) {
             out.add(unixPath + ": asks the message context who sent a message");
         }
-        if (!PICTURE_THREAD.equals(unixPath) && STARTS_THREAD.matcher(code).find()) {
+        if (!PICTURE_THREAD.equals(unixPath) && !CLOSING_THREAD.equals(unixPath) && STARTS_THREAD.matcher(code).find()) {
             out.add(unixPath + ": starts a thread outside " + PICTURE_THREAD);
         }
         if (!BRIDGE_ACCESS.equals(unixPath) && BRIDGE_LOOKUP.matcher(code).find()) {
@@ -553,5 +576,22 @@ class PackageRulesTest {
                 + "keyClicks.add(new KeyClick(record, line.lastKey())); }"));
         assertTrue(source.contains("if (text.keyNamed[click.key]) { ToolkitLog.write(click.record); } else { "
                 + "lines.takeBack(); }"));
+    }
+
+    @Test
+    @DisplayName("Files that a program waits for are written by the one keeper")
+    void oneKeeperWritesFiles() {
+        assertFalse(violations("results/Other.java", "Files.write(file.toPath(), bytes);").isEmpty());
+        assertFalse(violations("inbox/Other.java", "Files.move(a, b, StandardCopyOption.ATOMIC_MOVE);").isEmpty());
+        assertTrue(violations("files/FileKeeper.java", "Files.write(file, bytes);").isEmpty());
+        assertFalse(violations("files/FileKeeper.java", "import com.mahghuuuls.agenttesttoolkit.inbox.Inbox;").isEmpty());
+    }
+
+    @Test
+    @DisplayName("Held keys are set in one place, before other mods read them")
+    void oneHolderSetsKeys() {
+        assertFalse(violations("client/Other.java", "RawKeys.Choice.write(42, true);").isEmpty());
+        assertFalse(violations("client/Other.java", "RawKeys.Choice.get().setDown(42, true);").isEmpty());
+        assertTrue(violations("client/RawHold.java", "RawKeys.Choice.write(code, true);").isEmpty());
     }
 }

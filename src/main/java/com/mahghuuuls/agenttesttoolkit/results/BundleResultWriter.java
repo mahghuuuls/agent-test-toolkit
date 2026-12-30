@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
@@ -11,7 +12,6 @@ import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 
@@ -46,10 +46,11 @@ public final class BundleResultWriter {
      * @param operatorAtStart the operator bound when the run began, used unless the run changed it
      * @param startedAtMillis the wall-clock time the run was accepted, or null
      * @param world           the save folder of the loaded world, or null
-     * @return the written file's name, or null when the write failed
+     * @return the file, also when another program holds the file and it is written a moment
+     *         later; null when it cannot be written
      */
-    public static String write(File directory, BundleExecution execution, List<LogRecord> records,
-                               String operatorAtStart, Long startedAtMillis, String world) {
+    public static File write(File directory, BundleExecution execution, List<LogRecord> records,
+                             String operatorAtStart, Long startedAtMillis, String world) {
         JsonObject document = render(execution, records, operatorAtStart, startedAtMillis, world);
         String name = execution.getBundleName() + "-" + startTick(records) + ".json";
         File file = new File(directory, name);
@@ -58,8 +59,8 @@ public final class BundleResultWriter {
                 throw new IOException("could not create " + directory.getAbsolutePath());
             }
             String json = new GsonBuilder().setPrettyPrinting().create().toJson(document);
-            Files.write(file.toPath(), json.getBytes(UTF8));
-            return file.getName();
+            FileKeeper.keep(file, json.getBytes(UTF8), "Bundle result could not be written");
+            return file;
         } catch (IOException e) {
             ToolkitLog.error("Bundle result could not be written",
                     file.getName() + ": " + e.getMessage());

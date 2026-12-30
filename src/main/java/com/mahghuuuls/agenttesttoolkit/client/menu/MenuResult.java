@@ -2,14 +2,10 @@ package com.mahghuuuls.agenttesttoolkit.client.menu;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 
 /**
  * One answer file of the client request channel, written under a temporary name and moved into
@@ -61,30 +57,11 @@ final class MenuResult {
         return this;
     }
 
-    boolean writeTo(File directory) {
-        if (directory == null) {
-            return false;
-        }
-        String id = root.get("id").getAsString();
-        File target = new File(directory, id + SUFFIX);
-        File temporary = new File(directory, id + SUFFIX + ".tmp");
-        try {
-            Files.write(temporary.toPath(), new GsonBuilder().setPrettyPrinting().create().toJson(root).getBytes(UTF8));
-            try {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
-            return true;
-        } catch (IOException | RuntimeException e) {
-            ToolkitLog.error("Menu step result could not be written", id + ": " + e);
-            try {
-                Files.deleteIfExists(temporary.toPath());
-            } catch (IOException | RuntimeException ignored) {
-                // The error above already says the result is missing.
-            }
-            return false;
+    void writeTo(File directory) {
+        if (directory != null) {
+            FileKeeper.keep(new File(directory, root.get("id").getAsString() + SUFFIX),
+                    new GsonBuilder().setPrettyPrinting().create().toJson(root).getBytes(UTF8),
+                    "Menu step result could not be written");
         }
     }
 }

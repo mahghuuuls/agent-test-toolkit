@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PausedAnswerTest {
 
     private static String written(File dir, MenuRequest request, boolean paused) throws IOException {
-        assertTrue(MenuChannel.refusedResult(request, "noButton", null, paused).writeTo(dir));
+        MenuChannel.refusedResult(request, "noButton", null, paused).writeTo(dir);
         return new String(Files.readAllBytes(new File(dir, request.getId() + MenuResult.SUFFIX).toPath()),
                 Charset.forName("UTF-8"));
     }

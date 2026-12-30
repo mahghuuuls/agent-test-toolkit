@@ -12,6 +12,7 @@ import com.mahghuuuls.agenttesttoolkit.inbox.ClientWaitOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxGate;
 import com.mahghuuuls.agenttesttoolkit.inbox.InputOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.PlayerActionOptions;
+import com.mahghuuuls.agenttesttoolkit.inbox.QuotedName;
 import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 import com.mahghuuuls.agenttesttoolkit.net.InputRequest;
 import com.mahghuuuls.agenttesttoolkit.net.PlayerActionRequest;
@@ -161,7 +162,7 @@ public final class ClientSubCommand implements SubCommand {
             return WordCheck.wrong(this);
         }
         ClientRequestGate.Step[] step = new ClientRequestGate.Step[1];
-        LineNeeds needs = WordCheck.of(args, () -> step[0] = readStep(words));
+        LineNeeds needs = WordCheck.of(args, () -> step[0] = readStep(QuotedName.join(words)));
         return named == null || step[0] == null ? needs
                 : needs.client(named, version -> ClientRequestGate.needsNewer(step[0], version));
     }
@@ -172,7 +173,7 @@ public final class ClientSubCommand implements SubCommand {
             throw new WrongUsageException("/devtool " + getUsage());
         }
         ClientStepTarget target = ClientStepTarget.resolve(server, sender, args, access);
-        args = target.stepWords;
+        args = QuotedName.join(target.stepWords);
         AwaitForm await = awaitForm(args);
         if (await == AwaitForm.SCREEN) {
             executeScreenAwait(server, sender, target, args);

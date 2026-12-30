@@ -42,7 +42,7 @@ class MenuButtonStateTest {
         state.put("enabled", "true");
         state.put("matches", "2");
         MenuRequest request = MenuRequest.parse("b1", "click button 15");
-        assertTrue(MenuChannel.refusedResult(request, "noButton", null, false, state).writeTo(dir));
+        MenuChannel.refusedResult(request, "noButton", null, false, state).writeTo(dir);
         String text = new String(Files.readAllBytes(new File(dir, "b1" + MenuResult.SUFFIX).toPath()),
                 Charset.forName("UTF-8"));
         assertTrue(text.contains("\"present\": \"true\""), text);
@@ -51,7 +51,7 @@ class MenuButtonStateTest {
         assertTrue(text.contains("\"matches\": \"2\""), text);
         assertTrue(text.contains("\"reason\": \"noButton\""), text);
         MenuRequest other = MenuRequest.parse("b2", "click button 99");
-        assertTrue(MenuChannel.refusedResult(other, "noButton", null, false).writeTo(dir));
+        MenuChannel.refusedResult(other, "noButton", null, false).writeTo(dir);
         String plain = new String(Files.readAllBytes(new File(dir, "b2" + MenuResult.SUFFIX).toPath()),
                 Charset.forName("UTF-8"));
         assertFalse(plain.contains("present"), plain);

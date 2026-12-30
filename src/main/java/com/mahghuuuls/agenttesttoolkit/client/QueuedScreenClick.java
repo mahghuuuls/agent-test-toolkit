@@ -158,13 +158,6 @@ final class QueuedScreenClick {
         if (stage == Stage.READ) {
             return;
         }
-        if (shift != null) {
-            // The keyboard's state was refilled from the real keyboard since the last frame.
-            shift.rewrite();
-        }
-        if (keys != null) {
-            keys.rewrite();
-        }
         if (stage == Stage.WAIT_FRAME) {
             press();
             return;
@@ -211,16 +204,6 @@ final class QueuedScreenClick {
         stage = Stage.RELEASE_DUE;
     }
 
-    /** A frame starts: the held keys written again, since LWJGL 2 refills the keyboard's state each frame. */
-    void renderStart() {
-        if (shift != null) {
-            shift.rewrite();
-        }
-        if (keys != null) {
-            keys.rewrite();
-        }
-    }
-
     /**
      * A client tick end: in the press's tick, the screen has handled the press, so what the game
      * reads of the click's keys is taken; in the release's tick, the click is over and its record due.
@@ -250,6 +233,9 @@ final class QueuedScreenClick {
         Map<String, String> out = new LinkedHashMap<String, String>(fields);
         if (keys != null) {
             keys.putSeen(out);
+        }
+        if (shift != null) {
+            shift.putFields(out);
         }
         if (detail != null) {
             out.put("detail", detail);

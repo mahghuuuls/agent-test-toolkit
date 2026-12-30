@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
@@ -219,14 +220,7 @@ public final class LocalJoinOperators {
                 // Written beside and moved into place, so an interrupted write never leaves a
                 // damaged list where the grants were.
                 file.getParentFile().mkdirs();
-                File temp = new File(file.getParentFile(), FILE + ".tmp");
-                Files.write(temp.toPath(), format(listed).getBytes(UTF8));
-                try {
-                    Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-                } catch (java.nio.file.AtomicMoveNotSupportedException notAtomic) {
-                    Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }
+                FileKeeper.writeNow(file, format(listed).getBytes(UTF8));
             }
             return true;
         } catch (IOException | RuntimeException e) {

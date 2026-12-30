@@ -42,31 +42,6 @@ public final class InboxFiles {
         return configDirectory == null ? null : new File(configDirectory, SERVER_INBOX_FOLDER);
     }
 
-    /**
-     * Writes a file beside its target and moves it into place, so a reader never sees half of
-     * it. False when that failed; the temporary file is then removed.
-     */
-    public static boolean writeAtomically(File target, byte[] bytes) {
-        File temporary = new File(target.getParentFile(), target.getName() + ".tmp");
-        try {
-            java.nio.file.Files.write(temporary.toPath(), bytes);
-            try {
-                java.nio.file.Files.move(temporary.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException notAtomic) {
-                java.nio.file.Files.move(temporary.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-            return true;
-        } catch (java.io.IOException | RuntimeException e) {
-            try {
-                java.nio.file.Files.deleteIfExists(temporary.toPath());
-            } catch (java.io.IOException | RuntimeException ignored) {
-                // The caller says the file is missing.
-            }
-            return false;
-        }
-    }
-
     /** Largest request file read. Anything bigger is read as malformed, never as a command. */
     static final int MAX_FILE_BYTES = 4096;
 
@@ -195,7 +170,9 @@ public final class InboxFiles {
         try {
             return new Claim(id, readBounded(claimed));
         } catch (IOException e) {
-            return new Claim(id, null);
+            // Another program lets it be renamed but not read. Put back, it is taken at a later look;
+            // otherwise it would be answered as malformed, which it is not.
+            return claimed.renameTo(request) ? null : new Claim(id, null);
         }
     }
 

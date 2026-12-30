@@ -60,6 +60,11 @@ public class AgentTestToolkitMod {
     private DamageObserver damageObserver;
 
     @Mod.EventHandler
+    public void construct(net.minecraftforge.fml.common.event.FMLConstructionEvent event) {
+        proxy.constructed();
+    }
+
+    @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         // First, so an error written from here on by a thread outside the server's says the side
         // of the process it runs in.
@@ -87,6 +92,10 @@ public class AgentTestToolkitMod {
         // always-registered handlers remove a whole class of lifecycle bug.
         damageObserver = new DamageObserver();
 
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.files.FileTicker());
+        if (event.getSide().isClient()) {
+            com.mahghuuuls.agenttesttoolkit.files.FileKeeper.drainWhenTheGameCloses();
+        }
         MinecraftForge.EVENT_BUS.register(new SessionTicker());
         // Before any world loads: Forge hands back the land a killed server held only to a mod that
         // has answered for it by then.
@@ -220,6 +229,11 @@ public class AgentTestToolkitMod {
 
         // No-op on a server. The client implementation registers its own handler.
         proxy.applyClientDefaults();
+    }
+
+    @Mod.EventHandler
+    public void loadComplete(net.minecraftforge.fml.common.event.FMLLoadCompleteEvent event) {
+        proxy.loaded();
     }
 
     @Mod.EventHandler
@@ -388,6 +402,10 @@ public class AgentTestToolkitMod {
             // The server inbox never outlives its server; opening the world to LAN may have closed it already.
             com.mahghuuuls.agenttesttoolkit.inbox.ServerInbox.close("serverStopped",
                     com.mahghuuuls.agenttesttoolkit.logging.RecordContext.Snapshot.NONE);
+            if (!net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide().isClient()) {
+                // Its last tick is over. A client goes on ticking after its world has closed.
+                com.mahghuuuls.agenttesttoolkit.files.FileKeeper.drainGame();
+            }
         }
     }
 }

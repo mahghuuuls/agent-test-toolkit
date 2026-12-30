@@ -7,6 +7,7 @@ import com.mahghuuuls.agenttesttoolkit.bundle.CommandOutcome;
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietListener;
 import com.mahghuuuls.agenttesttoolkit.bundle.QuietScope;
 import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
+import com.mahghuuuls.agenttesttoolkit.logging.FailureText;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 
 import net.minecraft.command.CommandException;
@@ -131,7 +132,19 @@ public final class CommandRunner {
             // Selector expansion failing lands here. Sending the message keeps the caller
             // informed; the key is read from the exception rather than from what was sent.
             send(sender, e.getMessage(), e.getErrorObjects());
-            return CommandOutcomes.classify(0, e.getMessage(), tolerated, command.getName(), args);
+            return CommandOutcomes.classify(0, e.getMessage(), tolerated, command.getName(), args)
+                    .withText(FailureText.of(e));
+        }
+    }
+
+    /** One failed run of a command: the key its error had, and what the chat said. */
+    private static final class Failure {
+        private final String key;
+        private final String text;
+
+        private Failure(String key, String text) {
+            this.key = key;
+            this.text = text;
         }
     }
 
@@ -142,7 +155,7 @@ public final class CommandRunner {
             throws CommandException {
         int usernameIndex = usernameIndex(command, args);
         int successes = 0;
-        String lastFailureKey = null;
+        Failure lastFailure = null;
 
         if (usernameIndex > -1) {
             List<Entity> matched =
@@ -159,37 +172,36 @@ public final class CommandRunner {
             String original = args[usernameIndex];
             for (Entity entity : matched) {
                 args[usernameIndex] = entity.getCachedUniqueIdString();
-                String key = tryExecute(sender, command, args, input);
-                if (key == null) {
+                Failure failure = tryExecute(sender, command, args, input);
+                if (failure == null) {
                     successes++;
                 } else {
-                    lastFailureKey = key;
+                    lastFailure = failure;
                 }
             }
             args[usernameIndex] = original;
         } else {
             sender.setCommandStat(CommandResultStats.Type.AFFECTED_ENTITIES, 1);
-            String key = tryExecute(sender, command, args, input);
-            if (key == null) {
+            lastFailure = tryExecute(sender, command, args, input);
+            if (lastFailure == null) {
                 successes++;
-            } else {
-                lastFailureKey = key;
             }
         }
 
         sender.setCommandStat(CommandResultStats.Type.SUCCESS_COUNT, successes);
         // The registered name, not the typed one, so an alias is judged as its command; the
         // arguments as the command saw them, with any selector restored above.
-        return CommandOutcomes.classify(successes, lastFailureKey, tolerated, command.getName(), args);
+        return CommandOutcomes.classify(successes, lastFailure == null ? null : lastFailure.key, tolerated,
+                command.getName(), args).withText(lastFailure == null ? null : lastFailure.text);
     }
 
     /**
      * Runs the command once.
      *
-     * @return null when it succeeded, otherwise the translation key describing the failure
+     * @return null when it succeeded, otherwise the failure's translation key and its text
      */
-    private String tryExecute(final ICommandSender sender, final ICommand command, final String[] args,
-                              String input) {
+    private Failure tryExecute(final ICommandSender sender, final ICommand command, final String[] args,
+                               String input) {
         try {
             if (QuietScope.isQuiet()) {
                 // A quiet run keeps vanilla feedback out of every chat for this one command and
@@ -211,16 +223,16 @@ public final class CommandRunner {
             TextComponentTranslation usage =
                     new TextComponentTranslation(e.getMessage(), e.getErrorObjects());
             send(sender, "commands.generic.usage", new Object[] {usage});
-            return "commands.generic.usage";
+            return new Failure("commands.generic.usage", FailureText.of(e));
         } catch (CommandException e) {
             send(sender, e.getMessage(), e.getErrorObjects());
-            return e.getMessage();
+            return new Failure(e.getMessage(), FailureText.of(e));
         } catch (Throwable t) {
             // Deliberately Throwable. A command from any mod can throw anything, and letting it
             // escape would take the server tick down over a diagnostic run.
             send(sender, "commands.generic.exception", new Object[0]);
             ToolkitLog.error("Command threw", input + ": " + describeThrowable(t));
-            return "commands.generic.exception";
+            return new Failure("commands.generic.exception", FailureText.of("commands.generic.exception", null));
         }
     }
 
@@ -232,14 +244,15 @@ public final class CommandRunner {
     static CommandOutcome refusedByEvent(Throwable refusal) {
         String key = refusal instanceof WrongUsageException ? "commands.generic.usage"
                 : refusal instanceof CommandException ? refusal.getMessage() : null;
-        return CommandOutcome.failure(describeThrowable(refusal), key);
+        return CommandOutcome.failure(describeThrowable(refusal), key)
+                .withText(refusal instanceof CommandException ? FailureText.of((CommandException) refusal) : null);
     }
 
     /** Sends the message and classifies in one step, for the two pre-execution refusals. */
     private CommandOutcome refuse(ICommandSender sender, String key,
                                   java.util.Collection<String> tolerated) {
         send(sender, key, new Object[0]);
-        return CommandOutcomes.classify(0, key, tolerated);
+        return CommandOutcomes.classify(0, key, tolerated).withText(FailureText.of(key, null));
     }
 
     /**

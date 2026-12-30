@@ -177,6 +177,9 @@ public final class InboxPoller {
         for (String id : files.pendingIds()) {
             InboxFiles.Claim claim = files.claim(id);
             if (claim == null) {
+                if (!files.isAlreadyClaimed(id)) {
+                    inbox.held().addLeftover(id);
+                }
                 continue;
             }
             InboxRequest request = InboxRequest.parse(claim.getId(), claim.getContent());
@@ -219,6 +222,7 @@ public final class InboxPoller {
         }
         int claimed = 0;
         List<String> pending = files.pendingIds();
+        inbox.held().keepOnly(pending);
         reportRefusedNames(inbox, context, files);
         for (String id : pending) {
             if (!rules.takeNext()) {
@@ -228,6 +232,8 @@ public final class InboxPoller {
             if (claim == null) {
                 if (files.isAlreadyClaimed(id)) {
                     reportDuplicate(inbox, context, id, files);
+                } else if (inbox.held().refused(id, System.currentTimeMillis())) {
+                    reportHeld(inbox, context, id);
                 }
                 continue;
             }
@@ -235,6 +241,11 @@ public final class InboxPoller {
             InboxRequest request = ListedCommands.apply(server,
                     InboxRequest.parse(claim.getId(), claim.getContent()));
             record(context, "claimed", request, null, inbox);
+            if (inbox.held().taken(id)) {
+                record(context, "refused", request, "placedBeforeOpen", inbox);
+                InboxResult.refused(request, "placedBeforeOpen").writeTo(files.getDirectory());
+                continue;
+            }
             if (!request.isAccepted()) {
                 record(context, "refused", request, request.getRefusal(), inbox);
                 InboxResult.refused(request, request.getRefusal()).with("detail", request.getDetail())
@@ -290,6 +301,17 @@ public final class InboxPoller {
         }
     }
 
+    /** Says once that another program has held this request for long: it still waits and has no answer. */
+    private static void reportHeld(Inbox inbox, RecordContext.Snapshot context, String id) {
+        LogRecord record = RecordContext.stamp(LogRecord.of(EventType.INBOX), context);
+        SessionStamp.apply(record);
+        record.add("action", "waiting");
+        record.add("id", id);
+        record.add("reason", HeldRequests.REASON);
+        record.add("inbox", inbox.kind());
+        ToolkitLog.write(record);
+    }
+
     /**
      * Says once per opening that a request id is already taken and will not run.
      *
@@ -325,6 +347,17 @@ public final class InboxPoller {
     /** As above, with a refusal's detail given rather than the request's own. */
     static void record(RecordContext.Snapshot context, String action, InboxRequest request,
                        String reason, Inbox inbox, String detail) {
+        record(context, action, request, reason, inbox, detail, null);
+    }
+
+    /** One about a command that failed, with its text as the chat has it. */
+    public static void recordFailed(RecordContext.Snapshot context, InboxRequest request, String reason,
+                                    String failureText, Inbox inbox) {
+        record(context, "failed", request, reason, inbox, request.getDetail(), failureText);
+    }
+
+    private static void record(RecordContext.Snapshot context, String action, InboxRequest request,
+                               String reason, Inbox inbox, String detail, String failureText) {
         LogRecord record = RecordContext.stamp(LogRecord.of(EventType.INBOX), context);
         SessionStamp.apply(record);
         record.add("action", action);
@@ -335,6 +368,7 @@ public final class InboxPoller {
         if (reason != null) {
             record.add("detail", detail);
         }
+        record.add("failureText", failureText);
         // Only where it is so, so the records of the inbox's own words read as before.
         record.add("allowedCommand", request.isListed() ? "true" : null);
         record.add("inbox", inbox.kind());

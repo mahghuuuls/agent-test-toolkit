@@ -15,6 +15,7 @@ import com.mahghuuuls.agenttesttoolkit.inbox.InboxRequest;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxRequestHandler;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxResult;
 import com.mahghuuuls.agenttesttoolkit.inbox.ReplyLines;
+import com.mahghuuuls.agenttesttoolkit.logging.FailureText;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.state.InboxOpening;
@@ -140,7 +141,7 @@ public final class InboxDispatch implements InboxRequestHandler {
             outcome = RunChannel.during(RunOrigin.INBOX, request.getId(), forRequest(isRun, sender,
                     requestName(request.getVerb(), request.getCommandLine()), dispatch));
         } catch (CommandException e) {
-            outcome = CommandOutcome.failure(e.getMessage());
+            outcome = CommandOutcome.failure(e.getMessage()).withText(FailureText.of(e));
         } finally {
             // In a finally so an exception that escapes before the run is submitted, such as
             // another mod's command event handler throwing, still withdraws the offer.
@@ -150,8 +151,12 @@ public final class InboxDispatch implements InboxRequestHandler {
         try {
             RecordContext.Snapshot context = RecordContext.snapshot(sender);
             boolean dispatched = started || outcome.succeeded();
-            InboxPoller.record(context, dispatched ? "dispatched" : "failed", request,
-                    outcome.succeeded() ? null : outcome.getDetail(), inbox);
+            if (dispatched) {
+                InboxPoller.record(context, "dispatched", request,
+                        outcome.succeeded() ? null : outcome.getDetail(), inbox);
+            } else {
+                InboxPoller.recordFailed(context, request, outcome.getDetail(), textOf(outcome), inbox);
+            }
         } catch (RuntimeException e) {
             // A started run is answered by its listener; an escape here must not let the
             // poller write a second answer.
@@ -164,7 +169,7 @@ public final class InboxDispatch implements InboxRequestHandler {
         }
         if (!outcome.succeeded()) {
             InboxResult.failed(request, InboxResult.REASON_COMMAND_FAILED)
-                    .with("detail", outcome.getDetail()).writeTo(directory);
+                    .with("detail", outcome.getDetail()).with("failureText", textOf(outcome)).writeTo(directory);
         } else if (isRun) {
             // The command reported success but no run started, as when another mod cancelled
             // the command event. Said plainly rather than left unanswered.
@@ -190,18 +195,23 @@ public final class InboxDispatch implements InboxRequestHandler {
             outcome = RunChannel.during(RunOrigin.INBOX, request.getId(), () -> ReplyCapture.during(asker, replies,
                     sender -> contained(runner, sender, request.getCommandLine())));
         } catch (CommandException e) {
-            outcome = CommandOutcome.failure(e.getMessage());
+            outcome = CommandOutcome.failure(e.getMessage()).withText(FailureText.of(e));
         }
         boolean done = outcome.succeeded();
         try {
-            InboxPoller.record(RecordContext.snapshot(asker), done ? "dispatched" : "failed", request,
-                    done ? null : outcome.getDetail(), inbox);
+            if (done) {
+                InboxPoller.record(RecordContext.snapshot(asker), "dispatched", request, null, inbox);
+            } else {
+                InboxPoller.recordFailed(RecordContext.snapshot(asker), request, outcome.getDetail(), textOf(outcome),
+                        inbox);
+            }
         } catch (RuntimeException e) {
             // The command ran: an escape here would let the poller answer that it failed.
             ToolkitLog.error("Inbox record could not be written", request.getId() + ": " + e);
         }
         (done ? InboxResult.done(request) : InboxResult.failed(request, InboxResult.REASON_COMMAND_FAILED)
-                .with("key", outcome.getFailureKey()).with("detail", outcome.getDetail()))
+                .with("key", outcome.getFailureKey()).with("detail", outcome.getDetail())
+                .with("failureText", textOf(outcome)))
                 .withLines("replies", replies.getLines()).with("repliesLeftOut", replies.getLeftOut())
                 .writeTo(inbox.directory());
     }
@@ -262,16 +272,20 @@ public final class InboxDispatch implements InboxRequestHandler {
                                        final File directory, RunChannel.Action<BundleExecution> start) {
         BundleExecution execution;
         String failure;
+        String failureText = null;
         try {
             execution = RunChannel.during(RunOrigin.INBOX, request.getId(), start);
             failure = execution == null ? "run not started" : null;
         } catch (CommandException | RuntimeException e) {
             execution = null;
             failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            failureText = e instanceof CommandException ? FailureText.of((CommandException) e) : null;
         }
         if (execution == null) {
-            InboxPoller.record(pollContext, "failed", request, failure, inbox);
-            InboxResult.failed(request, InboxResult.REASON_COMMAND_FAILED).with("detail", failure).writeTo(directory);
+            failureText = FailureText.orDetail(failureText, failure);
+            InboxPoller.recordFailed(pollContext, request, failure, failureText, inbox);
+            InboxResult.failed(request, InboxResult.REASON_COMMAND_FAILED).with("detail", failure)
+                    .with("failureText", failureText).writeTo(directory);
             return null;
         }
         execution.addCompletionListener(new BundleExecution.CompletionListener() {
@@ -329,6 +343,7 @@ public final class InboxDispatch implements InboxRequestHandler {
                 .with("durationTicks", execution.getDurationTicks())
                 .with("key", clean ? null : execution.getFirstFailureKey())
                 .with("detail", clean ? null : detail)
+                .with("failureText", clean ? null : execution.getFirstFailureText())
                 .writeTo(directory);
     }
 
@@ -360,7 +375,7 @@ public final class InboxDispatch implements InboxRequestHandler {
         try {
             outcome = action.run();
         } catch (CommandException e) {
-            outcome = CommandOutcome.failure(e.getMessage());
+            outcome = CommandOutcome.failure(e.getMessage()).withText(FailureText.of(e));
         } finally {
             QuietScope.exit();
         }
@@ -368,6 +383,11 @@ public final class InboxDispatch implements InboxRequestHandler {
             FailureLine.announce(sender, failureLine(name, outcome.getDetail()));
         }
         return outcome;
+    }
+
+    /** A failed command's text as the chat has it, or what its detail says when the chat had none. */
+    private static String textOf(CommandOutcome outcome) {
+        return FailureText.orDetail(outcome.getFailureText(), outcome.getDetail());
     }
 
     /**
@@ -423,12 +443,13 @@ public final class InboxDispatch implements InboxRequestHandler {
                 execution.isSenderLost(), discarded, execution.getFirstFailure())
                 // The step to run first, for a failure that names one, so the agent reads it here.
                 .with("detail", execution.getFirstFailureDetail())
+                .with("failureText", execution.getFirstFailureText())
                 .with("resultFile", execution.getResultFile())
                 // The key of a run cut off by its operator's death, even when an earlier step's
                 // failure is the first one.
                 .with("stopKey", BundleExecution.REASON_OPERATOR_DIED.equals(execution.getStopReason())
                         ? BundleExecution.KEY_OPERATOR_DIED : null)
-                .writeTo(directory);
+                .writeTo(directory, execution.getResultPath());
     }
 
     /**

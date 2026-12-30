@@ -67,6 +67,7 @@ class ClientStepTargetUseTest {
         final List<IMessage> sent = new ArrayList<IMessage>();
         Boolean allowed = Boolean.TRUE;
         boolean dead;
+        String version = "1.11.0";
         TeleportPending.State teleport = TeleportPending.State.NONE;
 
         @Override
@@ -81,7 +82,7 @@ class ClientStepTargetUseTest {
         @Override
         public ClientRequestGate.Facts facts(EntityPlayerMP player, String step) {
             calls.add("facts " + player.getName());
-            return new ClientRequestGate.Facts(dead, false, true, allowed, "1.11.0");
+            return new ClientRequestGate.Facts(dead, false, true, allowed, version);
         }
 
         @Override
@@ -238,6 +239,21 @@ class ClientStepTargetUseTest {
         assertTrue(record.contains("player=Bob"), record);
         assertTrue(record.contains("playerUuid=" + BOB_ID), record);
         assertTrue(record.contains("forwardedBy=Alex"), record);
+    }
+
+    @Test
+    @DisplayName("a quoted key name of several words is one name, for a client that reads it")
+    void quotedName() throws Exception {
+        CommandException refused = assertThrows(CommandException.class,
+                () -> command.execute(null, CONSOLE_LIKE, words("for Bob key \"Open Skill GUI\" press")));
+        assertEquals(ClientSubCommand.KEY_NO_CLIENT, refused.getMessage());
+        game.version = "1.16.0";
+        assertThrows(CommandException.class, () -> command.execute(null, CONSOLE_LIKE, words("for Bob key \"Open Skill GUI\" press")));
+        assertTrue(game.sent.isEmpty());
+        command.execute(null, CONSOLE_LIKE, words("for Bob key key.jump press"));
+        game.version = "1.17.0";
+        command.execute(null, CONSOLE_LIKE, words("for Bob key \"Open Skill GUI\" press"));
+        assertEquals(2, game.sent.size());
     }
 
     @Test

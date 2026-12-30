@@ -1,9 +1,13 @@
 package com.mahghuuuls.agenttesttoolkit.client;
 
+import com.mahghuuuls.agenttesttoolkit.inbox.QuotedName;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -22,6 +26,8 @@ final class KeyLookup {
     static final String REASON_AMBIGUOUS_KEY = "ambiguousKey";
     /** At most this many bindings are listed by one request. */
     static final int MAX_LISTED = 300;
+    /** At most this many names are offered for one that was not found. */
+    static final int MAX_NEAREST = 3;
 
     /** One binding, as the controls screen shows it. */
     static final class Entry {
@@ -86,6 +92,68 @@ final class KeyLookup {
             return new Found(-1, REASON_UNKNOWN_KEY);
         }
         return new Found(match, null);
+    }
+
+    /**
+     * At most {@link #MAX_NEAREST} registered names close to one that was not found, the closest
+     * first and each written as a step takes it: a name that holds the asked text, or that a few
+     * changed letters turn into it. Capitals do not count.
+     */
+    static List<String> nearest(List<Entry> entries, String name) {
+        final String asked = name.toLowerCase(Locale.ROOT);
+        final Map<String, Integer> distances = new LinkedHashMap<String, Integer>();
+        for (Entry entry : entries) {
+            if (QuotedName.read(QuotedName.write(entry.name)) == null) {
+                // A name no step can write helps nobody.
+                continue;
+            }
+            String other = entry.name.toLowerCase(Locale.ROOT);
+            int distance = distance(asked, other);
+            if (distance <= Math.max(2, asked.length() / 3) || other.contains(asked)) {
+                distances.put(entry.name, distance);
+            }
+        }
+        List<String> names = new ArrayList<String>(distances.keySet());
+        Collections.sort(names, (a, b) -> distances.get(a) - distances.get(b));
+        List<String> out = new ArrayList<String>();
+        for (String each : names.subList(0, Math.min(MAX_NEAREST, names.size()))) {
+            out.add(QuotedName.write(each));
+        }
+        return out;
+    }
+
+    /**
+     * The nearest names as one text of at most this many characters, leaving out the farthest whole
+     * names when they do not fit; null for none.
+     */
+    static String nearestText(List<Entry> entries, String name, int limit) {
+        String text = null;
+        for (String each : nearest(entries, name)) {
+            String longer = text == null ? "nearest: " + each : text + ", " + each;
+            if (longer.length() > limit) {
+                break;
+            }
+            text = longer;
+        }
+        return text;
+    }
+
+    /** How many letters must be added, removed or changed to turn one text into the other. */
+    private static int distance(String a, String b) {
+        int[] row = new int[b.length() + 1];
+        for (int j = 0; j < row.length; j++) {
+            row[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            int diagonal = row[0];
+            row[0] = i;
+            for (int j = 1; j < row.length; j++) {
+                int changed = diagonal + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1);
+                diagonal = row[j];
+                row[j] = Math.min(changed, Math.min(row[j], row[j - 1]) + 1);
+            }
+        }
+        return row[b.length()];
     }
 
     /**

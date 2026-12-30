@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.phase;
 
 import com.mahghuuuls.agenttesttoolkit.logging.Durations;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
@@ -147,7 +148,7 @@ final class Phases {
         File file = new File(directory, "phase-" + name + "-" + context.getWorldTick() + ".csv");
         try {
             Files.createDirectories(directory.toPath());
-            Files.write(file.toPath(), ticks.csv().getBytes(StandardCharsets.UTF_8));
+            FileKeeper.keep(file, ticks.csv().getBytes(StandardCharsets.UTF_8), "The phase's file could not be written");
             return file.getName();
         } catch (IOException e) {
             ToolkitLog.error("The phase's file could not be written", file.getName() + ": " + e.getMessage());

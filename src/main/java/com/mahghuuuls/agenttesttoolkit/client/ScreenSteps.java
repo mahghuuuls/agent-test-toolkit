@@ -257,14 +257,11 @@ public final class ScreenSteps {
     }
 
     /**
-     * A frame starts: the pointer, what a queued click keeps held (its Shift or modifier keys) and a
-     * hover's modifier keys are written again before the screen draws.
+     * A frame starts: the pointer is written again before the screen draws, and a hover's modifier
+     * keys go up when it lost its screen or focus.
      */
     void renderStart(Minecraft mc) {
         pointer.renderStart(mc);
-        if (click != null) {
-            click.renderStart();
-        }
         if (hover != null) {
             hover.keepKeys(mc, held.focused(), held.focusLosses());
         }

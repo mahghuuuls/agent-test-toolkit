@@ -130,6 +130,7 @@ class BundleRecorderTest {
         assertTrue(record.contains("index=1"), record);
         assertTrue(record.contains("command=bad"), record);
         assertTrue(record.contains("detail=\"no such command\""), record);
+        assertTrue(record.contains("failureText=\"no such command\""), record);
     }
 
     @Test

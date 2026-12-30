@@ -166,9 +166,8 @@ public final class HoverStep {
     }
 
     /**
-     * A client tick or a frame is about to start: the held modifier keys are written again, since
-     * the keyboard library may have refilled its state, or let go for good once the hover's screen
-     * is no longer the open one or focus was lost, by {@link HoverKeys}' rule.
+     * A client tick or a frame is about to start: the held modifier keys are let go for good once the
+     * hover's screen is no longer the open one or focus was lost, by {@link HoverKeys}' rule.
      *
      * @param focused     whether the window has its focus, and no step took it
      * @param focusLosses how many times {@code client focus lost} has run on this client
@@ -290,6 +289,7 @@ public final class HoverStep {
             fields.put("keys", keyWords);
             fields.put("keysSeen", HeldModifiers.seen());
             keys.release();
+            keys.putFields(fields);
         }
         fields.put("placed", String.valueOf(placed));
         fields.put("tooltip", seen ? "drawn" : "notObserved");

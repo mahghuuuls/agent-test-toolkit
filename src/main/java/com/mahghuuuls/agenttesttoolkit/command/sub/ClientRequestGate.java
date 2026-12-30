@@ -65,14 +65,16 @@ final class ClientRequestGate {
         final boolean forceGiven;
         /** A recording waits for players ({@code players=}), a word only a 1.16.0 client parses. */
         final boolean playersGiven;
+        /** A key's name is written in quotes, which only a 1.17.0 client reads. */
+        final boolean nameQuoted;
 
         private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
                      boolean keysGiven) {
-            this(name, kind, logout, hide, routeGiven, probeGiven, keysGiven, false, false);
+            this(name, kind, logout, hide, routeGiven, probeGiven, keysGiven, false, false, false);
         }
 
         private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
-                     boolean keysGiven, boolean forceGiven, boolean playersGiven) {
+                     boolean keysGiven, boolean forceGiven, boolean playersGiven, boolean nameQuoted) {
             this.name = name;
             this.kind = kind;
             this.logout = logout;
@@ -82,6 +84,7 @@ final class ClientRequestGate {
             this.keysGiven = keysGiven;
             this.forceGiven = forceGiven;
             this.playersGiven = playersGiven;
+            this.nameQuoted = nameQuoted;
         }
 
         static Step lifecycle(String name, boolean logout) {
@@ -105,7 +108,7 @@ final class ClientRequestGate {
         /** An input step, whose words decide the version it needs: {@code force=true} on {@code focus gained}, {@code players=} on a recording. */
         static Step inputStep(InputOptions options) {
             return new Step(options.getStep(), Kind.NEW_STEP, false, "", false, false, false, options.isForce(),
-                    options.getPlayers() > 0);
+                    options.getPlayers() > 0, options.isNameQuoted());
         }
 
         /** A step on the open screen, whose words decide the version it needs. */
@@ -203,6 +206,9 @@ final class ClientRequestGate {
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
+                if (step.nameQuoted) {
+                    return ToolkitChannel.VERSION_1_17_0;
+                }
                 if (step.playersGiven) {
                     return ToolkitChannel.VERSION_1_16_0;
                 }

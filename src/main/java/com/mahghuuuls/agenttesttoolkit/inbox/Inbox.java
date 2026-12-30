@@ -55,6 +55,8 @@ public final class Inbox {
     private final Set<String> reportedDuplicates = new HashSet<String>();
     /** File names already reported as unfit for a request during the current opening. */
     private final InboxFiles.SaidNames refusedNames = new InboxFiles.SaidNames();
+    /** The requests of this folder that another program holds. */
+    private final HeldRequests held = new HeldRequests();
 
     private Inbox(String kind, Supplier<File> folder, Supplier<InboxOpening> opening) {
         this.kind = kind;
@@ -92,9 +94,14 @@ public final class Inbox {
         return refusedNames;
     }
 
-    /** Forgets the reported duplicates and refused names, at an opening. */
+    HeldRequests held() {
+        return held;
+    }
+
+    /** Forgets the reported duplicates, refused names and held requests, at an opening. */
     void forgetReported() {
         refusedNames.clear();
+        held.clear();
         synchronized (reportedDuplicates) {
             reportedDuplicates.clear();
         }

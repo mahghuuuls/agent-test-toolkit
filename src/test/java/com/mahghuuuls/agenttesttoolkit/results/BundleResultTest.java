@@ -104,6 +104,7 @@ class BundleResultTest {
                 doc.getAsJsonArray("toleratedSteps").get(0).getAsJsonObject().get("key").getAsString());
         assertEquals("builtIn",
                 doc.getAsJsonArray("toleratedSteps").get(0).getAsJsonObject().get("source").getAsString());
+        assertTrue(doc.getAsJsonArray("toleratedSteps").get(0).getAsJsonObject().has("failureText"));
     }
 
     private static BundleExecution run(BundleDefinition definition, BundleResultCollector sink) {

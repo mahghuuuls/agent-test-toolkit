@@ -2,15 +2,11 @@ package com.mahghuuuls.agenttesttoolkit.inbox;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 import com.mahghuuuls.agenttesttoolkit.state.InboxOpening;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 
 /**
  * {@code status.json} in the inbox folder: present exactly while the inbox is open.
@@ -58,39 +54,16 @@ public final class InboxStatus {
             root.addProperty("reason", "reconnect");
             root.addProperty("resumeDeadlineMillis", opening.getSuspendedUntilMillis());
         }
-        File target = new File(directory, FILE_NAME);
-        File temporary = new File(directory, FILE_NAME + ".tmp");
-        try {
-            Files.write(temporary.toPath(),
-                    new GsonBuilder().setPrettyPrinting().create().toJson(root).getBytes(UTF8));
-            try {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (IOException | RuntimeException e) {
-            ToolkitLog.error("Inbox status could not be written", String.valueOf(e));
-            try {
-                Files.deleteIfExists(temporary.toPath());
-            } catch (IOException | RuntimeException ignored) {
-                // The error above already says the status file is missing.
-            }
-        }
+        FileKeeper.keepLatest(new File(directory, FILE_NAME),
+                new GsonBuilder().setPrettyPrinting().create().toJson(root).getBytes(UTF8),
+                "Inbox status could not be written");
     }
 
     public static void delete(File directory) {
-        if (directory == null) {
-            return;
-        }
-        File target = new File(directory, FILE_NAME);
-        if (!target.exists()) {
-            return;
-        }
-        // Retried once for a brief lock. A reader that keeps the file open defeats both tries;
-        // the stale-status cleanup at server start covers that case.
-        if (!target.delete() && !target.delete()) {
-            ToolkitLog.error("Inbox status could not be deleted", target.getName());
+        if (directory != null) {
+            // A reader that keeps the file open for longer defeats every try; the stale-status
+            // cleanup at server start covers that case.
+            FileKeeper.remove(new File(directory, FILE_NAME), "Inbox status could not be deleted");
         }
     }
 }

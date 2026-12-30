@@ -3,17 +3,15 @@ package com.mahghuuuls.agenttesttoolkit.client;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxFiles;
-import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
 
 /**
  * Keeps a note beside the command inbox, and beside the server inbox, while a single-player game is paused.
@@ -64,9 +62,9 @@ public final class PauseNote {
             root.addProperty("worldTick", mc.world.getTotalWorldTime());
             byte[] bytes = new GsonBuilder().setPrettyPrinting().create().toJson(root).getBytes(UTF8);
             for (File directory : directories(ToolkitConfigLoader.getConfigDirectory())) {
-                if (directory != null && directory.isDirectory()
-                        && !InboxFiles.writeAtomically(new File(directory, InboxFiles.PAUSE_NOTE), bytes)) {
-                    ToolkitLog.error("Pause note could not be written", directory.getPath());
+                if (directory != null && directory.isDirectory()) {
+                    FileKeeper.keepLatest(new File(directory, InboxFiles.PAUSE_NOTE), bytes,
+                            "Pause note could not be written");
                 }
             }
         }
@@ -79,13 +77,8 @@ public final class PauseNote {
 
     private static void remove() {
         for (File directory : directories(ToolkitConfigLoader.getConfigDirectory())) {
-            if (directory == null) {
-                continue;
-            }
-            try {
-                Files.deleteIfExists(new File(directory, InboxFiles.PAUSE_NOTE).toPath());
-            } catch (IOException | RuntimeException e) {
-                ToolkitLog.error("Pause note could not be removed", String.valueOf(e));
+            if (directory != null) {
+                FileKeeper.remove(new File(directory, InboxFiles.PAUSE_NOTE), "Pause note could not be removed");
             }
         }
     }

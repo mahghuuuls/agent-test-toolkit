@@ -125,16 +125,24 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         incoming.add(new Asked(request));
     }
 
-    @SubscribeEvent
-    public void onClientTick(TickEvent.ClientTickEvent event) {
-        Minecraft mc = Minecraft.getMinecraft();
+    /** Before other mods' tick, so a key or button that goes down in this tick is down for them too. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onClientTickStart(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            Minecraft mc = Minecraft.getMinecraft();
             // First: a forced focus that ends now leaves the game's focus as the holds then read it.
             forcedFocus.tickStart(mc, held.holdsAttack(mc));
             screens.tickStart(mc);
             held.tickStart(mc);
+        }
+    }
+
+    @SubscribeEvent
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
             return;
         }
+        Minecraft mc = Minecraft.getMinecraft();
         boolean worldOpen = mc.world != null && mc.player != null;
         if (inventoryOpened != null) {
             // The game opened its screen during this tick's key handling.
@@ -182,14 +190,13 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
     }
 
     /**
-     * The mouse and keyboard libraries refill their state once per frame; the held pointer and
-     * held raw keys are written again before drawing.
+     * The mouse library refills its state once per frame; the held pointer is written again before
+     * drawing.
      */
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
             screens.renderStart(Minecraft.getMinecraft());
-            held.renderStart();
         }
     }
 

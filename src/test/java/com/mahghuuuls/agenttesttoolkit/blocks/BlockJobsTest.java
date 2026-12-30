@@ -278,6 +278,30 @@ class BlockJobsTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @DisplayName("a snapshot whose file another program holds rests each tick and is saved when it is free")
+    void heldFile() throws IOException {
+        save();
+        SnapshotJob job = new SnapshotJob("s", box, world, "world|2", directory);
+        try (java.io.FileInputStream held = new java.io.FileInputStream(SnapshotFile.of(directory, "s"))) {
+            for (int tick = 0; tick < 3; tick++) {
+                long steps = 0;
+                while (job.step() == ServerJob.Step.MORE) {
+                    assertTrue(steps++ <= box.parts() + 2, "it goes on trying within one tick");
+                }
+                assertFalse(job.tickEnded(0L));
+            }
+        }
+        job.step();
+        assertTrue(job.tickEnded(0L));
+        assertNull(job.getFailureKey(), job.getFailureDetail());
+        CompareJob.Opened opened = CompareJob.open("s", directory, 1_000_000);
+        assertEquals("world|2", opened.getWorld());
+        opened.close();
+        assertEquals(1, directory.list().length);
+    }
+
+    @Test
     @DisplayName("a file of another format, or no snapshot at all, is refused with the reason")
     void otherFiles() throws IOException {
         try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(

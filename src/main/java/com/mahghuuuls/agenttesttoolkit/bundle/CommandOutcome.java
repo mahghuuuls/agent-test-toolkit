@@ -29,19 +29,22 @@ public final class CommandOutcome {
     private final String failureKey;
     /** For a tolerated failure, the detail it would have had untolerated, when that says more than its key. */
     private final String toleratedDetail;
+    /** The failure as the chat says it, also of a tolerated one; null when nothing said it. */
+    private final String failureText;
 
     private CommandOutcome(boolean succeeded, String detail, String toleratedKey, String toleratedSource) {
-        this(succeeded, detail, toleratedKey, toleratedSource, null, null);
+        this(succeeded, detail, toleratedKey, toleratedSource, null, null, null);
     }
 
     private CommandOutcome(boolean succeeded, String detail, String toleratedKey, String toleratedSource,
-                           String failureKey, String toleratedDetail) {
+                           String failureKey, String toleratedDetail, String failureText) {
         this.succeeded = succeeded;
         this.detail = detail;
         this.toleratedKey = toleratedKey;
         this.toleratedSource = toleratedSource;
         this.failureKey = failureKey;
         this.toleratedDetail = toleratedDetail;
+        this.failureText = failureText;
     }
 
     public static CommandOutcome success() {
@@ -83,7 +86,8 @@ public final class CommandOutcome {
             // The records count the two apart; an outcome that is neither would be counted as neither.
             throw new IllegalArgumentException("a tolerated outcome is built in or declared: " + source);
         }
-        return new CommandOutcome(true, note, key, source, null, key.equals(failureDetail) ? null : failureDetail);
+        return new CommandOutcome(true, note, key, source, null, key.equals(failureDetail) ? null : failureDetail,
+                null);
     }
 
     public static CommandOutcome failure(String detail) {
@@ -97,7 +101,13 @@ public final class CommandOutcome {
      * @param key the failure's key, such as the command's translation key; null when none is known
      */
     public static CommandOutcome failure(String detail, String key) {
-        return new CommandOutcome(false, detail, null, null, key, null);
+        return new CommandOutcome(false, detail, null, null, key, null, null);
+    }
+
+    /** The same outcome with the failure's text; a plain success, which has none, stays as it is. */
+    public CommandOutcome withText(String text) {
+        return text == null || succeeded && toleratedKey == null ? this
+                : new CommandOutcome(succeeded, detail, toleratedKey, toleratedSource, failureKey, toleratedDetail, text);
     }
 
     public boolean succeeded() {
@@ -122,6 +132,14 @@ public final class CommandOutcome {
     /** @return the key a failure failed with; null for a success, a tolerated failure, or a failure without one. */
     public String getFailureKey() {
         return failureKey;
+    }
+
+    /**
+     * @return the failure as a person reads it in the chat, its values filled in, also of a tolerated
+     *         one; null when nothing said it. In the game's language, so never what a decision rests on
+     */
+    public String getFailureText() {
+        return failureText;
     }
 
     /** @return why it failed, or a note about a tolerated error; null when there is nothing to say. */

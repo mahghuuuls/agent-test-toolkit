@@ -48,6 +48,7 @@ class HoverKeysTest {
         assertTrue(keys.hold(false, 0));
         for (int frame = 0; frame < 5; frame++) {
             buffer.put(Keyboard.KEY_LSHIFT, (byte) 0); // the library refills from the real keyboard
+            RawHold.writeAll();
             keys.keep(screen, false, 0);
             assertEquals(1, shiftState(), "written again at frame " + frame);
         }

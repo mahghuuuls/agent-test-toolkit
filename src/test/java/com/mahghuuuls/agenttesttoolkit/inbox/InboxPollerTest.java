@@ -10,9 +10,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.sun.nio.file.ExtendedOpenOption;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+
 import java.io.File;
+import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.OpenOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -210,6 +217,64 @@ class InboxPollerTest {
         assertEquals(1, InboxPoller.pollOnce(new InboxFiles(dir), closer, null, CONTEXT, true));
         assertEquals(1, seen.size());
         assertTrue(new File(dir, "b2.req").exists());
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    @DisplayName("a request from before the opening that was held then is refused when it is let go, and a new one with its id runs")
+    void heldLeftover(@TempDir File dir) throws Exception {
+        write(dir, "a1.req", "run written_too_early");
+        write(dir, "a2.req", "run written_too_early");
+        InboxGate.open(true, OWNER, "Dev", CONTEXT);
+        InboxFiles files = new InboxFiles(dir);
+        Recorder handler = new Recorder();
+        FileChannel first = held(dir, "a1.req", ExtendedOpenOption.NOSHARE_DELETE);
+        FileChannel second = held(dir, "a2.req", ExtendedOpenOption.NOSHARE_DELETE);
+        assertEquals(0, InboxPoller.refuseLeftovers(Inbox.COMMAND, files, CONTEXT));
+        assertEquals(0, InboxPoller.pollOnce(files, handler, null, CONTEXT, true));
+        first.close();
+        second.close();
+        assertTrue(new File(dir, "a2.req").delete());
+        InboxPoller.pollOnce(files, handler, null, CONTEXT, true);
+        assertTrue(records("refused").get(0).contains("reason=placedBeforeOpen"));
+        write(dir, "a2.req", "run placed_now");
+        InboxPoller.pollOnce(files, handler, null, CONTEXT, true);
+        assertEquals(1, handler.lines.size(), String.valueOf(handler.lines));
+        assertTrue(handler.lines.get(0).contains("placed_now"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    @DisplayName("a request that cannot be read for a moment is not answered as malformed, and runs once")
+    void unreadableForAMoment(@TempDir File dir) throws Exception {
+        InboxGate.open(true, OWNER, "Dev", CONTEXT);
+        write(dir, "a1.req", "run later");
+        InboxFiles files = new InboxFiles(dir);
+        Recorder handler = new Recorder();
+        FileChannel holder = held(dir, "a1.req", ExtendedOpenOption.NOSHARE_READ);
+        assertEquals(0, InboxPoller.pollOnce(files, handler, null, CONTEXT, true));
+        assertEquals(Arrays.asList("a1.req"), Arrays.asList(dir.list()));
+        holder.close();
+        assertEquals(1, InboxPoller.pollOnce(files, handler, null, CONTEXT, true));
+        assertEquals(0, InboxPoller.pollOnce(files, handler, null, CONTEXT, true));
+        assertEquals(1, handler.lines.size());
+    }
+
+    private static FileChannel held(File dir, String name, OpenOption denied) throws Exception {
+        return FileChannel.open(new File(dir, name).toPath(), StandardOpenOption.READ, denied);
+    }
+
+    @Test
+    @DisplayName("a request held for ten seconds is said once, and its time begins anew when it was gone")
+    void heldForLong() {
+        HeldRequests held = new HeldRequests();
+        assertFalse(held.refused("a", 1_000L));
+        assertFalse(held.refused("a", 10_999L));
+        assertTrue(held.refused("a", 11_000L));
+        assertFalse(held.refused("a", 30_000L));
+        held.keepOnly(new ArrayList<String>());
+        assertFalse(held.refused("a", 40_000L));
+        assertTrue(held.refused("a", 50_000L));
     }
 
     @Test

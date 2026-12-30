@@ -1,5 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.blocks;
 
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.Closeable;
@@ -10,7 +12,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
@@ -59,6 +60,8 @@ final class SnapshotFile {
         private final DataOutputStream out;
         private final short[] numbers;
         private int next;
+        private boolean complete;
+        private long completeSince;
 
         Writer(File target, Head head, List<String> names, short[] numbers) throws IOException {
             this.target = target;
@@ -94,6 +97,11 @@ final class SnapshotFile {
             }
         }
 
+        /** Whether only its move into place is left. */
+        boolean isComplete() {
+            return complete;
+        }
+
         /** One part; false when the file is complete and in its place. */
         boolean write() throws IOException {
             int end = Math.min(numbers.length, next + PART);
@@ -103,9 +111,22 @@ final class SnapshotFile {
             if (next < numbers.length) {
                 return true;
             }
-            out.close();
-            Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            return false;
+            long now = System.nanoTime() / 1_000_000L;
+            if (!complete) {
+                complete = true;
+                completeSince = now;
+                out.close();
+            }
+            try {
+                FileKeeper.replace(partial, target);
+                return false;
+            } catch (IOException refused) {
+                // Another program holds one of the two files: the job comes back with the next part.
+                if (now - completeSince >= FileKeeper.GIVE_UP_MILLIS) {
+                    throw refused;
+                }
+                return true;
+            }
         }
 
         /** Gives up: closes and removes what was written. After the move there is nothing to remove. */

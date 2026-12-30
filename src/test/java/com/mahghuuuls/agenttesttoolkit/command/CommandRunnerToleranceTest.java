@@ -236,6 +236,24 @@ class CommandRunnerToleranceTest {
     }
 
     @Test
+    @DisplayName("a failure keeps its key and says both of its values, also when it is tolerated or comes from a selector")
+    void failureText() throws Exception {
+        String key = "commands.generic.num.tooBig";
+        String text = "The number you have entered (99) is too big, it must be at most 64";
+        CommandOutcome failed = run(new FailingCommand("give", key, false), "give 99 64");
+        assertEquals(key, failed.getFailureKey());
+        assertEquals(key, failed.getDetail());
+        assertEquals(text, failed.getFailureText());
+        CommandOutcome tolerated = run(new FailingCommand("give", key, false), "give 99 64", Collections.singleton(key));
+        assertEquals(key, tolerated.getToleratedKey());
+        assertEquals(text, tolerated.getFailureText());
+        assertEquals("'99' is not a valid number",
+                run(new FailingCommand("give", "commands.generic.num.invalid", true), "give 99 64").getFailureText());
+        assertEquals("Unknown command. Try /help for a list of commands",
+                run(new FailingCommand("give", key, false), "take 1").getFailureText());
+    }
+
+    @Test
     @DisplayName("one slash is the chat's: a name with its own slash is found with two, and never by the game's name")
     void namesWithASlash() throws Exception {
         ICommand bigFill = new FailingCommand("/fill", "mod.fill", false);

@@ -81,7 +81,7 @@ class InboxResultTest {
     @DisplayName("a refused request's file names the outcome and reason, and no temporary file is left")
     void refusedFile(@TempDir File dir) throws Exception {
         InboxRequest request = InboxRequest.parse("a1", "gamemode creative");
-        assertTrue(InboxResult.refused(request, request.getRefusal()).writeTo(dir));
+        InboxResult.refused(request, request.getRefusal()).writeTo(dir);
 
         JsonObject doc = read(new File(dir, "a1.result.json"));
         assertEquals(1, doc.get("schemaVersion").getAsInt());
@@ -153,7 +153,7 @@ class InboxResultTest {
         BundleExecution execution = execution("one");
         BundleRecorder.recordStart(execution);
         execution.advance(new BundleRecorder());
-        execution.setResultFile("inbox_target-900.json");
+        execution.setResultFile(new File("inbox_target-900.json"));
         InboxDispatch.answerRun(InboxRequest.parse("r4", "run inbox_target"), execution, false, dir);
 
         assertEquals("inbox_target-900.json", read(new File(dir, "r4.result.json")).get("resultFile").getAsString());

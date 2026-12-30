@@ -129,7 +129,7 @@ public final class InboxRequest {
             text = text.substring(0, text.length() - 1);
         }
         String line = text.trim();
-        if (line.isEmpty() || line.length() > MAX_LINE_LENGTH || !isPrintableAscii(text)) {
+        if (line.isEmpty() || line.length() > MAX_LINE_LENGTH || !isPrintableAscii(text) && !namesAKeyInQuotes(text)) {
             return refused(id, shorten(line), null, REASON_MALFORMED);
         }
         if (line.startsWith("/")) {
@@ -138,7 +138,7 @@ public final class InboxRequest {
 
         String[] words = line.split(" +");
         String verb = words[0].toLowerCase(Locale.ROOT);
-        String[] args = Arrays.copyOfRange(words, 1, words.length);
+        String[] args = "client".equals(verb) ? QuotedName.argumentsOf(line) : Arrays.copyOfRange(words, 1, words.length);
 
         if ("devtool".equals(verb) && args.length > 0) {
             // The inbox adds the root itself; the same line without it is what was meant.
@@ -326,6 +326,15 @@ public final class InboxRequest {
             }
         }
         return true;
+    }
+
+    /** A key's registered name may have letters of any language: a mod may register a translated text. */
+    private static boolean namesAKeyInQuotes(String text) {
+        int from = text.indexOf('"');
+        int to = text.lastIndexOf('"');
+        return text.trim().toLowerCase(Locale.ROOT).startsWith("client ") && from >= 0 && to > from
+                && QuotedName.read(text.substring(from, to + 1)) != null
+                && isPrintableAscii(text.substring(0, from) + text.substring(to));
     }
 
     private static String join(String[] args) {

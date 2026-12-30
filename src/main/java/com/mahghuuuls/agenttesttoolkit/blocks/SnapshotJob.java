@@ -37,6 +37,11 @@ public final class SnapshotJob extends BlockJob {
     }
 
     @Override
+    boolean waits() {
+        return writer != null && writer.isComplete();
+    }
+
+    @Override
     void finish() {
         write(addTimes(record(EventType.BLOCK_SNAPSHOT).add("action", "saved").add("name", name)
                 .add("dimension", source.dimension()).add("box", box.toString()).add("blocks", box.volume())

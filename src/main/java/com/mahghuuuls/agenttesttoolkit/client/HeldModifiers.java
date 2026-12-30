@@ -6,9 +6,9 @@ package com.mahghuuuls.agenttesttoolkit.client;
  *
  * <p>The keys are written into the keyboard library's own key state ({@link RawKeys}), which
  * every modifier check of the game and of mods reads. LWJGL 2 refills that state from the real
- * keyboard once per frame, so a step written once would lose its keys at the next frame: the
- * owner calls {@link #rewrite} at each client tick start and each frame start, before the game
- * reads its input or draws.
+ * keyboard once per frame, so a step written once would lose its keys at the next frame:
+ * {@link RawHold} writes them again at each client tick start and each frame start, before other
+ * mods or the game read them.
  *
  * <p>{@link #release} ends the hold one of two ways. A short hold ({@link #of}) puts back what the
  * state said before it. A long one ({@link #pressing}) lets every key go up: Cleanroom's window
@@ -28,6 +28,7 @@ public final class HeldModifiers {
     private boolean[] before;
     private boolean held;
     private boolean over;
+    private RawHold hold;
 
     /** For tests: the keys held in a key state the test reads, put back as they were at the end. */
     HeldModifiers(int[] codes, RawKeys keys) {
@@ -88,16 +89,14 @@ public final class HeldModifiers {
             before[i] = state.isDown(codes[i]);
         }
         held = true;
-        rewrite();
+        hold = RawHold.start(codes, keys);
         return true;
     }
 
-    /** Writes the held keys again, as the frame or tick about to start may have refilled the state. */
-    public void rewrite() {
-        if (held) {
-            for (int code : codes) {
-                write(code, true);
-            }
+    /** What is known of the hold, into a record; nothing when it never started. See {@link RawHold#putFields}. */
+    public void putFields(java.util.Map<String, String> fields) {
+        if (hold != null) {
+            hold.putFields(fields);
         }
     }
 
@@ -111,6 +110,7 @@ public final class HeldModifiers {
         }
         held = false;
         over = true;
+        hold.end();
         for (int i = codes.length - 1; i >= 0; i--) {
             write(codes[i], !upAtEnd && before[i]);
         }

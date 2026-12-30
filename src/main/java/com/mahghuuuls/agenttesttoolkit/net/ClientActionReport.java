@@ -43,7 +43,7 @@ public final class ClientActionReport implements IMessage {
     /** A report carries at most this many extra fields; a server drops one with more. */
     public static final int MAX_FIELDS = 32;
     /** And each value at most this many characters. */
-    static final int MAX_FIELD_VALUE = 256;
+    public static final int MAX_FIELD_VALUE = 256;
     /**
      * The fields a server reads only from 1.10.0: whether the entity under the crosshair is alive,
      * and its health. A server older than that drops a whole report carrying a name it does not
@@ -97,6 +97,10 @@ public final class ClientActionReport implements IMessage {
     static final java.util.List<String> FIELDS_FROM_1_16_0 = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList("playersAsked", "playersDrawn"));
 
+    /** The fields a server reads only from 1.17.0: how long a held key read as down, and who read the keys earlier. */
+    static final java.util.List<String> FIELDS_FROM_1_17_0 = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("downTicks", "listenersBefore"));
+
     /**
      * The extra fields a client may report. Fixed, so a client can neither overwrite a field the
      * server writes itself nor fill the record with names of its own.
@@ -131,6 +135,9 @@ public final class ClientActionReport implements IMessage {
         if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_16_0)) {
             out.keySet().removeAll(FIELDS_FROM_1_16_0);
         }
+        if (!ToolkitChannel.saidAtLeast(serverVersion, ToolkitChannel.VERSION_1_17_0)) {
+            out.keySet().removeAll(FIELDS_FROM_1_17_0);
+        }
         return out;
     }
 
@@ -155,6 +162,7 @@ public final class ClientActionReport implements IMessage {
         names.addAll(FIELDS_FROM_1_14_0);
         names.addAll(FIELDS_FROM_1_15_0);
         names.addAll(FIELDS_FROM_1_16_0);
+        names.addAll(FIELDS_FROM_1_17_0);
         // A tooltip's lines, as many as the client reports; its own record has more.
         for (int i = 1; i <= 20; i++) {
             names.add("line" + i);

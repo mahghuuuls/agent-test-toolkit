@@ -33,7 +33,7 @@ class HeldModifiersTest {
         // A frame refills the buffer from the real keyboard, where nothing is pressed.
         buffer.put(Keyboard.KEY_LSHIFT, (byte) 0);
         buffer.put(Keyboard.KEY_LMENU, (byte) 0);
-        keys.rewrite();
+        RawHold.writeAll();
         assertEquals(1, buffer.get(Keyboard.KEY_LSHIFT), "written again");
         assertEquals(1, buffer.get(Keyboard.KEY_LMENU));
 
@@ -52,7 +52,7 @@ class HeldModifiersTest {
         assertEquals(1, buffer.get(Keyboard.KEY_LCONTROL));
         assertEquals(1, buffer.get(Keyboard.KEY_LMETA), "Ctrl holds the Command key too");
         keys.release();
-        keys.rewrite();
+        RawHold.writeAll();
         assertFalse(keys.hold(), "a hold that ended does not start again");
         assertEquals(0, buffer.get(Keyboard.KEY_LCONTROL));
         assertEquals(0, buffer.get(Keyboard.KEY_LMETA));
@@ -87,7 +87,7 @@ class HeldModifiersTest {
         keys.release();
         assertEquals(1, buffer.get(Keyboard.KEY_LSHIFT), "the person's own Shift is not let go");
         buffer.put(Keyboard.KEY_LSHIFT, (byte) 0);
-        keys.rewrite();
+        RawHold.writeAll();
         assertEquals(0, buffer.get(Keyboard.KEY_LSHIFT));
         assertNull(HeldModifiers.of(""));
         assertNull(HeldModifiers.of(null));

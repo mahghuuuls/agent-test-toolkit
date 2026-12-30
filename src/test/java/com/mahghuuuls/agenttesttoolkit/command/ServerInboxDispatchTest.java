@@ -193,6 +193,7 @@ class ServerInboxDispatchTest {
         String answer = new String(Files.readAllBytes(new File(ServerInbox.directory(), "s1.result.json").toPath()),
                 Charset.forName("UTF-8"));
         assertTrue(answer.contains("\"outcome\": \"failed\"") && answer.contains("requires a player sender"), answer);
+        assertTrue(answer.contains("\"failureText\": \"") && !answer.contains("\"failureText\": \"\""), answer);
         assertFalse(new File(new File(config, "inbox"), "s1.result.json").exists(), "not in the command inbox's folder");
         assertEquals(1, server.said.size(), "the failure line was said to the server: " + server.said);
         assertTrue(server.said.get(0).contains("Inbox request 'entities' failed"), server.said.get(0));
@@ -203,7 +204,7 @@ class ServerInboxDispatchTest {
             }
         }
         assertTrue(failed != null && failed.contains("operator=server") && failed.contains("inbox=server")
-                && !failed.contains("operator=Dev") && !failed.contains("operatorUuid"), String.valueOf(failed));
+                && failed.contains("failureText=") && !failed.contains("operator=Dev") && !failed.contains("operatorUuid"), String.valueOf(failed));
     }
 
     @Test

@@ -127,11 +127,6 @@ public final class InputOptions {
     /** The world's height. */
     public static final int MAX_BLOCK_Y = 255;
 
-    /**
-     * A key binding's registered name, such as {@code key.jump} or a mod's own; no spaces and no
-     * {@code =}, so it cannot be read as an option.
-     */
-    private static final Pattern BINDING = Pattern.compile("[A-Za-z0-9_.:\\-]{1,128}");
     /** A target selector with its arguments; the server resolves it, so only its shape is checked. */
     private static final Pattern SELECTOR = Pattern.compile("@[aeprs](?:\\[[A-Za-z0-9_=,.!:~+\\-]{0,120}\\])?");
     private static final Pattern UUID_TEXT = Pattern.compile(
@@ -196,9 +191,14 @@ public final class InputOptions {
         return word != null && (SELECTOR.matcher(word).matches() || UUID_TEXT.matcher(word).matches());
     }
 
-    /** Whether a word is a key binding's name as {@code key} takes one. */
+    /** Whether the step names a key whose name must be written in quotes. */
+    public boolean isNameQuoted() {
+        return (KEY.equals(step) || KEYS.equals(step)) && !name.isEmpty() && !QuotedName.isPlain(name);
+    }
+
+    /** Whether a word is a key binding's name as {@code key} takes one, plain or in quotes. */
     static boolean isBindingName(String word) {
-        return word != null && BINDING.matcher(word).matches();
+        return QuotedName.read(word) != null;
     }
 
     /**
@@ -231,10 +231,10 @@ public final class InputOptions {
     /** Reads the step's own words; the index of the first option word, or -1 when they are wrong. */
     private int readPositional(String[] words) {
         if (KEY.equals(step)) {
-            if (words.length < 3 || !BINDING.matcher(words[1]).matches()) {
+            if (words.length < 3 || !isBindingName(words[1])) {
                 return -1;
             }
-            name = words[1];
+            name = QuotedName.read(words[1]);
             mode = words[2];
             if (PRESS.equals(mode) || RELEASE.equals(mode)) {
                 return 3;
@@ -249,10 +249,10 @@ public final class InputOptions {
             if (words.length == 1) {
                 return 1;
             }
-            if (!BINDING.matcher(words[1]).matches()) {
+            if (!isBindingName(words[1])) {
                 return -1;
             }
-            name = words[1];
+            name = QuotedName.read(words[1]);
             return 2;
         }
         if (USE.equals(step) || ATTACK.equals(step) || CAMERA.equals(step)) {
@@ -464,14 +464,14 @@ public final class InputOptions {
         List<String> words = new ArrayList<String>();
         words.add(step);
         if (KEY.equals(step)) {
-            words.add(name);
+            words.add(QuotedName.write(name));
             words.add(mode);
             if (HOLD.equals(mode)) {
                 words.add(String.valueOf(ticks));
             }
         } else if (KEYS.equals(step) || POSE.equals(step)) {
             if (!name.isEmpty()) {
-                words.add(name);
+                words.add(KEYS.equals(step) ? QuotedName.write(name) : name);
             }
         } else if (HOLD_INPUT.equals(step)) {
             words.add(mode);

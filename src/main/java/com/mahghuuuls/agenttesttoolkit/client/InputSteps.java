@@ -5,6 +5,7 @@ import com.mahghuuuls.agenttesttoolkit.inbox.InputOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.net.ClientActionReport;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.settings.KeyBinding;
@@ -169,7 +170,15 @@ final class InputSteps {
     private void key(Minecraft mc, Asked asked, InputOptions options, String screen) {
         KeyLookup.Found found = KeyLookup.find(KeyBindings.entries(mc.gameSettings.keyBindings), options.getName());
         if (found.refusal != null) {
-            refuse(mc, asked, found.refusal, new LinkedHashMap<String, String>());
+            Map<String, String> fields = new LinkedHashMap<String, String>();
+            if (KeyLookup.REASON_UNKNOWN_KEY.equals(found.refusal)) {
+                String nearest = KeyLookup.nearestText(KeyBindings.entries(mc.gameSettings.keyBindings),
+                        options.getName(), ClientActionReport.MAX_FIELD_VALUE);
+                if (nearest != null) {
+                    fields.put("detail", nearest);
+                }
+            }
+            refuse(mc, asked, found.refusal, fields);
             return;
         }
         KeyBinding binding = mc.gameSettings.keyBindings[found.index];

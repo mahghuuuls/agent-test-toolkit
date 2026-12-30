@@ -39,6 +39,11 @@ abstract class BlockJob implements ServerJob {
     /** The next piece of work; false when there is none left. */
     abstract boolean work() throws IOException;
 
+    /** Whether what is left cannot go on in this tick, such as a file another program holds. */
+    boolean waits() {
+        return false;
+    }
+
     /** Writes the records of a job that did all its work; may fail the job. */
     abstract void finish() throws IOException;
 
@@ -103,7 +108,7 @@ abstract class BlockJob implements ServerJob {
                 fail(KEY_FAILED, String.valueOf(e.getMessage()));
             }
         }
-        return working && !over ? Step.MORE : Step.REST;
+        return working && !over && !waits() ? Step.MORE : Step.REST;
     }
 
     @Override

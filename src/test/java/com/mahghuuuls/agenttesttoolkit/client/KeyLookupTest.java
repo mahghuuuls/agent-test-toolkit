@@ -112,4 +112,30 @@ class KeyLookupTest {
         assertEquals(PressStages.Act.CANCEL, PressStages.beforeAdd(PressStages.Act.CANCEL, elsewhere, false),
                 "a blocked key-down stays refused for its own reason");
     }
+
+    @Test
+    @DisplayName("a name that was not found gets the nearest ones, the closest first, as a step writes them")
+    void nearest() {
+        List<KeyLookup.Entry> entries = Arrays.asList(entry("key.jump", 1), entry("Open Skill GUI", 2),
+                entry("Open Skill Tree", 3), entry("key.inventory", 4));
+        assertEquals("\"Open Skill GUI\"", KeyLookup.nearest(entries, "Open Skil GUI").get(0));
+        assertEquals(Arrays.asList("key.jump"), KeyLookup.nearest(entries, "key.Jmp"));
+        assertEquals(2, KeyLookup.nearest(entries, "open skill").size());
+        assertEquals(0, KeyLookup.nearest(entries, "somethingElse").size());
+        assertEquals(3, KeyLookup.nearest(Arrays.asList(entry("a.b1", 1), entry("a.b2", 2), entry("a.b3", 3),
+                entry("a.b4", 4)), "a.b").size());
+    }
+
+    @Test
+    @DisplayName("near names are left out whole when they do not fit a report, and one no step can write is never offered")
+    void nearestFits() {
+        String longName = new String(new char[90]).replace('\0', 'x') + " key";
+        List<KeyLookup.Entry> entries = Arrays.asList(entry(longName + "1", 1), entry(longName + "22", 2),
+                entry(longName + "333", 3), entry(longName + "\n", 4));
+        assertEquals("nearest: \"" + longName + "1\", \"" + longName + "22\"",
+                KeyLookup.nearestText(entries, longName, 256));
+        assertEquals("nearest: \"" + longName + "1\"", KeyLookup.nearestText(entries, longName, 120));
+        assertNull(KeyLookup.nearestText(entries, longName, 50));
+        assertNull(KeyLookup.nearestText(entries, "other", 256));
+    }
 }

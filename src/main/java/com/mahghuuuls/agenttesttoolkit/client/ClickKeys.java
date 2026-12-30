@@ -24,8 +24,8 @@ import java.util.function.Supplier;
  * <p>Two routes. The direct click is one call into the screen's handlers, so {@link #during}
  * holds the keys around that call only. A queued click is handled by the game when it reads its
  * mouse queue, in the tick its press went in: the keys go down just before the press
- * ({@link #press}), are written again at each tick and frame start until the release
- * ({@link #rewrite}), are read at the end of the press's tick ({@link #pressHandled}), and go up
+ * ({@link #press}), are written again at each tick and frame start until the release (by
+ * {@link RawHold}), are read at the end of the press's tick ({@link #pressHandled}), and go up
  * at the click's end ({@link #release}). A queued click that falls back to the direct route holds
  * them anew for the direct call, since each hold ends for good once released.
  *
@@ -43,6 +43,8 @@ final class ClickKeys {
     private HeldModifiers held;
     /** What the game read of the keys while it handled the click; null until read. */
     private String seen;
+    /** Held across ticks, not for one call only. */
+    private boolean queued;
 
     private ClickKeys(Object screen, Supplier<HeldModifiers> holds, Supplier<String> reader) {
         this.screen = screen;
@@ -79,6 +81,7 @@ final class ClickKeys {
     <T> T during(Callable<T> click) throws Exception {
         held = holds.get();
         seen = null;
+        queued = false;
         held.hold();
         try {
             return click.call();
@@ -93,16 +96,10 @@ final class ClickKeys {
 
     /** The queued route: the press is about to go into the queue, so the keys go down now. */
     void press() {
+        queued = true;
         if (held == null) {
             held = holds.get();
             held.hold();
-        }
-    }
-
-    /** A tick or a frame is about to start: the keys written again, as the library may have refilled its state. */
-    void rewrite() {
-        if (held != null) {
-            held.rewrite();
         }
     }
 
@@ -139,6 +136,9 @@ final class ClickKeys {
     void putSeen(Map<String, String> fields) {
         if (seen != null) {
             fields.put("keysSeen", seen);
+        }
+        if (queued && held != null) {
+            held.putFields(fields);
         }
     }
 }

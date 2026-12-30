@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.17.0
+
+### Added
+
+- **Why a command failed, in words.** Failed and tolerated commands have `failureText` in the log, in result files and in inbox answers: the text the chat shows, with its values.
+- **Keys with spaces in the name.** `client key "Open Skill GUI" press` works, also in `client keys` and `client await`. A name that is not found gets up to three near names.
+
+### Fixed
+
+- **Answers that got lost.** When another program, such as a virus scanner, held an answer, status, result, snapshot or clip file for a moment, the file was never written. The toolkit now tries again for up to 10 seconds while the game goes on, and at a normal close for up to 2 seconds.
+- **Held keys that some mods did not see.** A key held with `raw=true`, and Shift, Ctrl or Alt held by a step, read as up on standard Forge for mods that loaded before the toolkit. It is now set before other mods run. `downTicks` and `listenersBefore` in the record say how long it was down and who still ran earlier.
+
 ## 1.16.0
 
 ### Added

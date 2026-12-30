@@ -2,14 +2,10 @@ package com.mahghuuuls.agenttesttoolkit.inbox;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 
 /**
  * The answer to one claimed request: {@code <id>.result.json} beside it.
@@ -131,36 +127,19 @@ public final class InboxResult {
     }
 
     /**
-     * Writes the file. A failure to write is an {@code ERROR} record and nothing more: the
-     * request's effect has already happened and must not be reported differently because a
-     * disk was full.
-     *
-     * @return true when written
+     * Writes the file, or leaves it to be tried again while another program holds it. An answer that
+     * is lost in the end is an {@code ERROR} record and nothing more: the request's effect has
+     * already happened and must not be reported differently because a disk was full.
      */
-    public boolean writeTo(File directory) {
-        if (directory == null) {
-            return false;
-        }
-        String id = root.get("id").getAsString();
-        File target = new File(directory, id + SUFFIX);
-        File temporary = new File(directory, id + SUFFIX + ".tmp");
-        try {
-            Files.write(temporary.toPath(), render().getBytes(UTF8));
-            try {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
-            return true;
-        } catch (IOException | RuntimeException e) {
-            ToolkitLog.error("Inbox result could not be written", id + ": " + e);
-            try {
-                Files.deleteIfExists(temporary.toPath());
-            } catch (IOException | RuntimeException ignored) {
-                // The error above already says the result is missing.
-            }
-            return false;
+    public void writeTo(File directory) {
+        writeTo(directory, null);
+    }
+
+    /** The same for an answer that names a file: it does not come before that file is there. */
+    public void writeTo(File directory, File named) {
+        if (directory != null) {
+            FileKeeper.keepAfter(new File(directory, root.get("id").getAsString() + SUFFIX), render().getBytes(UTF8),
+                    "Inbox result could not be written", named);
         }
     }
 }

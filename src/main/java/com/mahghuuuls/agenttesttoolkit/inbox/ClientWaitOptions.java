@@ -360,6 +360,6 @@ public final class ClientWaitOptions {
         if (words.length == 3 && !WAIT_TICKS.matcher(words[2]).matches()) {
             return null;
         }
-        return new Await(words[1], words.length == 3 ? Integer.parseInt(words[2]) : DEFAULT_WAIT_TICKS);
+        return new Await(QuotedName.read(words[1]), words.length == 3 ? Integer.parseInt(words[2]) : DEFAULT_WAIT_TICKS);
     }
 }

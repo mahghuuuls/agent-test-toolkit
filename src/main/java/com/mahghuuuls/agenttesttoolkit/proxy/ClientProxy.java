@@ -35,6 +35,16 @@ public class ClientProxy extends CommonProxy {
     private boolean applied;
 
     @Override
+    public void constructed() {
+        com.mahghuuuls.agenttesttoolkit.client.HeldKeyListener.register();
+    }
+
+    @Override
+    public void loaded() {
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.client.HeldKeyListener.Reader());
+    }
+
+    @Override
     public void applyClientDefaults() {
         MinecraftForge.EVENT_BUS.register(this);
         if (ToolkitConfigLoader.get().isClientLeaveMouseAlone()) {

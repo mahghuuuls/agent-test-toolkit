@@ -80,6 +80,8 @@ final class HeldInputs {
         final boolean keyboard;
         final Map<String, String> fields;
         PressStages.Stage stage;
+        /** The key in the keyboard's own state, for {@code raw=true}; null before it goes down. */
+        RawHold rawHold;
 
         Input(Asked asked, KeyBinding binding, boolean raw, boolean queued, Map<String, String> fields) {
             this.asked = asked;
@@ -214,9 +216,7 @@ final class HeldInputs {
         takeKey(hold.id);
         holds.put(hold.id, hold);
         String countedOn = goDown(mc, hold, true);
-        if (raw) {
-            rawDown(hold.keyCode, true);
-        }
+        startRaw(hold);
         return countedOn;
     }
 
@@ -292,6 +292,7 @@ final class HeldInputs {
             input.stage = PressStages.after(input.stage, act, true);
             forgetUnlessReleased(input, act);
             if (input.stage == PressStages.Stage.OVER) {
+                endRaw(input);
                 if (input instanceof Press) {
                     presses.remove(input);
                 } else {
@@ -334,9 +335,7 @@ final class HeldInputs {
             return;
         }
         putTick(fields, "pressedTick", mc);
-        if (raw) {
-            rawDown(press.keyCode, true);
-        }
+        startRaw(press);
         press.countedOn = goDown(mc, press, press.setsState);
         press.expected = KeyBindings.pressCount(binding);
         if (ROUTE_EVENT.equals(route)) {
@@ -434,8 +433,8 @@ final class HeldInputs {
 
     /**
      * The start of a client tick, before the game reads its input: the turn's next step, the
-     * queued keys' and buttons' events, every key-up before any key-down, the raw keys written
-     * again, and the hand's state for the presses the game handles in this tick.
+     * queued keys' and buttons' events, every key-up before any key-down, the raw keys of queued
+     * presses down, and the hand's state for the presses the game handles in this tick.
      */
     void tickStart(Minecraft mc) {
         boolean worldOpen = mc.world != null && mc.player != null;
@@ -467,12 +466,11 @@ final class HeldInputs {
                 ((Press) input).handActive = mc.player.isHandActive();
             }
         }
-        reassertRaw();
-    }
-
-    /** The start of a frame's drawing: the raw keys written again, since the library refills them each frame. */
-    void renderStart() {
-        reassertRaw();
+        for (Press press : presses) {
+            if (press.stage == PressStages.Stage.DOWN) {
+                startRaw(press);
+            }
+        }
     }
 
     /**
@@ -559,6 +557,7 @@ final class HeldInputs {
         input.stage = PressStages.after(input.stage, done, input.queued);
         forgetUnlessReleased(input, done);
         if (input.stage == PressStages.Stage.OVER) {
+            endRaw(input);
             if (input instanceof Press) {
                 presses.remove(input);
             } else {
@@ -593,9 +592,7 @@ final class HeldInputs {
 
     /** A queued hold's key went into the queue: its {@code started} record, naming where the game counts the press when elsewhere. */
     private void started(Minecraft mc, Hold hold, String countedOn) {
-        if (hold.raw) {
-            rawDown(hold.keyCode, true);
-        }
+        startRaw(hold);
         Map<String, String> fields = new LinkedHashMap<String, String>(hold.fields);
         if (countedOn != null) {
             // Held all the same, as a real key is; its press went to another binding on the key.
@@ -686,10 +683,9 @@ final class HeldInputs {
         } else if (press.setsState && hold == null) {
             KeyBinding.setKeyBindState(press.keyCode, false);
         }
-        if (press.raw && (hold == null || !hold.raw)) {
-            rawDown(press.keyCode, false);
-        }
+        endRaw(press);
         Map<String, String> fields = new LinkedHashMap<String, String>(press.fields);
+        putRaw(press, fields);
         putTick(fields, "releasedTick", mc);
         if (press.watched) {
             int after = KeyBindings.pressCount(press.binding);
@@ -745,9 +741,7 @@ final class HeldInputs {
             holds.remove(hold.id);
             goUp(mc, hold, true);
         }
-        if (hold.raw) {
-            rawDown(hold.keyCode, false);
-        }
+        endRaw(hold);
         if (hold.heldTicks == 0 && !hold.queued) {
             // Released before the game ran a tick with it: the press counted at the start would
             // still act once on the next tick, so it is taken back.
@@ -758,6 +752,7 @@ final class HeldInputs {
         Map<String, String> fields = new LinkedHashMap<String, String>(hold.fields);
         fields.put("heldTicks", String.valueOf(hold.heldTicks));
         fields.put("released", released);
+        putRaw(hold, fields);
         if (hold.keyStep) {
             putTick(fields, "releasedTick", mc);
         }
@@ -800,22 +795,24 @@ final class HeldInputs {
         records.finish(mc, t.asked, "done", null, PlayerInput.screenName(mc.currentScreen), null, fields);
     }
 
-    private void reassertRaw() {
-        for (Hold hold : holds.values()) {
-            if (hold.raw && hold.stage == PressStages.Stage.DOWN) {
-                rawDown(hold.keyCode, true);
-            }
-        }
-        for (Press press : presses) {
-            if (press.raw && press.stage == PressStages.Stage.DOWN) {
-                rawDown(press.keyCode, true);
-            }
+    /** The key down in the keyboard's own state too, for an input that asks it and has not done it yet. */
+    private static void startRaw(Input input) {
+        if (input.raw && input.rawHold == null) {
+            input.rawHold = RawHold.start(new int[] {input.keyCode}, null);
         }
     }
 
-    /** Writes the keyboard library's own state of a key, by {@link RawKeys.Choice#write}'s rule. */
-    private static void rawDown(int keyCode, boolean down) {
-        RawKeys.Choice.write(keyCode, down);
+    /** That key up again, unless another input still holds it. */
+    private static void endRaw(Input input) {
+        if (input.rawHold != null && input.rawHold.end() && !RawHold.holds(input.keyCode)) {
+            RawKeys.Choice.write(input.keyCode, false);
+        }
+    }
+
+    private static void putRaw(Input input, Map<String, String> fields) {
+        if (input.rawHold != null) {
+            input.rawHold.putFields(fields);
+        }
     }
 
     /**

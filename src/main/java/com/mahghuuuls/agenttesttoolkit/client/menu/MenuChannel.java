@@ -10,6 +10,8 @@ import com.mahghuuuls.agenttesttoolkit.client.WorldLeave;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenClicker;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenReader;
 import com.mahghuuuls.agenttesttoolkit.config.ToolkitConfigLoader;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
+import com.mahghuuuls.agenttesttoolkit.inbox.HeldRequests;
 import com.mahghuuuls.agenttesttoolkit.inbox.InboxFiles;
 import com.mahghuuuls.agenttesttoolkit.inbox.RequestForms;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
@@ -39,13 +41,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.io.File;
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import com.mahghuuuls.agenttesttoolkit.client.screen.ScreenTargets;
 import java.util.Collections;
@@ -116,6 +115,9 @@ public final class MenuChannel {
     private WorldQuit worldQuit;
     /** Reused ids already said once this launch. */
     private final java.util.Set<String> reportedDuplicates = new java.util.HashSet<String>();
+    private static final String STATUS_FILE = "status.json";
+    /** The requests that another program holds. */
+    private final HeldRequests held = new HeldRequests();
     /** File names already said to be no request. */
     private final InboxFiles.SaidNames refusedNames = new InboxFiles.SaidNames();
 
@@ -193,7 +195,7 @@ public final class MenuChannel {
             // something untrue. A channel turned on again starts as at launch.
             lastKey = Boolean.valueOf(key);
             started = false;
-            new File(directory, "status.json").delete();
+            removeStatus(directory);
         }
         if (!key) {
             return;
@@ -225,10 +227,14 @@ public final class MenuChannel {
         started = true;
         startedAtMillis = System.currentTimeMillis();
         refusedNames.clear();
+        held.clear();
         files.ensureDirectory();
         for (String id : files.pendingIds()) {
             InboxFiles.Claim claim = files.claim(id);
             if (claim == null) {
+                if (!files.isAlreadyClaimed(id)) {
+                    held.addLeftover(id);
+                }
                 reportDuplicate(files, id);
                 continue;
             }
@@ -241,6 +247,7 @@ public final class MenuChannel {
 
     private void poll(Minecraft mc, InboxFiles files) {
         List<String> pending = files.pendingIds();
+        held.keepOnly(pending);
         reportRefusedNames(files);
         for (String id : pending) {
             if (quitting) {
@@ -250,10 +257,19 @@ public final class MenuChannel {
             InboxFiles.Claim claim = files.claim(id);
             if (claim == null) {
                 reportDuplicate(files, id);
+                if (!files.isAlreadyClaimed(id) && held.refused(id, System.currentTimeMillis())) {
+                    // It still waits and has no answer.
+                    ToolkitLog.write(LogRecord.of(EventType.MENU_STEP).add("side", "CLIENT").add("action", "waiting")
+                            .add("id", id).add("reason", HeldRequests.REASON));
+                }
                 continue;
             }
             MenuRequest request = MenuRequest.parse(claim.getId(), claim.getContent());
             record("claimed", request, null, null, null);
+            if (held.taken(id)) {
+                refuse(files, request, "placedBeforeStart");
+                continue;
+            }
             String kind = request.getStep();
             ChannelAnswer.Answer answer = ChannelAnswer.of(kind, step != null,
                     actions.isOnReconnect() || worldQuit != null, mc.world != null, isJoining(mc.currentScreen),
@@ -352,7 +368,7 @@ public final class MenuChannel {
             @Override
             public void shutdown() {
                 quitting = true;
-                new File(files.getDirectory(), "status.json").delete();
+                removeStatus(files.getDirectory());
                 mc.shutdown();
             }
         });
@@ -439,7 +455,7 @@ public final class MenuChannel {
             fields.put("leftWorld", "false");
             record("done", request, null, null, fields);
             MenuResult.done(request).with("leftWorld", "false").writeTo(files.getDirectory());
-            new File(files.getDirectory(), "status.json").delete();
+            removeStatus(files.getDirectory());
             mc.shutdown();
             return;
         }
@@ -1111,13 +1127,12 @@ public final class MenuChannel {
         status.addProperty("schemaVersion", MenuResult.SCHEMA_VERSION);
         status.addProperty("listening", true);
         status.addProperty("startedAtMillis", startedAtMillis);
-        File target = new File(directory, "status.json");
-        File temporary = new File(directory, "status.json.tmp");
-        try {
-            Files.write(temporary.toPath(), new GsonBuilder().setPrettyPrinting().create().toJson(status).getBytes(UTF8));
-            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException | RuntimeException e) {
-            ToolkitLog.error("Client request channel status could not be written", e.toString());
-        }
+        FileKeeper.keepLatest(new File(directory, STATUS_FILE),
+                new GsonBuilder().setPrettyPrinting().create().toJson(status).getBytes(UTF8),
+                "Client request channel status could not be written");
+    }
+
+    private static void removeStatus(File directory) {
+        FileKeeper.remove(new File(directory, STATUS_FILE), "Client request channel status could not be removed");
     }
 }

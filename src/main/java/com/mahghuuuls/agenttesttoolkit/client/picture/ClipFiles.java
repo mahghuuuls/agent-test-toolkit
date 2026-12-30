@@ -5,13 +5,13 @@ import com.mahghuuuls.agenttesttoolkit.clip.ClipPlan;
 import com.mahghuuuls.agenttesttoolkit.clip.ContactSheet;
 import com.mahghuuuls.agenttesttoolkit.clip.GifFile;
 import com.mahghuuuls.agenttesttoolkit.clip.Mp4File;
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
 import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -67,6 +67,12 @@ final class ClipFiles {
         }
     }
 
+    private static void writePng(BufferedImage image, OutputStream out) throws IOException {
+        if (!ImageIO.write(image, "png", out)) {
+            throw new IOException("no PNG writer");
+        }
+    }
+
     /**
      * Writes the files.
      *
@@ -109,7 +115,7 @@ final class ClipFiles {
         BufferedImage first = source.read(plan.shownAt(0));
         if (PictureOptions.CLIP_SHEET.equals(format)) {
             BufferedImage drawn = ContactSheet.draw(sheet, there, ticks, source, first.getWidth(), first.getHeight());
-            writePicture(drawn, file);
+            FileKeeper.writeWaiting(file, out -> writePng(drawn, out));
             int from = sheet * ContactSheet.PER_SHEET;
             result.frames = Math.min(ContactSheet.PER_SHEET, there.length - from);
             for (int i = from; i < from + result.frames; i++) {
@@ -123,14 +129,16 @@ final class ClipFiles {
                     : ClipPlan.videoSize(first.getWidth(), first.getHeight());
             ClipPictures pictures = new ClipPictures(plan, source, size[0], size[1]);
             if (gif) {
-                GifFile.write(file, plan, pictures, shownMillis);
+                FileKeeper.writeWaiting(file, out -> GifFile.write(out, plan, pictures, shownMillis));
             } else {
                 int[] shown = new int[plan.length()];
                 Arrays.fill(shown, shownMillis);
-                try (OutputStream out = new BufferedOutputStream(new FileOutputStream(file), 1 << 16)) {
+                FileKeeper.writeWaiting(file, unfinished -> {
+                    OutputStream out = new BufferedOutputStream(unfinished, 1 << 16);
                     Mp4File.write(out, size[0], size[1], shown,
                             place -> pictures.at(place).getRGB(0, 0, size[0], size[1], null, 0, size[0]));
-                }
+                    out.flush();
+                });
             }
             result.frames = plan.length();
             result.missing = plan.missing();

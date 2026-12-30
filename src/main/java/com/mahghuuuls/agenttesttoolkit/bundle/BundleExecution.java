@@ -1,5 +1,6 @@
 package com.mahghuuuls.agenttesttoolkit.bundle;
 
+import com.mahghuuuls.agenttesttoolkit.logging.FailureText;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.session.SessionManager;
 import com.mahghuuuls.agenttesttoolkit.state.DiagnosticSession;
@@ -87,6 +88,12 @@ public final class BundleExecution implements QuietScope.Run {
                                         String key, String source, String detail) {
         }
 
+        /** The same with the failure as the chat says it; null when nothing said it. */
+        default void onCommandTolerated(BundleExecution execution, int index, String command,
+                                        String key, String source, String detail, String failureText) {
+            onCommandTolerated(execution, index, command, key, source, detail);
+        }
+
         /**
          * Called when a command that had to fail has ended, whether it did so as declared or not;
          * a wrong ending is also reported through {@link #onCommandFailed}. A default no-op for the
@@ -100,6 +107,19 @@ public final class BundleExecution implements QuietScope.Run {
         default void onExpectedFailure(BundleExecution execution, int index, String command,
                                        ExpectedFailure expected, boolean met, boolean failed, String key,
                                        String detail) {
+        }
+
+        /** The same with the real failure as the chat says it; null when nothing said it. */
+        default void onExpectedFailure(BundleExecution execution, int index, String command,
+                                       ExpectedFailure expected, boolean met, boolean failed, String key,
+                                       String detail, String failureText) {
+            onExpectedFailure(execution, index, command, expected, met, failed, key, detail);
+        }
+
+        /** The same as below with the failure as the chat says it; null when nothing said it. */
+        default void onCommandFailed(BundleExecution execution, int index, String command, String detail,
+                                     String failureText) {
+            onCommandFailed(execution, index, command, detail);
         }
 
         /** Called only for a genuine command failure, never for a command that ran and
@@ -126,6 +146,8 @@ public final class BundleExecution implements QuietScope.Run {
     private String firstFailureDetail;
     /** The first failure's key, as the failure was recorded; null when it gave none or none failed. */
     private String firstFailureKey;
+    /** The first failure as the chat says it; null when none failed. */
+    private String firstFailureText;
 
     private final String bundleName;
     private final String hash;
@@ -208,7 +230,7 @@ public final class BundleExecution implements QuietScope.Run {
 
     /** Receives this execution's records and its end, or null when no result was asked for. */
     private ExecutionSink sink;
-    private String resultFile;
+    private java.io.File resultFile;
     private boolean stoppedEarly;
     private boolean finished;
     private boolean senderLost;
@@ -323,6 +345,7 @@ public final class BundleExecution implements QuietScope.Run {
             String childFailure = child.getFirstFailure();
             String childFailureDetail = child.getFirstFailureDetail();
             String childFailureKey = child.getFirstFailureKey();
+            String childFailureText = child.getFirstFailureText();
             // A quiet child has already shown its own failure line; a second one here would say
             // the same failure twice.
             boolean childSaidIt = child.isQuiet();
@@ -334,7 +357,7 @@ public final class BundleExecution implements QuietScope.Run {
                 String detail = !childFailed ? null : childFailureDetail != null ? childFailureDetail
                         : childFailure != null ? childFailure : "nested bundle reported failures";
                 if (!endedAsExpected(listener, position - 1, "devtool run " + childName, expected, childFailed,
-                        childFailureKey, detail) && stopOnFailure) {
+                        childFailureKey, detail, childFailureText) && stopOnFailure) {
                     stoppedEarly = true;
                     finished = true;
                     finishWith(listener);
@@ -343,9 +366,9 @@ public final class BundleExecution implements QuietScope.Run {
             } else if (childFailed) {
                 failed++;
                 noteFailure(childFailureKey, childFailure != null ? childFailure : "nested bundle reported failures",
-                        childFailureDetail);
+                        childFailureDetail, childFailureText);
                 listener.onCommandFailed(this, position - 1,
-                        "devtool run " + childName, "nested bundle reported failures");
+                        "devtool run " + childName, "nested bundle reported failures", childFailureText);
                 if (!childSaidIt) {
                     announceFailure(position - 1, "nested bundle reported failures");
                 }
@@ -388,19 +411,12 @@ public final class BundleExecution implements QuietScope.Run {
             // Told to the caller here, because the wait ended on a tick with no command running
             // and the usual red message from a failing command has nowhere to come from.
             int waited = ticksElapsed - waitStartedTick;
-            if (outcome == WaitOutcome.SATISFIED) {
-                dispatcher.report("[DevToolkit] Wait for " + kind + " satisfied after " + waited
-                        + " ticks.", false);
-            } else if (outcome == WaitOutcome.TIMED_OUT) {
-                dispatcher.report("[DevToolkit] Wait for " + kind + " timed out after " + waited
-                        + " ticks: " + withSubject(KEY_WAIT_TIMEOUT, subject), true);
-            } else if (outcome == WaitOutcome.FAILED) {
-                dispatcher.report("[DevToolkit] Wait for " + kind + " failed after " + waited
-                        + " ticks: " + failureDetail(poll), true);
-            } else {
-                dispatcher.report("[DevToolkit] Wait for " + kind + " cancelled after " + waited
-                        + " ticks (" + reason + "): " + withSubject(KEY_WAIT_CANCELLED, subject), true);
-            }
+            String said = "Wait for " + kind + (outcome == WaitOutcome.SATISFIED ? " satisfied after " + waited + " ticks."
+                    : outcome == WaitOutcome.TIMED_OUT ? " timed out after " + waited + " ticks: "
+                            + withSubject(KEY_WAIT_TIMEOUT, subject)
+                    : outcome == WaitOutcome.FAILED ? " failed after " + waited + " ticks: " + failureDetail(poll)
+                    : " cancelled after " + waited + " ticks (" + reason + "): " + withSubject(KEY_WAIT_CANCELLED, subject));
+            dispatcher.report("[DevToolkit] " + said, outcome != WaitOutcome.SATISFIED);
 
             // The next command's delay is measured from the end of the wait, not from the
             // moment the waiting command was dispatched. A wait is the completion of that
@@ -411,7 +427,7 @@ public final class BundleExecution implements QuietScope.Run {
 
             ExpectedFailure expected = commands.get(waitIndex).getExpectedFailure();
             if (outcome == WaitOutcome.SATISFIED) {
-                if (expected != null && !endedAsExpected(listener, waitIndex, command, expected, false, null, null)
+                if (expected != null && !endedAsExpected(listener, waitIndex, command, expected, false, null, null, null)
                         && stopOnFailure) {
                     stoppedEarly = true;
                     finished = true;
@@ -432,7 +448,8 @@ public final class BundleExecution implements QuietScope.Run {
                 // detail follows its key. A reader matching on the key still finds it.
                 String detail = outcome == WaitOutcome.FAILED ? failureDetail(poll) : withSubject(key, subject);
                 if (expected != null) {
-                    if (!endedAsExpected(listener, waitIndex, command, expected, true, key, detail) && stopOnFailure) {
+                    if (!endedAsExpected(listener, waitIndex, command, expected, true, key, detail, said)
+                            && stopOnFailure) {
                         stoppedEarly = true;
                         finished = true;
                         finishWith(listener);
@@ -441,11 +458,11 @@ public final class BundleExecution implements QuietScope.Run {
                 } else if (commands.get(waitIndex).getToleratedFailures().contains(key)) {
                     countTolerated(CommandOutcome.SOURCE_DECLARED);
                     listener.onCommandTolerated(this, waitIndex, command, key, CommandOutcome.SOURCE_DECLARED,
-                            beyondKey(key, detail));
+                            beyondKey(key, detail), said);
                 } else {
                     failed++;
-                    noteFailure(key, key, beyondKey(key, detail));
-                    listener.onCommandFailed(this, waitIndex, command, detail);
+                    noteFailure(key, key, beyondKey(key, detail), said);
+                    listener.onCommandFailed(this, waitIndex, command, detail, said);
                     announceFailure(waitIndex, detail);
                     if (stopOnFailure) {
                         stoppedEarly = true;
@@ -493,7 +510,7 @@ public final class BundleExecution implements QuietScope.Run {
                 }
                 if (command.getExpectedFailure() != null) {
                     if (!endedAsExpected(listener, index, command.getCommand(), command.getExpectedFailure(), true,
-                            e.getKey(), e.getDetail()) && stopOnFailure) {
+                            e.getKey(), e.getDetail(), e.getMessage()) && stopOnFailure) {
                         stoppedEarly = true;
                         break;
                     }
@@ -502,13 +519,13 @@ public final class BundleExecution implements QuietScope.Run {
                 if (command.getToleratedFailures().contains(e.getKey())) {
                     countTolerated(CommandOutcome.SOURCE_DECLARED);
                     listener.onCommandTolerated(this, index, command.getCommand(), e.getKey(),
-                            CommandOutcome.SOURCE_DECLARED, beyondKey(e.getKey(), e.getDetail()));
+                            CommandOutcome.SOURCE_DECLARED, beyondKey(e.getKey(), e.getDetail()), e.getMessage());
                     continue;
                 }
                 failed++;
                 // The record's detail carries the step to run first; the key stays the failure's.
-                noteFailure(e.getKey(), e.getKey(), e.getHint() == null ? null : e.getDetail());
-                listener.onCommandFailed(this, index, command.getCommand(), e.getDetail());
+                noteFailure(e.getKey(), e.getKey(), e.getHint() == null ? null : e.getDetail(), e.getMessage());
+                listener.onCommandFailed(this, index, command.getCommand(), e.getDetail(), e.getMessage());
                 announceFailure(index, e.getKey());
                 if (stopOnFailure) {
                     stoppedEarly = true;
@@ -558,7 +575,8 @@ public final class BundleExecution implements QuietScope.Run {
                 String key = outcome == null ? null : forgiven ? outcome.getToleratedKey() : outcome.getFailureKey();
                 String detail = outcome == null ? null : !forgiven ? outcome.getDetail()
                         : outcome.getToleratedDetail() != null ? outcome.getToleratedDetail() : key;
-                if (!endedAsExpected(listener, index, text, command.getExpectedFailure(), failedStep, key, detail)
+                if (!endedAsExpected(listener, index, text, command.getExpectedFailure(), failedStep, key, detail,
+                        outcome == null ? null : outcome.getFailureText())
                         && stopOnFailure) {
                     stoppedEarly = true;
                     break;
@@ -570,14 +588,14 @@ public final class BundleExecution implements QuietScope.Run {
                 if (outcome != null && outcome.getToleratedKey() != null) {
                     countTolerated(outcome.getToleratedSource());
                     listener.onCommandTolerated(this, index, text, outcome.getToleratedKey(),
-                            outcome.getToleratedSource(), outcome.getToleratedDetail());
+                            outcome.getToleratedSource(), outcome.getToleratedDetail(), outcome.getFailureText());
                 }
                 continue;
             }
 
             failed++;
-            noteFailure(outcome.getFailureKey(), outcome.getDetail(), null);
-            listener.onCommandFailed(this, index, text, outcome.getDetail());
+            noteFailure(outcome.getFailureKey(), outcome.getDetail(), null, outcome.getFailureText());
+            listener.onCommandFailed(this, index, text, outcome.getDetail(), outcome.getFailureText());
             announceFailure(index, outcome.getDetail());
 
             if (stopOnFailure) {
@@ -617,7 +635,7 @@ public final class BundleExecution implements QuietScope.Run {
             senderLost = true;
         } else {
             failed++;
-            noteFailure(KEY_OPERATOR_DIED, KEY_OPERATOR_DIED, null);
+            noteFailure(KEY_OPERATOR_DIED, KEY_OPERATOR_DIED, null, null);
             announceFailure(getLastDispatchedIndex(), KEY_OPERATOR_DIED);
         }
         stoppedEarly = true;
@@ -650,19 +668,19 @@ public final class BundleExecution implements QuietScope.Run {
      * @return whether the step ended as declared; if not, the caller applies the stop rule
      */
     private boolean endedAsExpected(Listener listener, int index, String command, ExpectedFailure expected,
-                                    boolean failedStep, String key, String detail) {
+                                    boolean failedStep, String key, String detail, String failureText) {
         boolean met = failedStep && expected.matches(key, detail);
-        listener.onExpectedFailure(this, index, command, expected, met, failedStep, key, detail);
+        listener.onExpectedFailure(this, index, command, expected, met, failedStep, key, detail, failureText);
         if (met) {
             return true;
         }
         String why = KEY_NOT_AS_EXPECTED + ": expected the failure with " + expected.getBy() + " '"
                 + expected.getText() + "', " + (failedStep ? "got '" + detail + "'" : "but the command succeeded");
         failed++;
-        noteFailure(KEY_NOT_AS_EXPECTED, KEY_NOT_AS_EXPECTED, why);
+        noteFailure(KEY_NOT_AS_EXPECTED, KEY_NOT_AS_EXPECTED, why, why);
         // The game says nothing in chat about a command that worked, nor that a failure was the wrong one.
         dispatcher.report("[DevToolkit] " + why, true);
-        listener.onCommandFailed(this, index, command, why);
+        listener.onCommandFailed(this, index, command, why, why);
         announceFailure(index, why);
         return false;
     }
@@ -710,11 +728,12 @@ public final class BundleExecution implements QuietScope.Run {
     }
 
     /** @param key the failure's key, kept as data; null when it gave none */
-    private void noteFailure(String key, String detail, String fullDetail) {
+    private void noteFailure(String key, String detail, String fullDetail, String failureText) {
         if (firstFailure == null) {
             firstFailure = detail;
             firstFailureDetail = fullDetail;
             firstFailureKey = key;
+            firstFailureText = FailureText.orDetail(failureText, fullDetail != null ? fullDetail : detail);
         }
     }
 
@@ -739,6 +758,11 @@ public final class BundleExecution implements QuietScope.Run {
      */
     public String getFirstFailureKey() {
         return firstFailureKey;
+    }
+
+    /** The first failure as a person reads it in the chat, its values filled in. Null when none failed. */
+    public String getFirstFailureText() {
+        return firstFailureText;
     }
 
     /** Registers a listener told once when this execution ends. */
@@ -1068,13 +1092,18 @@ public final class BundleExecution implements QuietScope.Run {
         return chatSuppressed;
     }
 
-    /** Set by the result sink once it has written the run's result file; the file name only. */
-    public void setResultFile(String resultFile) {
+    /** Set by the result sink once it has given the run's result file to be written; null when it has none. */
+    public void setResultFile(java.io.File resultFile) {
         this.resultFile = resultFile;
     }
 
     /** @return the name of the result file this run wrote, or null when it wrote none. */
     public String getResultFile() {
+        return resultFile == null ? null : resultFile.getName();
+    }
+
+    /** @return the result file itself, which may still wait for another program to let go of it; or null. */
+    public java.io.File getResultPath() {
         return resultFile;
     }
 

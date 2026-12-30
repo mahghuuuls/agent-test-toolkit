@@ -3,10 +3,11 @@ package com.mahghuuuls.agenttesttoolkit.blocks;
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 
+import com.mahghuuuls.agenttesttoolkit.files.FileKeeper;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 
 /** Counts every block of a box by name; chunks that are not loaded are left out and counted as such. */
@@ -115,10 +116,10 @@ public final class CountJob extends BlockJob {
         String name = "blocks-" + source.dimension() + "-" + box.x1 + "_" + box.y1 + "_" + box.z1 + "-" + source.worldTick();
         File file = new File(directory, name + ".csv");
         // Two counts from the same corner can end in one tick.
-        for (int next = 2; file.exists(); next++) {
+        for (int next = 2; file.exists() || FileKeeper.isWaiting(file); next++) {
             file = new File(directory, name + "-" + next + ".csv");
         }
-        Files.write(file.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
+        FileKeeper.keep(file, text.toString().getBytes(StandardCharsets.UTF_8), "The count's file could not be written");
         return file;
     }
 }

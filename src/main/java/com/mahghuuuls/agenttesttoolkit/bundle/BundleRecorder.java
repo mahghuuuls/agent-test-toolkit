@@ -1,6 +1,7 @@
 package com.mahghuuuls.agenttesttoolkit.bundle;
 
 import com.mahghuuuls.agenttesttoolkit.logging.EventType;
+import com.mahghuuuls.agenttesttoolkit.logging.FailureText;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
@@ -177,7 +178,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
      */
     @Override
     public void onCommandTolerated(BundleExecution execution, int index, String command,
-                                   String key, String source, String detail) {
+                                   String key, String source, String detail, String failureText) {
         LogRecord record = RecordContext.stamp(
                 LogRecord.of(EventType.TOLERATED), execution.getContext());
         SessionStamp.apply(record);
@@ -191,6 +192,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
         record.add("source", source);
         // Why it failed, such as the reason a client step was refused: the key alone does not say.
         record.add("detail", detail);
+        record.add("failureText", FailureText.orDetail(failureText, detail != null ? detail : key));
         ToolkitLog.write(record);
     }
 
@@ -200,7 +202,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
      */
     @Override
     public void onExpectedFailure(BundleExecution execution, int index, String command, ExpectedFailure expected,
-                                  boolean met, boolean failed, String key, String detail) {
+                                  boolean met, boolean failed, String key, String detail, String failureText) {
         LogRecord record = RecordContext.stamp(
                 LogRecord.of(EventType.ASSERT), execution.getContext());
         SessionStamp.apply(record);
@@ -214,6 +216,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
         record.add("observed", failed ? "failed" : "succeeded");
         record.add("key", key);
         record.add(failed ? "detail" : "note", detail);
+        record.add("failureText", failed ? FailureText.orDetail(failureText, detail) : null);
         record.add("outcome", met ? "pass" : "fail");
         ToolkitLog.write(record);
     }
@@ -221,6 +224,12 @@ public final class BundleRecorder implements BundleExecution.Listener {
     @Override
     public void onCommandFailed(BundleExecution execution, int index, String command,
                                 String detail) {
+        onCommandFailed(execution, index, command, detail, null);
+    }
+
+    @Override
+    public void onCommandFailed(BundleExecution execution, int index, String command,
+                                String detail, String failureText) {
         // The bundle, the command text, and the position must all be identifiable from the
         // record alone. A bundle can contain the same command twice, so the index is not
         // redundant with the text.
@@ -233,6 +242,7 @@ public final class BundleRecorder implements BundleExecution.Listener {
         record.add("index", index);
         record.add("command", command);
         record.add("detail", detail);
+        record.add("failureText", FailureText.orDetail(failureText, detail));
         ToolkitLog.write(record);
     }
 

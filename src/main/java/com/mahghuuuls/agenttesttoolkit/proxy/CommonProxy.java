@@ -19,6 +19,14 @@ package com.mahghuuuls.agenttesttoolkit.proxy;
  */
 public class CommonProxy {
 
+    /** Called while the mod is constructed, before most other mods. Does nothing on a server. */
+    public void constructed() {
+    }
+
+    /** Every mod has loaded and registered its listeners. */
+    public void loaded() {
+    }
+
     /** Called from mod initialization. Does nothing on a server; on a client, also installs the screenshot taker. */
     public void applyClientDefaults() {
     }

@@ -154,13 +154,13 @@ class ClickKeysTest {
         ClickKeys keys = keys("shift");
         keys.pressHandled();
         assertNull(seenField(keys).get("keysSeen"), "nothing read before the press");
-        keys.rewrite();
+        RawHold.writeAll();
         assertFalse(down(Keyboard.KEY_LSHIFT), "nothing written before the press");
 
         keys.press();
         assertTrue(down(Keyboard.KEY_LSHIFT));
         buffer.put(Keyboard.KEY_LSHIFT, (byte) 0);
-        keys.rewrite();
+        RawHold.writeAll();
         assertTrue(down(Keyboard.KEY_LSHIFT), "written again after the library refilled its state");
         keys.pressHandled();
         buffer.put(Keyboard.KEY_LSHIFT, (byte) 0);
@@ -169,7 +169,7 @@ class ClickKeysTest {
 
         keys.release();
         assertFalse(down(Keyboard.KEY_LSHIFT));
-        keys.rewrite();
+        RawHold.writeAll();
         assertFalse(down(Keyboard.KEY_LSHIFT), "a released hold writes nothing again");
     }
 
@@ -185,7 +185,7 @@ class ClickKeysTest {
         keys.screenOpening(new Object());
         assertFalse(down(Keyboard.KEY_LMENU), "up before the new screen reads a key");
         assertEquals("alt", seenField(keys).get("keysSeen"), "read before they went up");
-        keys.rewrite();
+        RawHold.writeAll();
         assertFalse(down(Keyboard.KEY_LMENU));
     }
 
