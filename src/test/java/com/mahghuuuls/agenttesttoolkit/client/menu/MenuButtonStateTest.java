@@ -27,10 +27,10 @@ class MenuButtonStateTest {
         fields.put("visible", "false");
         fields.put("enabled", "false");
         fields.put("showing", "x");
-        Map<String, String> state = MenuChannel.buttonState("noButton", fields);
+        Map<String, String> state = MenuChannel.refusedState("noButton", fields);
         assertEquals("{present=true, visible=false, enabled=false, matches=1}", state.toString());
-        assertTrue(MenuChannel.buttonState("noButton", new LinkedHashMap<String, String>()).isEmpty());
-        assertTrue(MenuChannel.buttonState("buttonDisabled", fields).isEmpty(), "only a noButton refusal carries the state");
+        assertTrue(MenuChannel.refusedState("noButton", new LinkedHashMap<String, String>()).isEmpty());
+        assertTrue(MenuChannel.refusedState("buttonDisabled", fields).isEmpty(), "only a noButton refusal carries the state");
     }
 
     @Test
@@ -55,5 +55,16 @@ class MenuButtonStateTest {
         String plain = new String(Files.readAllBytes(new File(dir, "b2" + MenuResult.SUFFIX).toPath()),
                 Charset.forName("UTF-8"));
         assertFalse(plain.contains("present"), plain);
+    }
+
+    @Test
+    @DisplayName("a slot by its item says how many there were, which its list of the first ones does not")
+    void slots() {
+        Map<String, String> fields = new LinkedHashMap<String, String>();
+        fields.put("matches", "20");
+        fields.put("detail", "slots:1,2");
+        assertEquals("{matches=20}", MenuChannel.refusedState("severalSlots", fields).toString());
+        assertEquals("{matches=20}", MenuChannel.refusedState("itemNotFound", fields).toString());
+        assertTrue(MenuChannel.refusedState("noSlot", fields).isEmpty());
     }
 }

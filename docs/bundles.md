@@ -86,7 +86,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.tour.active` | From 1.16.0, a `tour`, `hold`, `hold release`, `ride mount`, `client look` or `client face` for a player who is on a tour |
 | `devtool.tour.playerRequired` | From 1.16.0, the console or the server's inbox asked a `tour` without `player=` |
 | `devtool.walk.incomplete` | From 1.17.0, a `walk start ... wait=done` ended by something else than the person's own key; the detail says `endedBy` |
-| `devtool.walk.active` | From 1.17.0, a `walk start`, `tour`, `hold` or `hold release` for a player who is on a walk |
+| `devtool.walk.active` | From 1.17.0, a `walk start`, `tour` or `hold` for a player who is on a walk |
 | `devtool.walk.noPlaces` | From 1.17.0, a `walk start` for a label without a `walk add`; a start takes the places, and a session's stop forgets them |
 | `devtool.walk.full` | From 1.17.0, a `walk add` for a label that has 64 places |
 | `devtool.walk.playerRequired` | From 1.17.0, the console or the server's inbox asked a `walk` without `player=` |
@@ -144,7 +144,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.blocks.tooLarge` | From 1.16.0, a box of more than 16,777,216 blocks, or a count of more than 4,096 chunks |
 | `devtool.blocks.failed` | From 1.16.0, a snapshot's file could not be read or written, or the work was stopped |
 | `devtool.dimension.unknown` | From 1.12.0, `dimension move` names no registered dimension |
-| `devtool.dimension.same` | From 1.12.0, the player is already in that dimension |
+| `devtool.dimension.same` | From 1.12.0, the player is already in that dimension. From 1.17.0 not with `same=teleport` |
 | `devtool.dimension.riding` | From 1.12.0, the player rides something or is ridden |
 | `devtool.dimension.dead` | From 1.12.0, the player is dead |
 | `devtool.dimension.positionRequired` | From 1.12.0, a dimension other than 0, the End included, asked without a position |
@@ -221,7 +221,7 @@ So during these waits the server checks once a second the arena's chunks, or wit
 
 ## Waits
 
-A bundle can pause until something is true. `devtool await chunks x1 z1 x2 z2 [timeoutTicks]` pauses the bundle until every chunk touching that rectangle, in the caller's current dimension, is loaded. It never loads or generates a chunk; it only looks. A region nobody is near never becomes ready, and the timeout is what catches that.
+A bundle can pause until something is true. `devtool await chunks x1 z1 x2 z2 [timeoutTicks]` pauses the bundle until every chunk touching that rectangle, in the caller's current dimension, is loaded. It never loads or generates a chunk; it only looks. A region nobody is near never becomes ready, and the timeout is what catches that. From 1.17.0 a timeout says `cause=beyondViewDistance` and `reach=<chunks>`, in its record and its text, when a missing chunk is farther from every player than the server sends land (one chunk less with `populated`): more time does not help, so move a player nearer or use `land hold`.
 
 ```json
 "tp @p 1000 70 1000",

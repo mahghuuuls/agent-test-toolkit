@@ -3,6 +3,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 import com.mahghuuuls.agenttesttoolkit.blocks.BlockBox;
 import com.mahghuuuls.agenttesttoolkit.blocks.BlockFilter;
 import com.mahghuuuls.agenttesttoolkit.blocks.CompareJob;
+import com.mahghuuuls.agenttesttoolkit.blocks.CountFilter;
 import com.mahghuuuls.agenttesttoolkit.blocks.CountJob;
 import com.mahghuuuls.agenttesttoolkit.blocks.GameBlocks;
 import com.mahghuuuls.agenttesttoolkit.blocks.Snapshots;
@@ -52,6 +53,7 @@ public final class BlocksSubCommand implements SubCommand {
 
     static final long MAX_BLOCKS = 16_777_216L;
     static final int MAX_COUNT_CHUNKS = 4_096;
+    static final int MAX_PLACES = 64;
     static final int MAX_LISTED = 1_024;
     static final int DEFAULT_LISTED = 16;
     /** Ten minutes: far longer than the largest box takes, so only a server that stands still meets it. */
@@ -73,7 +75,8 @@ public final class BlocksSubCommand implements SubCommand {
     public String getUsage() {
         return "blocks snapshot <name> " + BOX
                 + " | blocks compare <name> [from=<block>] [to=<block>] [limit=<0-" + MAX_LISTED + ">] [expect=<n>]"
-                + " | blocks forget <name> | blocks count " + BOX + " [states=true]"
+                + " | blocks forget <name> | blocks count " + BOX
+                + " [states=true] [block=<block>] [blockLight=<min>-<max>] [skyLight=<min>-<max>] [positions=<0-" + MAX_PLACES + ">]"
                 + " | blocks update <block> " + BOX;
     }
 
@@ -90,6 +93,8 @@ public final class BlocksSubCommand implements SubCommand {
         Integer dimension;
         boolean byState;
         BlockFilter block;
+        CountFilter only;
+        int places;
         CompareJob.Request compare;
 
         Request(String word) {
@@ -107,13 +112,18 @@ public final class BlocksSubCommand implements SubCommand {
             request.name = OptionWords.name(plain.get(0));
             box(request, words, plain.subList(1, 7));
         } else if ("count".equals(request.word)) {
-            OptionWords words = new OptionWords(rest, getUsage(), StepDimension.OPTION, "states");
+            OptionWords words = new OptionWords(rest, getUsage(), StepDimension.OPTION, "states", "block",
+                    "blockLight", "skyLight", "positions");
             box(request, words, words.plain(6));
             String states = words.text("states");
             if (states != null && !"true".equals(states) && !"false".equals(states)) {
                 throw words.wrong();
             }
             request.byState = "true".equals(states);
+            request.only = new CountFilter(filter(words, words.text("block")), range(words, "blockLight"),
+                    range(words, "skyLight"));
+            Integer places = words.number("positions", 0, MAX_PLACES);
+            request.places = places == null ? 0 : places;
             if (request.box.chunks() > MAX_COUNT_CHUNKS) {
                 throw tooLarge(request.box.chunks() + " chunks, at most " + MAX_COUNT_CHUNKS);
             }
@@ -148,6 +158,15 @@ public final class BlocksSubCommand implements SubCommand {
             throw words.wrong();
         }
         return filter;
+    }
+
+    private static CountFilter.Range range(OptionWords words, String option) throws CommandException {
+        String word = words.text(option);
+        CountFilter.Range range = word == null ? null : CountFilter.Range.parse(word);
+        if (word != null && range == null) {
+            throw words.wrong();
+        }
+        return range;
     }
 
     private static void box(Request request, OptionWords words, List<String> corners) throws CommandException {
@@ -205,7 +224,10 @@ public final class BlocksSubCommand implements SubCommand {
     private static ServerJob onBox(ICommandSender sender, Request request) throws CommandException {
         GameBlocks source = new GameBlocks(StepDimension.loaded(StepDimension.id(sender, request.dimension)));
         if ("count".equals(request.word)) {
-            return new CountJob(request.box, source, request.byState, directory("results"));
+            if (request.only.getBlock() != null) {
+                requireBlock(request.only.getBlock());
+            }
+            return new CountJob(request.box, source, request.byState, directory("results"), request.only, request.places);
         }
         if ("update".equals(request.word)) {
             requireBlock(request.block);

@@ -42,7 +42,8 @@ public final class RequestForms {
         forms.put("find", "find block <block> [<property=value,...>] <x1> <y1> <z1> <x2> <y2> <z2> [limit <n>]");
         forms.put("blocks", "blocks snapshot <name> <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>]"
                 + ", or blocks compare <name> [from=<block>] [to=<block>] [limit=<0-1024>] [expect=<n>]"
-                + ", or blocks count <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>] [states=true]"
+                + ", or blocks count <x1> <y1> <z1> <x2> <y2> <z2> [dimension=<id>] [states=true] [block=<block>]"
+                + " [blockLight=<min>-<max>] [skyLight=<min>-<max>] [positions=<0-64>]"
                 + ", or blocks forget <name>");
         forms.put("phase", "phase <start|stop> <name>");
         forms.put("item", "item snapshot <name> [player], or item compare <name> [player] [expect=same|changed]");
@@ -72,7 +73,7 @@ public final class RequestForms {
         forms.put("hold", "hold use|attack <ticks 1-1200> [keepHold=true]");
         forms.put("drop", "drop [all]");
         forms.put("inventory", "inventory");
-        forms.put("tooltip", "tooltip <0-40> [advanced] [shift] [ctrl] [alt] [showTicks=<n>], or tooltip container <slot>");
+        forms.put("tooltip", "tooltip <0-40> [advanced] [shift] [ctrl] [alt] [showTicks=<n>], or tooltip container <slot>|item=<id>[:<damage>] [in=container|player] [nth=<n>]");
         forms.put("key", "key <binding> press|hold <ticks>|release [raw=true] [keepHold=true]");
         forms.put("keys", "keys [prefix]");
         forms.put("look", "look <yaw> <pitch> [over=<0-200>]");
@@ -86,7 +87,7 @@ public final class RequestForms {
         forms.put("body", "body <yaw> [of=<player>]");
         forms.put("distance", "distance <2-32>, or distance reset");
         forms.put("screen", "screen");
-        forms.put("click", "click slot <n> [left|right|shift|key=<1-9>], or click button <id>|label=<text>, "
+        forms.put("click", "click slot <n>|item=<id>[:<damage>] [in=container|player] [nth=<n>] [left|right|shift|key=<1-9>], or click button <id>|label=<text>, "
                 + "or click at <x> <y> [left|right]; each with [route=queue|direct] [expect=<screen class>]");
         forms.put("scroll", "scroll <amount>");
         forms.put("hover", "hover <x> <y> [shift] [ctrl] [alt] [ticks=<1-200>] [item=<item id>|none] [probe=true] "

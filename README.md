@@ -16,7 +16,7 @@ The toolkit sets the world up, takes player input such as a key, a click, a turn
 | Parsing the log | [docs/logging.md](docs/logging.md) |
 | Deciding whether to install it | [MOD-PAGE.md](MOD-PAGE.md) |
 
-`AGENTS.md` is the one that matters most, and it is deliberately self-contained: an AI assistant pointed at that file alone has the whole command surface, the bundle format, all 107 record types, and twenty-one worked examples of testing a freshly implemented feature, one of them run entirely through the command inbox, one with a reconnect in the middle, and one a whole launch from the title screen to the game closing, with nobody typing. The `docs/` pages are the same material written for a person.
+`AGENTS.md` is the one that matters most, and it is deliberately self-contained: an AI assistant pointed at that file alone has the whole command surface, the bundle format, all 108 record types, and twenty-one worked examples of testing a freshly implemented feature, one of them run entirely through the command inbox, one with a reconnect in the middle, and one a whole launch from the title screen to the game closing, with nobody typing. The `docs/` pages are the same material written for a person.
 
 It also covers the traps that waste a test run: why an absent record is ambiguous, why `entity_spawn` floods, and why `latest.log` may not be the file you think it is.
 
@@ -142,7 +142,7 @@ Inspection only observes. A position whose chunk is not loaded is refused, or fo
 /devtool item snapshot sword
 ```
 
-All from 1.16.0. `land hold` needs a test session and keeps an area loaded and working without a player, within Forge's own limits, and `land watch` says whether tested land unloaded. `blocks` remembers a box and says what changed, counts an area, or gives each block of one kind one update, so generated lava starts to flow if it can. `phase start` and `phase stop` measure every server tick between them. `item snapshot` and `item compare` say whether anything saved of the items in both hands changed, and name the first difference. The inbox takes these too, except `land` and `blocks update`.
+All from 1.16.0. `land hold` needs a test session and keeps an area loaded and working without a player, within Forge's own limits, and `land watch` says whether tested land unloaded. `blocks` remembers a box and says what changed, counts an area, or gives each block of one kind one update, so generated lava starts to flow if it can. `phase start` and `phase stop` measure every server tick between them. `item snapshot` and `item compare` say whether anything saved of the items in both hands changed, and name the first difference. From 1.17.0 `blocks count` also counts by light, for example dark lava, and lists the places. The inbox takes these too, except `land` and `blocks update`.
 
 ### Saves and screenshots
 
@@ -179,6 +179,24 @@ From 1.16.0 `devtool tour` takes one picture from each of up to 64 places and br
 ```
 
 Every picture's record says how much land the client had, and `land=<x>,<z>[,<x2>,<z2>]` on a screenshot takes the picture only when that land is there and drawn.
+
+### Your eyes: a tour you answer, and the "look at this" key
+
+Some things only a person can judge. Both are from 1.17.0, and both need the toolkit on your own client.
+
+**A tour.** The AI assistant lists up to 64 places with a question each, for example "Does this look like ribs?". A panel says how many there are, and nothing moves you before you press the start key. At each place you can walk, fly and look around as long as you want. Then you press:
+
+| Key | What it does |
+| --- | --- |
+| Up arrow | Good. You go to the next place |
+| Down arrow | Looks wrong. It saves a picture. Type a note if you want, then press Enter to go on |
+| Right arrow | Go on without an answer |
+| Left arrow | Go back, for example to change an answer |
+| End | Stop the tour |
+
+When a key binding of your game already has one of these keys, the tour uses the number pad: 8, 2, 6, 4, and 5 to stop. The panel always shows the keys that count. At the end you are back where you were. A place without an answer stays "not answered"; the toolkit never answers for you. It does not protect you from monsters either, so do the tour in creative or on peaceful.
+
+**The "look at this" key.** You see a hole in a roof. Press F9: it saves a picture without the HUD and writes the exact place and the block you look at into the log. Then tell the assistant "look at my mark". F9 works at once in a test game with `B:requestChannel=true` under `client`. In your other games the key is empty until you set "Look at this" under Controls, "Agent Test Toolkit". A key that something else uses is never taken.
 
 ### Client actions
 
@@ -260,7 +278,7 @@ Put a mark before each step you ask a human to perform. Then a missing record me
 
 ## Configuration
 
-`config/devtool/devtool.cfg`. Arena defaults and construction block, the NBT truncation limit, whether a bundle runs when an operator joins, whether spawn logging includes dropped items (from 1.12.0 also for removals and cancelled joins), whether removal logging includes chunk unloads (from 1.12.0), whether the command inbox may be opened, whether a dedicated server opens its server inbox (`inbox.serverInbox`, from 1.12.0) or a single-player world does (`inbox.serverInboxSinglePlayer`, from 1.14.0), whether it opens by itself at your own join, how long it waits for you across a reconnect, and which commands of other mods it may run (`inbox.allowedCommands`, from 1.16.0), whether your client allows client actions, whether it reads client request channel requests, and optional client defaults: brightness, music, master, weather, hostile, friendly and ambient volume, keeping the game running when its window loses focus, and dismissing the tutorial's hints; whether a development dedicated server gives you operator rights at your own join from the same game folder, whether your client hides the chat history (from 1.10.0; the "Toggle chat history" key, unbound by default, switches it while the game runs), whether your client records Forge's HUD heights (`client.hudHeights`, from 1.12.0), and whether the game leaves your mouse alone while a test runs (`client.leaveMouseAlone`, from 1.15.0).
+`config/devtool/devtool.cfg`. Arena defaults and construction block, the NBT truncation limit, whether a bundle runs when an operator joins, whether spawn logging includes dropped items (from 1.12.0 also for removals and cancelled joins), whether removal logging includes chunk unloads (from 1.12.0), whether the command inbox may be opened, whether a dedicated server opens its server inbox (`inbox.serverInbox`, from 1.12.0) or a single-player world does (`inbox.serverInboxSinglePlayer`, from 1.14.0), whether it opens by itself at your own join, how long it waits for you across a reconnect, and which commands of other mods it may run (`inbox.allowedCommands`, from 1.16.0), whether your client allows client actions, whether it reads client request channel requests, and optional client defaults: brightness, music, master, weather, hostile, friendly and ambient volume, keeping the game running when its window loses focus, and dismissing the tutorial's hints; whether a development dedicated server gives you operator rights at your own join from the same game folder, whether your client hides the chat history (from 1.10.0; the "Toggle chat history" key, unbound by default, switches it while the game runs), whether your client records Forge's HUD heights (`client.hudHeights`, from 1.12.0), whether the game leaves your mouse alone while a test runs (`client.leaveMouseAlone`, from 1.15.0), and which key marks a place in a test game (`client.lookKey`, from 1.17.0).
 
 Everything that could change your world or your settings without being asked is off until you turn it on.
 

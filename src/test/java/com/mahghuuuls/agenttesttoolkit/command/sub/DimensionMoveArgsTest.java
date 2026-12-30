@@ -76,16 +76,16 @@ class DimensionMoveArgsTest {
     @Test
     @DisplayName("refusals in order: unknown dimension, the same one, riding, dead, then a position needed")
     void refusalOrder() {
-        assertEquals(DimensionSubCommand.KEY_UNKNOWN, DimensionSubCommand.refusal(false, 0, 0, true, true, false));
-        assertEquals(DimensionSubCommand.KEY_SAME, DimensionSubCommand.refusal(true, 0, 0, true, true, false));
-        assertEquals(DimensionSubCommand.KEY_RIDING, DimensionSubCommand.refusal(true, 0, -1, true, true, false));
-        assertEquals(DimensionSubCommand.KEY_DEAD, DimensionSubCommand.refusal(true, 0, -1, false, true, false));
+        assertEquals(DimensionSubCommand.KEY_UNKNOWN, DimensionSubCommand.refusal(false, 0, 0, true, true, false, false));
+        assertEquals(DimensionSubCommand.KEY_SAME, DimensionSubCommand.refusal(true, 0, 0, true, true, false, false));
+        assertEquals(DimensionSubCommand.KEY_RIDING, DimensionSubCommand.refusal(true, 0, -1, true, true, false, false));
+        assertEquals(DimensionSubCommand.KEY_DEAD, DimensionSubCommand.refusal(true, 0, -1, false, true, false, false));
         assertEquals(DimensionSubCommand.KEY_POSITION_REQUIRED,
-                DimensionSubCommand.refusal(true, 0, -1, false, false, false));
-        assertNull(DimensionSubCommand.refusal(true, 0, -1, false, false, true));
-        assertNull(DimensionSubCommand.refusal(true, -1, 0, false, false, false), "the Overworld has a default");
+                DimensionSubCommand.refusal(true, 0, -1, false, false, false, false));
+        assertNull(DimensionSubCommand.refusal(true, 0, -1, false, false, true, false));
+        assertNull(DimensionSubCommand.refusal(true, -1, 0, false, false, false, false), "the Overworld has a default");
         assertEquals(DimensionSubCommand.KEY_POSITION_REQUIRED,
-                DimensionSubCommand.refusal(true, 0, 1, false, false, false), "the End has no default");
+                DimensionSubCommand.refusal(true, 0, 1, false, false, false, false), "the End has no default");
     }
 
     @Test
@@ -93,9 +93,9 @@ class DimensionMoveArgsTest {
     void endNeedsPosition() throws CommandException {
         DimensionSubCommand.Request request = DimensionSubCommand.parse(words("@p 1"));
         assertEquals(DimensionSubCommand.KEY_POSITION_REQUIRED, DimensionSubCommand.refusal(true, 0, request.dimension,
-                false, false, request.position != null));
+                false, false, request.position != null, false));
         request = DimensionSubCommand.parse(words("@p 1 100 49 0"));
-        assertNull(DimensionSubCommand.refusal(true, 0, request.dimension, false, false, request.position != null),
+        assertNull(DimensionSubCommand.refusal(true, 0, request.dimension, false, false, request.position != null, false),
                 "with a position the End is a move like any other");
     }
 
@@ -108,5 +108,30 @@ class DimensionMoveArgsTest {
         assertFalse(DimensionSubCommand.hasDefault(7));
         assertEquals(PlacingTeleporter.ASKED_POSITION, PlacingTeleporter.askedFor(true));
         assertEquals(PlacingTeleporter.ASKED_SPAWN, PlacingTeleporter.askedFor(false));
+    }
+
+    @Test
+    @DisplayName("same=teleport and wait=arrived go last, in any order, each once")
+    void sameWord() throws CommandException {
+        for (String line : new String[] {"Alex -1 1 2 3 same=teleport wait=arrived", "Alex -1 1 2 3 wait=arrived same=teleport"}) {
+            DimensionSubCommand.Request request = DimensionSubCommand.parse(words(line));
+            assertTrue(request.sameTeleport && request.waitArrived, line);
+        }
+        assertFalse(DimensionSubCommand.parse(words("Alex -1 1 2 3 wait=arrived")).sameTeleport);
+        for (String wrong : new String[] {"Alex -1 same=teleport same=teleport", "Alex -1 wait=arrived same=teleport wait=arrived",
+                "Alex -1 same=stay"}) {
+            assertThrows(WrongUsageException.class, () -> DimensionSubCommand.parse(words(wrong)), wrong);
+        }
+    }
+
+    @Test
+    @DisplayName("same=teleport lifts only the refusal of the same dimension")
+    void sameRefusals() {
+        assertNull(DimensionSubCommand.refusal(true, -1, -1, false, false, true, true));
+        assertNull(DimensionSubCommand.refusal(true, 0, 0, false, false, false, true), "the Overworld has a default");
+        assertEquals(DimensionSubCommand.KEY_RIDING, DimensionSubCommand.refusal(true, 0, 0, true, false, true, true));
+        assertEquals(DimensionSubCommand.KEY_DEAD, DimensionSubCommand.refusal(true, 0, 0, false, true, true, true));
+        assertEquals(DimensionSubCommand.KEY_POSITION_REQUIRED,
+                DimensionSubCommand.refusal(true, -1, -1, false, false, false, true));
     }
 }

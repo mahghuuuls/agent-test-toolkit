@@ -1,5 +1,8 @@
 package com.mahghuuuls.agenttesttoolkit.wait;
 
+import java.util.Arrays;
+import java.util.List;
+
 /**
  * What a client's reports mean for a bundle step that waits on them: passed, not yet known, or
  * failed with a key and the client's own words.
@@ -128,6 +131,15 @@ public final class ClientWaitDecision {
             return Decision.failed(KEY_RELEASED_EARLY, "released=" + released + words("heldTicks", heldTicks));
         }
         return Decision.SATISFIED;
+    }
+
+    /** The reasons whose detail says which slots there were, so that the next step can name one. */
+    private static final List<String> TOLD_WITH_DETAIL = Arrays.asList("severalSlots", "itemNotFound");
+
+    /** The decision with the answer's detail in its own, where the reason alone does not help. */
+    static Decision withDetail(Decision decided, String reason, String detail) {
+        return decided.getStatus() != Status.FAILED || !TOLD_WITH_DETAIL.contains(reason) || detail == null
+                || detail.isEmpty() ? decided : Decision.failed(decided.getKey(), decided.getDetail() + words("detail", detail));
     }
 
     /** The client's reason for a screen wait whose ticks ran out before a matching screen opened. */

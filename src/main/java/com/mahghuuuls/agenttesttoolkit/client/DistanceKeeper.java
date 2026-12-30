@@ -43,7 +43,7 @@ final class DistanceKeeper {
     enum Left {
         /** No note is left. */
         NOTHING,
-        /** The player's value is back, in the game and in its file. */
+        /** The player's value is back in the game; its file may still wait, see {@link #isLeft}. */
         RESTORED,
         /** The note or the options file is held by something: look again later. */
         HELD
@@ -58,18 +58,25 @@ final class DistanceKeeper {
         NOT_KEPT
     }
 
+    /** So often {@link #lookBack} tries a held options file; every try can cost the game's save a line in the log. */
+    static final int MAX_LOOKS = 10;
+
     private final Game game;
     private final Note note;
     /** The player's own value; null while no test value is set or asked. */
     private Integer own;
-    /** Every value a test set since: after a crash the options file may have any of them. */
+    /** Every value a test set that the options file may still have: after a crash one of them may be there. */
     private final TreeSet<Integer> tests = new TreeSet<Integer>();
     private Integer last;
     private Integer asked;
     private String written;
     /** A note may be there that no test value of this game goes with. */
     private boolean left = true;
-    private boolean backAlready;
+    /** The game has the player's value again, and only its options file does not. */
+    private boolean back;
+    private int looks;
+    /** The player's value that never reached the options file, once that is no longer tried; else null. */
+    private Integer unsaved;
 
     DistanceKeeper(Game game, Note note) {
         this.game = game;
@@ -82,42 +89,77 @@ final class DistanceKeeper {
     }
 
     /**
+     * Whether a test's value of an earlier game may still be set, because its note could not be read
+     * yet. False when only the options file misses the player's value.
+     */
+    boolean isUnread() {
+        return left && !back;
+    }
+
+    /**
      * Deals with a note that was left: puts the player's value back when the game still has a test's.
-     * The note goes only when the options file has the player's value too, since the game says nothing
-     * about a file it could not write.
+     * The note goes only when the options file has the value too, since the game says nothing about a
+     * file it could not write.
      */
     Left lookBack() {
+        if (back) {
+            // Whatever is set now was put back here or chosen by the player since; only the file waits.
+            if (save(game.distance())) {
+                note.remove();
+                tests.clear();
+                settled();
+            } else if (++looks >= MAX_LOOKS) {
+                // The note stays for the next start, unless the player chooses another value before.
+                unsaved = Integer.valueOf(game.distance());
+                settled();
+            }
+            return left ? Left.HELD : Left.NOTHING;
+        }
         String text;
         try {
             text = note.read();
         } catch (IOException held) {
             return Left.HELD;
         }
+        boolean restored = false;
         if (text != null) {
             String[] parts = text.trim().split(" ");
             try {
                 int players = Integer.parseInt(parts[0]);
                 boolean test = false;
                 for (int i = 1; i < parts.length; i++) {
-                    test |= Integer.parseInt(parts[i]) == game.distance();
+                    int one = Integer.parseInt(parts[i]);
+                    tests.add(Integer.valueOf(one));
+                    test |= one == game.distance();
                 }
                 if (test && game.distance() != players) {
                     game.setDistance(players);
-                    backAlready = true;
+                    restored = true;
                 }
                 // Any other number was chosen by the player since.
                 if (parts.length > 1 && game.distance() == players && !save(players)) {
-                    return Left.HELD;
+                    waitForFile();
+                    return restored ? Left.RESTORED : Left.HELD;
                 }
             } catch (NumberFormatException broken) {
                 // Not a note of ours: it says nothing.
             }
+            tests.clear();
             note.remove();
         }
+        settled();
+        return restored ? Left.RESTORED : Left.NOTHING;
+    }
+
+    private void waitForFile() {
+        left = true;
+        back = true;
+        looks = 0;
+    }
+
+    private void settled() {
         left = false;
-        boolean back = backAlready;
-        backAlready = false;
-        return back ? Left.RESTORED : Left.NOTHING;
+        back = false;
     }
 
     /** @return whether the options file has this value now */
@@ -143,6 +185,7 @@ final class DistanceKeeper {
         if (own == null) {
             own = Integer.valueOf(game.distance());
         }
+        unsaved = null;
         tests.add(Integer.valueOf(chunks));
         StringBuilder text = new StringBuilder(own.toString());
         for (Integer test : tests) {
@@ -191,6 +234,9 @@ final class DistanceKeeper {
      * theirs stays, nothing is put back any more, and a value that waits is dropped.
      */
     boolean playerChanged() {
+        if (unsaved != null && game.distance() != unsaved.intValue()) {
+            forget();
+        }
         if (own == null || game.distance() == (last == null ? own : last).intValue()) {
             return false;
         }
@@ -207,7 +253,7 @@ final class DistanceKeeper {
             if (!save(players)) {
                 // The note stays until the file takes it, or for the next start.
                 drop();
-                left = true;
+                waitForFile();
                 return true;
             }
         }
@@ -230,8 +276,15 @@ final class DistanceKeeper {
         game.setDistance(last.intValue());
     }
 
+    /** The value set now is the player's. The note goes only when the options file has it too. */
     private void forget() {
         drop();
+        unsaved = null;
+        if (!save(game.distance())) {
+            waitForFile();
+            return;
+        }
+        tests.clear();
         note.remove();
     }
 
@@ -239,6 +292,5 @@ final class DistanceKeeper {
         own = null;
         last = null;
         asked = null;
-        tests.clear();
     }
 }

@@ -11,6 +11,8 @@ import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.FMLCommonHandler;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -38,13 +40,14 @@ public final class TestDistances {
         }
     }
 
-    /** Their client has put its own value back. */
-    public static void left(UUID player) {
-        SET.remove(player);
-    }
-
-    static boolean isSet(UUID player) {
-        return SET.contains(player);
+    /** A client that leaves puts its own value back. */
+    public static final class LogoutListener {
+        @SubscribeEvent
+        public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+            if (event.player != null) {
+                SET.remove(event.player.getUniqueID());
+            }
+        }
     }
 
     /** The test session is over. */

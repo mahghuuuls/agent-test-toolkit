@@ -46,6 +46,11 @@ devtool.session.none=[DevToolkit] No test session: %s
 devtool.tour.active=[DevToolkit] Refused: %s is on a picture tour; end it with devtool tour stop
 devtool.tour.playerRequired=[DevToolkit] A tour needs a player: add player=<name>, or run it as a player
 devtool.tour.incomplete=[DevToolkit] The picture tour did not save every picture, or the player is not back: %s
+devtool.walk.noPlaces=[DevToolkit] No tour: no place was added to %s; use devtool walk add first
+devtool.walk.full=[DevToolkit] No place added: %s has 64 places already
+devtool.walk.playerRequired=[DevToolkit] A tour needs a person: add player=<name>, or run it as a player
+devtool.walk.active=[DevToolkit] Refused: %s is on a tour that they answer; end it with devtool walk stop
+devtool.walk.incomplete=[DevToolkit] The tour ended before the person was done: %s
 devtool.hold.notOnline=[DevToolkit] No hold: %s is not online
 devtool.hold.riding=[DevToolkit] No hold: %s is riding something
 devtool.hold.dead=[DevToolkit] No hold: %s is dead

@@ -49,6 +49,13 @@ class LandAndBlocksWordsTest {
         assertEquals("16842752 blocks, at most 16777216", large.getErrorObjects()[0]);
         assertEquals(4096L, blocks.parse(words("count 0 0 0 1023 255 1023")).box.chunks());
         assertThrows(CommandException.class, () -> blocks.parse(words("count 0 0 0 1024 255 1023")));
+        BlocksSubCommand.Request dark = blocks.parse(words("count 0 0 0 1 1 1 block=lava blockLight=0-7 skyLight=0-0 positions=64"));
+        assertEquals(64, dark.places);
+        assertEquals("minecraft:lava", dark.only.getBlock().toString());
+        for (String wrong : new String[] {"blockLight=7", "blockLight=8-7", "skyLight=0-16", "positions=65", "positions=-1",
+                "light=0-7", "blockLight=0-7 blockLight=0-7"}) {
+            assertThrows(CommandException.class, () -> blocks.parse(words("count 0 0 0 1 1 1 " + wrong)), wrong);
+        }
         for (String wrong : new String[] {"snapshot a 0 -1 0 1 1 1", "snapshot a 0 0 0 1 256 1", "count 0 0 0 1 1 1 states=yes",
                 "compare", "compare a limit=1025", "compare a from=", "update lava 0 0 0 1 1", "forget", "forget a b", ""}) {
             assertThrows(CommandException.class, () -> blocks.parse(words(wrong)), wrong);

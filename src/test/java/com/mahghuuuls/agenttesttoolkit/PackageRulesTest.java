@@ -88,7 +88,7 @@ class PackageRulesTest {
             "inbox/PictureOptions.java", "client/picture/PictureMeasure.java", "client/picture/Burst.java",
             "client/menu/ConnectAttempts.java", "inbox/RequestForms.java", "work/WorkQueue.java", "land/LandArea.java",
             "land/LandLimit.java", "land/LandHold.java", "land/Lands.java", "blocks/BlockBox.java",
-            "blocks/BlockFilter.java", "blocks/StateNames.java", "blocks/Totals.java", "blocks/SnapshotFile.java",
+            "blocks/BlockFilter.java", "blocks/CountFilter.java", "wait/LandReach.java", "blocks/StateNames.java", "blocks/Totals.java", "blocks/SnapshotFile.java",
             "blocks/BlockJob.java", "blocks/SnapshotJob.java", "blocks/CompareJob.java", "blocks/CountJob.java",
             "blocks/UpdateJob.java", "phase/PhaseTicks.java", "phase/Phases.java", "logging/Durations.java",
             "client/picture/QuietFrames.java", "client/record/DrawnPlayers.java",

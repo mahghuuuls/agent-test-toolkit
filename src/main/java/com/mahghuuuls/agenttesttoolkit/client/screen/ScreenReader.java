@@ -11,11 +11,19 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiSlot;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
+import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.SlotItemHandler;
+import net.minecraftforge.items.wrapper.InvWrapper;
+import net.minecraftforge.items.wrapper.PlayerArmorInvWrapper;
+import net.minecraftforge.items.wrapper.PlayerInvWrapper;
+import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import net.minecraftforge.items.wrapper.PlayerOffhandInvWrapper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -115,11 +123,14 @@ public final class ScreenReader {
         if (container) {
             GuiContainer gui = (GuiContainer) screen;
             if (gui.inventorySlots != null) {
-                for (Slot slot : gui.inventorySlots.inventorySlots) {
+                int[] numbers = slotNumbers(gui);
+                for (int i = 0; i < numbers.length; i++) {
+                    Slot slot = gui.inventorySlots.inventorySlots.get(i);
                     ItemStack stack = slot.getStack();
-                    slots.add(new ScreenTargets.SlotView(slot.slotNumber, slot.getSlotIndex(),
+                    slots.add(new ScreenTargets.SlotView(numbers[i], slot.getSlotIndex(),
                             gui.getGuiLeft() + slot.xPos, gui.getGuiTop() + slot.yPos, itemName(stack),
-                            stack.isEmpty() ? 0 : stack.getCount(), slot.isEnabled()));
+                            stack.isEmpty() ? 0 : stack.getCount(), slot.isEnabled(), stack.getItemDamage(),
+                            isPlayers(slot)));
                 }
             }
         }
@@ -137,17 +148,38 @@ public final class ScreenReader {
         return names;
     }
 
+    /** Whether a slot shows the player's own inventory, also through Forge's item handlers. */
+    private static boolean isPlayers(Slot slot) {
+        if (slot.inventory instanceof InventoryPlayer) {
+            return true;
+        }
+        IItemHandler items = slot instanceof SlotItemHandler ? ((SlotItemHandler) slot).getItemHandler() : null;
+        return items instanceof PlayerInvWrapper || items instanceof PlayerMainInvWrapper
+                || items instanceof PlayerArmorInvWrapper || items instanceof PlayerOffhandInvWrapper
+                || items instanceof InvWrapper && ((InvWrapper) items).getInv() instanceof InventoryPlayer;
+    }
+
     /** The slot of that number in an open container, or null. */
     public static Slot slot(GuiContainer gui, int number) {
         if (gui.inventorySlots == null) {
             return null;
         }
-        for (Slot slot : gui.inventorySlots.inventorySlots) {
-            if (slot.slotNumber == number) {
-                return slot;
+        int[] numbers = slotNumbers(gui);
+        for (int i = 0; i < numbers.length; i++) {
+            if (numbers[i] == number) {
+                return gui.inventorySlots.inventorySlots.get(i);
             }
         }
         return null;
+    }
+
+    private static int[] slotNumbers(GuiContainer gui) {
+        List<Slot> slots = gui.inventorySlots.inventorySlots;
+        int[] numbers = new int[slots.size()];
+        for (int i = 0; i < numbers.length; i++) {
+            numbers[i] = slots.get(i).slotNumber;
+        }
+        return ScreenTargets.slotNumbers(numbers);
     }
 
     /** An item's registry name, or {@code empty}. */

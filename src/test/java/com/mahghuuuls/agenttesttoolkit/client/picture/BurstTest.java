@@ -36,6 +36,8 @@ class BurstTest {
         assertEquals("missing:2/3 inBlock", BurstRun.reason(2, 3, "", null, true));
         assertEquals("missing:1/3 gif:IOException disconnected",
                 BurstRun.reason(1, 3, " gif:IOException", "disconnected", false));
+        assertEquals("missing:1/3 gif:IOException disconnected inBlock",
+                BurstRun.reason(1, 3, " gif:IOException", "disconnected", true));
         assertEquals("mp4:IOException", BurstRun.reason(0, 3, " mp4:IOException", null, false));
     }
 

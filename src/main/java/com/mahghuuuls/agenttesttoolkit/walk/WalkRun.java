@@ -8,7 +8,8 @@ import java.util.function.Consumer;
 /**
  * One owner's tour from its first message to its end: the order of the places, the answers, and the
  * end that always comes once. The owner's keys come over the network, so each names the step it was
- * pressed for; one for an earlier step, such as the second half of a double press, does nothing.
+ * pressed for; one for an earlier step, such as the second half of a double press, does nothing. Only
+ * the stop always counts: whoever wants to end it means the whole tour.
  */
 public final class WalkRun {
 
@@ -85,7 +86,8 @@ public final class WalkRun {
 
     /** One key of the owner. Out of place or out of date, it changes nothing. */
     void press(int forStep, Press press, String text, String file) {
-        if (ending || forStep != step) {
+        // A step this tour has not reached is of another tour with the same label.
+        if (ending || (press == Press.STOP ? forStep > step : forStep != step)) {
             return;
         }
         try {

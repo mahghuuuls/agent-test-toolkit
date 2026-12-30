@@ -320,9 +320,9 @@ public final class InboxRequest {
         return args.length == next;
     }
 
-    /** {@code hide=} with one value or a comma list of them, such as {@code hide=chat,toasts}. */
     private static final String REFUSE_IN_BLOCK = PictureOptions.REFUSE_IN_BLOCK + "=true";
 
+    /** {@code hide=} with one value or a comma list of them, such as {@code hide=chat,toasts}. */
     private static boolean isHideWord(String word) {
         if (!word.startsWith(SCREENSHOT_HIDE)) {
             return false;

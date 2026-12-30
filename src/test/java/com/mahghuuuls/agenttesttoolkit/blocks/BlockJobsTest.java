@@ -43,6 +43,10 @@ class BlockJobsTest {
         final Set<String> unloaded = new HashSet<String>();
         final List<String> updates = new ArrayList<String>();
         long tick = 100;
+        /** Stored light by place; no entry is dark for block light and 15 for sky light. */
+        final Map<String, Integer> blockLight = new HashMap<String, Integer>();
+        final Map<String, Integer> skyLight = new HashMap<String, Integer>();
+        final Set<String> lightOpen = new HashSet<String>();
         /** What an update does, for lava that spreads. */
         String spreads;
 
@@ -90,6 +94,24 @@ class BlockJobsTest {
             if (spreads != null) {
                 set(x + 1, y, z, spreads);
             }
+        }
+
+        @Override
+        public int blockLight(int x, int y, int z) {
+            assertTrue(isLoaded(x >> 4, z >> 4), "light of land that is not loaded");
+            Integer light = blockLight.get(x + "," + y + "," + z);
+            return light == null ? 0 : light;
+        }
+
+        @Override
+        public int skyLight(int x, int y, int z) {
+            Integer light = skyLight.get(x + "," + y + "," + z);
+            return light == null ? 15 : light;
+        }
+
+        @Override
+        public boolean isLightFinished(int chunkX, int chunkZ) {
+            return !lightOpen.contains(chunkX + "," + chunkZ);
         }
 
         @Override
@@ -436,5 +458,81 @@ class BlockJobsTest {
         while (job.step() == ServerJob.Step.MORE) {
         }
         assertEquals(java.util.Collections.singletonList("8,15,0"), world.updates);
+    }
+
+    private static CountFilter only(String block, String blockLight, String skyLight) {
+        return new CountFilter(block == null ? null : BlockFilter.parse(block),
+                blockLight == null ? null : CountFilter.Range.parse(blockLight),
+                skyLight == null ? null : CountFilter.Range.parse(skyLight));
+    }
+
+    private void count(CountFilter filter, int places) {
+        run(new CountJob(box, world, false, directory, filter, places));
+    }
+
+    @Test
+    @DisplayName("dark lava is counted, and its first places are written in order with both lights")
+    void countByLight() {
+        world.set(0, 15, 0, LAVA);
+        world.set(1, 15, 0, LAVA);
+        world.set(17, 16, 1, LAVA);
+        world.set(2, 15, 0, STONE);
+        world.blockLight.put("1,15,0", 15);
+        world.blockLight.put("0,15,0", 7);
+        world.skyLight.put("0,15,0", 4);
+        world.lightOpen.add("1,0");
+        world.lightOpen.add("9,9");
+        count(only("minecraft:lava", "0-7", null), 8);
+        assertEquals(1, lines("BLOCK_COUNT", " blocks=2 kinds=1 block=minecraft:lava blockLight=0-7 lightUnfinished=1 blocksRead="
+                + box.volume()).size());
+        assertEquals(1, lines("BLOCK_TOTAL", " block=minecraft:lava count=2 blockLight=0-7 lightUnfinished=1").size());
+        List<String> places = lines("BLOCK_COUNT_PLACE", "");
+        assertEquals(2, places.size());
+        assertTrue(places.get(0).contains("posX=0 posY=15 posZ=0 blockLight=7 skyLight=4"), places.get(0));
+        assertTrue(places.get(1).contains("posX=17 posY=16 posZ=1 blockLight=0 skyLight=15"), places.get(1));
+    }
+
+    @Test
+    @DisplayName("no more places than asked are written, and the count goes on")
+    void fewPlaces() {
+        for (int x = 0; x < 5; x++) {
+            world.set(x, 15, 0, STONE);
+        }
+        world.lightOpen.add("0,0");
+        count(only("minecraft:stone", null, null), 2);
+        assertEquals(1, lines("BLOCK_COUNT", " blocks=5 ").size());
+        assertEquals(1, lines("BLOCK_COUNT", " lightUnfinished=1 ").size(), "the places say their light");
+        assertEquals(2, lines("BLOCK_COUNT_PLACE", "").size());
+    }
+
+    @Test
+    @DisplayName("air counts by its light too, also in a part that is nothing but air")
+    void airByLight() {
+        world.blockLight.put("-3,14,-2", 9);
+        count(only(null, "9-9", null), 1);
+        assertEquals(1, lines("BLOCK_COUNT", " blocks=1 ").size());
+        assertEquals(1, lines("BLOCK_COUNT_PLACE", "block=minecraft:air posX=-3 posY=14 posZ=-2").size());
+        count(only("minecraft:air", null, "15-15"), 0);
+        assertEquals(1, lines("BLOCK_COUNT", " blocks=" + box.volume() + " ").size());
+    }
+
+    @Test
+    @DisplayName("without a filter the record is what it was before")
+    void unfiltered() {
+        count(CountFilter.ALL, 0);
+        assertEquals(1, lines("BLOCK_COUNT", "").size());
+        for (String field : new String[] {"blocksRead", "blockLight", "skyLight", "lightUnfinished"}) {
+            assertEquals(0, lines("BLOCK_COUNT", field).size(), field);
+        }
+        assertTrue(lines("BLOCK_COUNT_PLACE", "").isEmpty());
+    }
+
+    @Test
+    @DisplayName("a range of light is min-max within 0 to 15")
+    void ranges() {
+        assertEquals("0-15", String.valueOf(CountFilter.Range.parse("0-15")));
+        for (String wrong : new String[] {"7", "0-16", "8-7", "-1-3", "0-", "a-b", "00-7", ""}) {
+            assertNull(CountFilter.Range.parse(wrong), wrong);
+        }
     }
 }

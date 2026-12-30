@@ -2,12 +2,15 @@ package com.mahghuuuls.agenttesttoolkit.wait;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraftforge.common.DimensionManager;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -25,6 +28,7 @@ import java.util.UUID;
 public final class ChunkReadiness implements WaitCondition {
 
     public static final String KIND = "chunks";
+    static final String CAUSE_TOO_FAR = "beyondViewDistance";
 
     private final MinecraftServer server;
     private final ChunkRegion region;
@@ -39,16 +43,22 @@ public final class ChunkReadiness implements WaitCondition {
     private long loadedCount;
     private ChunkPopulation.Result population;
 
-    /**
-     * @param player the sender's UUID when the sender is a player, so a dimension change can
-     *               be noticed; null for the console or a command block
-     */
-    public ChunkReadiness(MinecraftServer server, ChunkRegion region, int dimension, UUID player) {
-        this(server, region, dimension, player, false);
+    /** Whether something keeps a chunk of the dimension loaded without a player. */
+    public interface Held {
+        boolean isHeld(int chunkX, int chunkZ);
     }
 
-    /** @param populated also wait until the chunks are decorated for good ({@link ChunkPopulation}) */
-    public ChunkReadiness(MinecraftServer server, ChunkRegion region, int dimension, UUID player, boolean populated) {
+    private final Held held;
+    /** The last look found land missing, so the wait may end by its time. */
+    private boolean pending;
+
+    /**
+     * @param player    the sender's UUID when the sender is a player, so a dimension change can
+     *                  be noticed; null for the console or a command block
+     * @param populated also wait until the chunks are decorated for good ({@link ChunkPopulation})
+     */
+    public ChunkReadiness(MinecraftServer server, ChunkRegion region, int dimension, UUID player, boolean populated,
+                          Held held) {
         if (server == null || region == null) {
             throw new IllegalArgumentException("server and region must not be null");
         }
@@ -57,10 +67,18 @@ public final class ChunkReadiness implements WaitCondition {
         this.dimension = dimension;
         this.player = player;
         this.populated = populated;
+        this.held = held;
     }
 
     @Override
     public Poll poll(int elapsedTicks) {
+        pending = false;
+        Poll poll = look();
+        pending = poll.getStatus() == Status.PENDING;
+        return poll;
+    }
+
+    private Poll look() {
         if (player != null) {
             EntityPlayerMP current = server.getPlayerList().getPlayerByUUID(player);
             if (current == null) {
@@ -95,21 +113,60 @@ public final class ChunkReadiness implements WaitCondition {
         if (!populated) {
             return firstUnloaded == null ? Poll.satisfied() : Poll.pending();
         }
-        final ChunkProviderServer chunks = provider;
         population = ChunkPopulation.check(region.getMinChunkX(), region.getMinChunkZ(),
-                region.getMaxChunkX(), region.getMaxChunkZ(), new ChunkPopulation.Flags() {
-                    @Override
-                    public boolean isLoaded(int chunkX, int chunkZ) {
-                        return LoadedChunks.get(chunks, chunkX, chunkZ) != null;
-                    }
-
-                    @Override
-                    public boolean isDecorated(int chunkX, int chunkZ) {
-                        net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(chunks, chunkX, chunkZ);
-                        return chunk != null && chunk.isTerrainPopulated();
-                    }
-                });
+                region.getMaxChunkX(), region.getMaxChunkZ(), flags(provider));
         return firstUnloaded == null && population.isReady() ? Poll.satisfied() : Poll.pending();
+    }
+
+    private static ChunkPopulation.Flags flags(final ChunkProviderServer chunks) {
+        return new ChunkPopulation.Flags() {
+            @Override
+            public boolean isLoaded(int chunkX, int chunkZ) {
+                return LoadedChunks.get(chunks, chunkX, chunkZ) != null;
+            }
+
+            @Override
+            public boolean isDecorated(int chunkX, int chunkZ) {
+                net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(chunks, chunkX, chunkZ);
+                return chunk != null && chunk.isTerrainPopulated();
+            }
+        };
+    }
+
+    /**
+     * How far land can become ready, when that is why the wait got no further: a missing chunk is
+     * farther from every player, and nothing holds it. Null when waiting longer could have helped.
+     */
+    private Integer reachWhenTooFar() {
+        WorldServer world = DimensionManager.getWorld(dimension);
+        if (!pending || world == null || server.getPlayerList() == null) {
+            return null;
+        }
+        List<int[]> players = new ArrayList<int[]>();
+        for (EntityPlayer one : world.playerEntities) {
+            // From where the game sends the land: it follows a player only after some steps, and rounds this way.
+            boolean sent = one instanceof EntityPlayerMP;
+            players.add(new int[] {(int) (sent ? ((EntityPlayerMP) one).managedPosX : one.posX) >> 4,
+                    (int) (sent ? ((EntityPlayerMP) one).managedPosZ : one.posZ) >> 4});
+        }
+        int reach = LandReach.of(server.getPlayerList().getViewDistance(), populated);
+        ChunkPopulation.Flags flags = flags(world.getChunkProvider());
+        for (int cx = region.getMinChunkX(); cx <= region.getMaxChunkX(); cx++) {
+            for (int cz = region.getMinChunkZ(); cz <= region.getMaxChunkZ(); cz++) {
+                if (LandReach.isBeyond(cx, cz, players, reach) && !held.isHeld(cx, cz)
+                        && !(populated ? ChunkPopulation.check(cx, cz, cx, cz, flags).isReady() : flags.isLoaded(cx, cz))) {
+                    return reach;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Beside a timeout's key: land that is too far away does not come with more time. */
+    @Override
+    public String subject() {
+        Integer reach = reachWhenTooFar();
+        return reach == null ? null : "cause=" + CAUSE_TOO_FAR + " reach=" + reach;
     }
 
     @Override
@@ -153,6 +210,10 @@ public final class ChunkReadiness implements WaitCondition {
     public void describeTimeout(LogRecord record) {
         if (server.getPlayerList() != null) {
             record.add("viewDistance", server.getPlayerList().getViewDistance());
+        }
+        Integer reach = reachWhenTooFar();
+        if (reach != null) {
+            record.add("cause", CAUSE_TOO_FAR).add("reach", reach.intValue());
         }
     }
 

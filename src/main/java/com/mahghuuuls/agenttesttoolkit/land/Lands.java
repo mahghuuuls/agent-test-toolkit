@@ -241,6 +241,16 @@ public final class Lands {
         return ENTRIES.size();
     }
 
+    /** Whether a hold keeps this chunk, ready or still loading. */
+    public static boolean isHeld(int dimension, int chunkX, int chunkZ) {
+        for (Entry entry : ENTRIES.values()) {
+            if (entry.hold != null && entry.ground.dimension() == dimension && entry.area.containsChunk(chunkX, chunkZ)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The names now held or watched. */
     public static List<String> names() {
         return new ArrayList<String>(ENTRIES.keySet());

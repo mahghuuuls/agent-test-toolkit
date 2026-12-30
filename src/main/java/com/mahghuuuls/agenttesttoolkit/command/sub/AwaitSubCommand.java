@@ -8,6 +8,7 @@ import com.mahghuuuls.agenttesttoolkit.bundle.Replies;
 import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
 import com.mahghuuuls.agenttesttoolkit.command.Senders;
 import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
+import com.mahghuuuls.agenttesttoolkit.land.Lands;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
@@ -178,7 +179,8 @@ public final class AwaitSubCommand implements SubCommand {
         EntityPlayerMP player = Senders.asServerPlayer(sender);
         int dimension = sender.getEntityWorld().provider.getDimension();
         ChunkReadiness condition = new ChunkReadiness(server, region, dimension,
-                player == null ? null : player.getUniqueID(), populated);
+                player == null ? null : player.getUniqueID(), populated,
+                (chunkX, chunkZ) -> Lands.isHeld(dimension, chunkX, chunkZ));
 
         BundleExecution execution = Bundles.scheduler().getCurrentExecution();
         RecordContext.Snapshot context = RecordContext.snapshot(sender);

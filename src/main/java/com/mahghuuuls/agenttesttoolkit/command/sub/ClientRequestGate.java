@@ -65,8 +65,8 @@ final class ClientRequestGate {
         final boolean forceGiven;
         /** A recording waits for players ({@code players=}), a word only a 1.16.0 client parses. */
         final boolean playersGiven;
-        /** A key's name is written in quotes, which only a 1.17.0 client reads. */
-        final boolean nameQuoted;
+        /** A key's name in quotes or a slot named by its item, words only a 1.17.0 client reads. */
+        final boolean from117;
 
         private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
                      boolean keysGiven) {
@@ -74,7 +74,7 @@ final class ClientRequestGate {
         }
 
         private Step(String name, Kind kind, boolean logout, String hide, boolean routeGiven, boolean probeGiven,
-                     boolean keysGiven, boolean forceGiven, boolean playersGiven, boolean nameQuoted) {
+                     boolean keysGiven, boolean forceGiven, boolean playersGiven, boolean from117) {
             this.name = name;
             this.kind = kind;
             this.logout = logout;
@@ -84,7 +84,7 @@ final class ClientRequestGate {
             this.keysGiven = keysGiven;
             this.forceGiven = forceGiven;
             this.playersGiven = playersGiven;
-            this.nameQuoted = nameQuoted;
+            this.from117 = from117;
         }
 
         static Step lifecycle(String name, boolean logout) {
@@ -117,7 +117,7 @@ final class ClientRequestGate {
                     options.isProbe(),
                     // A container tooltip's keys are read by every client that takes the step.
                     (ScreenOptions.HOVER.equals(options.getStep()) || ScreenOptions.CLICK.equals(options.getStep()))
-                            && !options.modifierKeys().isEmpty());
+                            && !options.modifierKeys().isEmpty(), false, false, !options.getSlotItem().isEmpty());
         }
 
         /** A lifecycle step or a player action, told apart by its name, as the command words are. */
@@ -209,7 +209,7 @@ final class ClientRequestGate {
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
-                if (step.nameQuoted || STEPS_FROM_1_17_0.contains(step.name)) {
+                if (step.from117 || STEPS_FROM_1_17_0.contains(step.name)) {
                     return ToolkitChannel.VERSION_1_17_0;
                 }
                 if (step.playersGiven) {

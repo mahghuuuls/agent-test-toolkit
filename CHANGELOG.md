@@ -11,12 +11,23 @@
 - **Videos that are small enough to share.** `clip=mp4` now compresses its pictures: a video that took 44 MB takes about 3 MB. The single pictures stay exact.
 - **A "look at this" key.** One press saves a picture without the HUD and writes the exact place and the block you look at into the log, so an agent can find it. It is F9 in a client that takes an agent's requests, and has no key in any other game until you set one under Controls.
 - **A tour that you answer.** An agent lists up to 64 places with a question each. You start the tour with a key, walk and fly freely at each place, and answer with the arrow keys: good, looks wrong with a picture and a note, on, or back. Then you are back where you were. `devtool walk` starts it, and the answers are in the log.
-- **Four new record types**, `LOOK`, `WALK`, `WALK_PLACE` and `WALK_ANSWER`, for 107 in total.
+- **Count blocks by their light.** `devtool blocks count` takes `block=`, `blockLight=<min>-<max>` and `skyLight=<min>-<max>`, for example to find dark lava, and `positions=<0-64>` writes the first places.
+- **Why a wait for land did not end.** When a chunk is farther from every player than the server sends land, the timeout of `devtool await chunks` says `cause=beyondViewDistance` and the `reach`.
+- **A move to a place in the same dimension.** `devtool dimension move ... same=teleport` teleports a player who is there already, so one step brings a player to a place from anywhere.
+- **A slot by its item.** `client click slot item=<id>` and `client tooltip container item=<id>` find the slot, with `in=container|player` and `nth=<n>`. When several slots have the item, the refusal names them.
+- **Five new record types**, `LOOK`, `WALK`, `WALK_PLACE`, `WALK_ANSWER` and `BLOCK_COUNT_PLACE`, for 108 in total.
 
 ### Fixed
 
 - **Answers that got lost.** When another program, such as a virus scanner, held an answer, status, result, snapshot or clip file for a moment, the file was never written. The toolkit now tries again for up to 10 seconds while the game goes on, and at a normal close for up to 2 seconds.
 - **Held keys that some mods did not see.** A key held with `raw=true`, and Shift, Ctrl or Alt held by a step, read as up on standard Forge for mods that loaded before the toolkit. It is now set before other mods run. `downTicks` and `listenersBefore` in the record say how long it was down and who still ran earlier.
+
+### Compatibility
+
+- **An older client on a 1.17.0 server** keeps working. `walk start`, `client distance`, `refuseInBlock=true`, `slot item=` and key names with spaces need a 1.17.0 client and are refused at once for an older one.
+- **A 1.17.0 client on an older server** keeps working.
+- An inbox request that runs a bundle is now answered after the run's result file is written.
+- No command, key, record type or reason was removed or renamed.
 
 ## 1.16.0
 

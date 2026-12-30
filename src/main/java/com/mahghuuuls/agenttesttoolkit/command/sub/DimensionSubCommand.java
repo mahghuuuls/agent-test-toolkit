@@ -28,8 +28,9 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * {@code devtool dimension move <player> <dimension> [<x> <y> <z> [<yaw> <pitch>]] [wait=arrived]}:
- * moves an online player to another dimension without a portal, in a test session.
+ * {@code devtool dimension move <player> <dimension> [<x> <y> <z> [<yaw> <pitch>]] [same=teleport] [wait=arrived]}:
+ * moves an online player to another dimension without a portal, in a test session. With
+ * {@code same=teleport} a player who is there already is teleported to the place instead.
  *
  * <p>The move goes through the game's own dimension change, so every mod sees a real one (Forge's
  * travel event, which a mod may cancel, and the changed-dimension event), with a
@@ -51,6 +52,8 @@ public final class DimensionSubCommand implements SubCommand {
 
     static final String MOVE = "move";
     static final String WAIT_ARRIVED = "wait=arrived";
+    /** A player who is in that dimension already is teleported there. */
+    static final String SAME_TELEPORT = "same=teleport";
     static final String OUTCOME_MOVED = "moved";
     static final String OUTCOME_CANCELLED = "cancelled";
     /** The Overworld, the only dimension moved to without a position: to its spawn's top block. */
@@ -68,7 +71,7 @@ public final class DimensionSubCommand implements SubCommand {
 
     @Override
     public String getUsage() {
-        return "dimension move <player> <dimension> [<x> <y> <z> [<yaw> <pitch>]] [wait=arrived]";
+        return "dimension move <player> <dimension> [<x> <y> <z> [<yaw> <pitch>]] [same=teleport] [wait=arrived]";
     }
 
     @Override
@@ -86,13 +89,16 @@ public final class DimensionSubCommand implements SubCommand {
         /** yaw, pitch; null to keep the player's. */
         final float[] view;
         final boolean waitArrived;
+        final boolean sameTeleport;
 
-        Request(String player, int dimension, double[] position, float[] view, boolean waitArrived) {
+        Request(String player, int dimension, double[] position, float[] view, boolean waitArrived,
+                boolean sameTeleport) {
             this.player = player;
             this.dimension = dimension;
             this.position = position;
             this.view = view;
             this.waitArrived = waitArrived;
+            this.sameTeleport = sameTeleport;
         }
     }
 
@@ -110,10 +116,10 @@ public final class DimensionSubCommand implements SubCommand {
      */
     static Request parse(String[] words) throws CommandException {
         List<String> rest = new ArrayList<String>(Arrays.asList(words));
-        boolean wait = false;
-        if (!rest.isEmpty() && WAIT_ARRIVED.equals(rest.get(rest.size() - 1).toLowerCase(Locale.ROOT))) {
-            wait = true;
-            rest.remove(rest.size() - 1);
+        boolean wait = takeLast(rest, WAIT_ARRIVED);
+        boolean same = takeLast(rest, SAME_TELEPORT);
+        if (!wait) {
+            wait = takeLast(rest, WAIT_ARRIVED);
         }
         int numbers = rest.size() - 2;
         if (numbers != 0 && numbers != 3 && numbers != 5) {
@@ -131,7 +137,16 @@ public final class DimensionSubCommand implements SubCommand {
             float pitch = (float) CommandBase.parseDouble(rest.get(6), -90.0D, 90.0D);
             view = new float[] {yaw, pitch};
         }
-        return new Request(rest.get(0), dimension, position, view, wait);
+        return new Request(rest.get(0), dimension, position, view, wait, same);
+    }
+
+    private static boolean takeLast(List<String> words, String option) {
+        int last = words.size() - 1;
+        if (last < 0 || !option.equals(words.get(last).toLowerCase(Locale.ROOT))) {
+            return false;
+        }
+        words.remove(last);
+        return true;
     }
 
     private static double coordinate(String word, boolean centre) throws CommandException {
@@ -143,7 +158,7 @@ public final class DimensionSubCommand implements SubCommand {
 
     private static WrongUsageException usage() {
         return new WrongUsageException("/devtool dimension move <player> <dimension> [<x> <y> <z> [<yaw> <pitch>]]"
-                + " [wait=arrived]");
+                + " [same=teleport] [wait=arrived]");
     }
 
     /**
@@ -153,13 +168,14 @@ public final class DimensionSubCommand implements SubCommand {
      * @param registered whether the target dimension is registered with Forge
      * @param from       the player's dimension now
      * @param riding     whether the player rides something or is ridden
+     * @param same       whether a player who is there already may be teleported
      */
     static String refusal(boolean registered, int from, int to, boolean riding, boolean dead,
-                          boolean hasPosition) {
+                          boolean hasPosition, boolean same) {
         if (!registered) {
             return KEY_UNKNOWN;
         }
-        if (from == to) {
+        if (from == to && !same) {
             return KEY_SAME;
         }
         if (riding) {
@@ -197,7 +213,7 @@ public final class DimensionSubCommand implements SubCommand {
         int to = request.dimension;
         String refused = refusal(DimensionManager.isDimensionRegistered(to), from, to,
                 player.isRiding() || player.isBeingRidden(), player.isDead || player.getHealth() <= 0.0F,
-                request.position != null);
+                request.position != null, request.sameTeleport);
         if (refused != null) {
             ToolkitLog.error("Dimension move refused (" + refused + ")", player.getName() + " to " + to);
             throw new CommandException(refused, player.getName() + " to dimension " + to);
@@ -225,8 +241,14 @@ public final class DimensionSubCommand implements SubCommand {
         }
 
         PlacingTeleporter teleporter = new PlacingTeleporter(request.position, request.view);
-        player.changeDimension(to, teleporter);
-        if (player.dimension == from) {
+        boolean home = from == to;
+        if (home) {
+            record.add("teleported", true);
+            teleport(player, teleporter);
+        } else {
+            player.changeDimension(to, teleporter);
+        }
+        if (!home && player.dimension == from) {
             // Forge's travel event was cancelled by a mod; the game left the player where they were.
             ArrivalWait.writeNow(record, player, OUTCOME_CANCELLED);
             ToolkitLog.error("Dimension move cancelled by a mod", player.getName() + " to " + to);
@@ -244,8 +266,27 @@ public final class DimensionSubCommand implements SubCommand {
         } else {
             ArrivalWait.writeNow(record, player, OUTCOME_MOVED);
         }
-        Replies.send(sender, "[DevToolkit] Moved " + player.getName() + " from dimension " + from + " to " + to
+        Replies.send(sender, "[DevToolkit] " + (home ? "Teleported " + player.getName() + " in dimension " + to
+                : "Moved " + player.getName() + " from dimension " + from + " to " + to)
                 + (request.waitArrived ? "; waiting for the client to confirm the arrival." : "."));
+    }
+
+    /** To the place a move from another dimension would have ended at. */
+    private static void teleport(EntityPlayerMP player, PlacingTeleporter teleporter) {
+        double x = player.posX;
+        double y = player.posY;
+        double z = player.posZ;
+        teleporter.placeEntity(player.world, player, player.rotationYaw);
+        if (player.connection != null) {
+            double[] to = {player.posX, player.posY, player.posZ};
+            float yaw = player.rotationYaw;
+            float pitch = player.rotationPitch;
+            // The connection measures the way itself, from where the player was.
+            player.setLocationAndAngles(x, y, z, yaw, pitch);
+            player.connection.setPlayerLocation(to[0], to[1], to[2], yaw, pitch);
+        }
+        player.setRotationYawHead(player.rotationYaw);
+        player.fallDistance = 0.0F;
     }
 
     @Override
@@ -264,7 +305,7 @@ public final class DimensionSubCommand implements SubCommand {
             return CommandBase.getListOfStringsMatchingLastWord(args, ids);
         }
         if (args.length >= 4 && MOVE.equals(args[0].toLowerCase(Locale.ROOT))) {
-            return CommandBase.getListOfStringsMatchingLastWord(args, WAIT_ARRIVED);
+            return CommandBase.getListOfStringsMatchingLastWord(args, SAME_TELEPORT, WAIT_ARRIVED);
         }
         return Collections.emptyList();
     }

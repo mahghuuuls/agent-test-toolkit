@@ -583,7 +583,6 @@ public final class ClientCapabilities {
                 // An action asked before the leave is not answered by the client that comes back.
                 ACTIONS.remove(event.player.getUniqueID());
                 loggedOut(event.player.getUniqueID());
-                com.mahghuuuls.agenttesttoolkit.command.sub.TestDistances.left(event.player.getUniqueID());
             }
         }
     }

@@ -145,6 +145,20 @@ class WalkRunTest {
     }
 
     @Test
+    @DisplayName("the stop counts also when the tour went on before it arrived")
+    void lateStop() {
+        WalkRun run = run(100, "a", "b", "c");
+        press(run, Press.NEXT);
+        int step = run.getStep();
+        run.press(step + 1, Press.STOP, "", "");
+        assertFalse(run.isOver(), "the last stop of an earlier tour");
+        run.press(step, Press.GOOD, "", "");
+        run.press(step, Press.STOP, "", "");
+        assertEquals(WalkRun.BY_PLAYER, run.getEndedBy());
+        assertEquals(1, run.count(WalkAnswer.GOOD));
+    }
+
+    @Test
     @DisplayName("after the last place the owner is asked, and can go back or end it")
     void asks() {
         WalkRun run = run(100, "a");

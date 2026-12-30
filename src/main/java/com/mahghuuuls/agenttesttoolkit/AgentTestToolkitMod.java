@@ -132,6 +132,7 @@ public class AgentTestToolkitMod {
         com.mahghuuuls.agenttesttoolkit.logging.PendingRecords.install(damageObserver);
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.fixture.FixtureRemovals());
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities.LogoutListener());
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.command.sub.TestDistances.LogoutListener());
         // A returning client's reconnect report resumes a suspended inbox. Wired here, so inbox
         // does not depend on net.
         com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities.addReportListener(

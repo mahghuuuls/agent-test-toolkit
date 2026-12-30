@@ -135,4 +135,30 @@ class ScreenOptionsTest {
         assertNull(ScreenOptions.parse(null));
         assertNull(parse("Click slot 1"));
     }
+
+    @Test
+    @DisplayName("a slot is named by its item too, with a damage, a side and which one, and survives being written")
+    void slotByItem() {
+        ScreenOptions named = parse("click slot item=minecraft:wool:14 in=player nth=2 shift delay=3");
+        assertEquals("minecraft:wool", named.getSlotItem());
+        assertEquals(14, named.getSlotDamage());
+        assertEquals("player", named.getSlotIn());
+        assertEquals(2, named.getSlotNth());
+        assertEquals("shift", named.getMouse());
+        assertEquals(-1, named.getSlot());
+        assertEquals(-1, parse("click slot item=minecraft:bone").getSlotDamage());
+        assertEquals(3, parse("tooltip container item=minecraft:bone advanced nth=3").getSlotNth());
+        for (String line : new String[] {"click slot item=minecraft:wool:14 in=player nth=2 shift delay=3",
+                "click slot item=minecraft:bone right", "click slot item=minecraft:bone key=4 in=container",
+                "tooltip container item=minecraft:bone:1 in=container shift", "tooltip container item=a:b/c nth=999"}) {
+            assertRoundTrip(line);
+        }
+        for (String bad : new String[] {"click slot item=bone", "click slot item=", "click slot item=minecraft:bone:-1",
+                "click slot item=minecraft:bone:x", "click slot item=minecraft:bone in=chest",
+                "click slot item=minecraft:bone nth=0", "click slot item=minecraft:bone nth=1 nth=2",
+                "click slot item=minecraft:bone in=player in=player", "click slot 5 in=player", "click slot 5 nth=1",
+                "click button 4 nth=1", "tooltip container item=bone"}) {
+            assertNull(parse(bad), bad);
+        }
+    }
 }

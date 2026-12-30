@@ -35,9 +35,13 @@ public final class Walk implements ToolkitChannel.WalkReceiver {
     /** Null while there is no tour. Client thread, as all of this class but {@link #receive}. */
     private WalkState state;
     private WalkKeys keys;
-    /** A wrong place's picture is on its way; no key counts until it is there. */
+    /** A wrong place's picture is on its way; no key but the stop counts until it is there. */
     private boolean picturing;
+    /** Stopped while the picture was on its way: the answer goes first, and no note is asked for. */
+    private boolean stopping;
     private NoteScreen noting;
+    /** The step whose place the note is about. */
+    private int notedStep;
 
     public Walk(ScreenshotTaker screenshots, PromptPanel panel) {
         this.screenshots = screenshots;
@@ -61,8 +65,12 @@ public final class Walk implements ToolkitChannel.WalkReceiver {
         if (state == null || phase == WalkRun.Phase.READY) {
             keys = WalkKeys.choose(message.getKeys(), Walk::isUsed);
             picturing = false;
+            stopping = false;
         }
         state = message;
+        if (noting != null && message.getStep() != notedStep) {
+            closeNote();
+        }
         show();
     }
 
@@ -70,6 +78,11 @@ public final class Walk implements ToolkitChannel.WalkReceiver {
         state = null;
         picturing = false;
         panel.showWalk(null, null);
+        closeNote();
+    }
+
+    /** The tour went on: what is being written is about a place that is no longer asked about. */
+    private void closeNote() {
         Minecraft mc = Minecraft.getMinecraft();
         if (noting != null && mc.currentScreen == noting) {
             mc.displayGuiScreen(null);
@@ -126,12 +139,16 @@ public final class Walk implements ToolkitChannel.WalkReceiver {
 
     @SubscribeEvent
     public void onKey(InputEvent.KeyInputEvent event) {
-        if (state == null || picturing || !Keyboard.getEventKeyState() || Keyboard.isRepeatEvent()
+        if (state == null || !Keyboard.getEventKeyState() || Keyboard.isRepeatEvent()
                 || Minecraft.getMinecraft().currentScreen != null) {
             return;
         }
         int code = Keyboard.getEventKey();
         WalkRun.Press press = keys.meaning(code);
+        if (picturing) {
+            stopping |= press == WalkRun.Press.STOP;
+            return;
+        }
         if (press == WalkRun.Press.WRONG) {
             if (state.getPhase() == WalkRun.Phase.PLACE) {
                 wrong(code);
@@ -155,12 +172,20 @@ public final class Walk implements ToolkitChannel.WalkReceiver {
                 (saved, file, reason) -> {
                     // Before the check below: a tour that went on meanwhile must still get its keys back.
                     picturing = false;
-                    if (state == null || state.getStep() != step) {
+                    boolean stop = stopping;
+                    stopping = false;
+                    if (state != null && state.getStep() == step) {
+                        send(WalkRun.Press.WRONG, saved ? "" : String.valueOf(reason), saved ? file : "");
+                    }
+                    if (state != null && stop) {
+                        send(WalkRun.Press.STOP, "", "");
+                    }
+                    if (state == null || stop || state.getStep() != step) {
                         return;
                     }
-                    send(WalkRun.Press.WRONG, saved ? "" : String.valueOf(reason), saved ? file : "");
                     Minecraft mc = Minecraft.getMinecraft();
                     if (mc.currentScreen == null && mc.world != null) {
+                        notedStep = step;
                         noting = new NoteScreen(code, WalkPlace.MAX_TEXT, this::note);
                         mc.displayGuiScreen(noting);
                     }
@@ -169,7 +194,7 @@ public final class Walk implements ToolkitChannel.WalkReceiver {
 
     private void note(String words) {
         noting = null;
-        if (state != null) {
+        if (state != null && state.getStep() == notedStep) {
             send(WalkRun.Press.NOTE, words, "");
         }
     }

@@ -73,6 +73,8 @@ public final class MenuChannel {
 
     /** The button state a {@code noButton} refusal carries, in the world record's order. */
     private static final String[] BUTTON_STATE = {"present", "visible", "enabled", "matches"};
+    private static final String[] SLOT_STATE = {"matches"};
+    private static final String[] NO_STATE = {};
 
     static final int INTERVAL_TICKS = 10;
     /** How long a step may take: to put the player in the world, or to take its picture. */
@@ -562,7 +564,7 @@ public final class MenuChannel {
                 ChannelAnswer.markPaused(out, paused);
                 if ("refused".equals(result)) {
                     step = null;
-                    refuse(files, request, reason, out.get("detail"), paused, buttonState(reason, out));
+                    refuse(files, request, reason, out.get("detail"), paused, refusedState(reason, out));
                     return;
                 }
                 MenuChannel.this.finish(s, "done".equals(result) ? "done" : "failed", reason, out);
@@ -1041,17 +1043,17 @@ public final class MenuChannel {
     }
 
     /**
-     * The fields of a screen step's refusal that say why a button click found nothing: whether a
+     * The fields of a screen step's refusal that say why a click found nothing. For a button: whether a
      * button matched at all and, when one did, whether it was visible and enabled and how many
      * matched. They are what the same refusal carries in a world, so a click at the title screen
-     * is as easy to diagnose; empty for any other refusal.
+     * is as easy to diagnose. For a slot by its item: how many matched. Empty for any other refusal.
      */
-    static Map<String, String> buttonState(String reason, Map<String, String> fields) {
+    static Map<String, String> refusedState(String reason, Map<String, String> fields) {
         Map<String, String> state = new LinkedHashMap<String, String>();
-        if (!ScreenTargets.REASON_NO_BUTTON.equals(reason)) {
-            return state;
-        }
-        for (String name : BUTTON_STATE) {
+        String[] names = ScreenTargets.REASON_NO_BUTTON.equals(reason) ? BUTTON_STATE
+                : ScreenTargets.REASON_SEVERAL_SLOTS.equals(reason) || ScreenTargets.REASON_NO_ITEM.equals(reason)
+                ? SLOT_STATE : NO_STATE;
+        for (String name : names) {
             String value = fields.get(name);
             if (value != null) {
                 state.put(name, value);
@@ -1089,7 +1091,7 @@ public final class MenuChannel {
         return refusedResult(request, reason, detail, paused, Collections.<String, String>emptyMap());
     }
 
-    /** A refusal's answer file with a button click's state after its detail (see {@link #buttonState}). */
+    /** A refusal's answer file with a button click's state after its detail (see {@link #refusedState}). */
     static MenuResult refusedResult(MenuRequest request, String reason, String detail, boolean paused,
                                     Map<String, String> state) {
         MenuResult result = MenuResult.refused(request, reason).with("detail", detail);

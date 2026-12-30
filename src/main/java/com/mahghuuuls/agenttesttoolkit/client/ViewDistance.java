@@ -120,6 +120,14 @@ public final class ViewDistance {
             refuse(mc, asked, REASON_WAITING, before, screen);
             return;
         }
+        if (keeper.isUnread()) {
+            // An earlier game's value may still be set, and nobody knows yet what the player's was.
+            lookBack(before);
+            if (keeper.isUnread()) {
+                refuse(mc, asked, REASON_WAITING, before, screen);
+                return;
+            }
+        }
         // Here too: the player may have changed it in this very tick.
         noticePlayer(mc);
         if (reset) {
@@ -183,6 +191,12 @@ public final class ViewDistance {
         }
     }
 
+    private void lookBack(int before) {
+        if (keeper.lookBack() == DistanceKeeper.Left.RESTORED) {
+            record("restored", "crash", before);
+        }
+    }
+
     /** A change that no step's answer tells. */
     private static void record(String action, String reason, int before) {
         LogRecord record = LogRecord.of(EventType.CLIENT_ACTION).add("side", "CLIENT").add("action", action)
@@ -208,9 +222,7 @@ public final class ViewDistance {
         int before = mc.gameSettings.renderDistanceChunks;
         if (keeper.isLeft() && --lookAgain <= 0) {
             lookAgain = LOOK_AGAIN_TICKS;
-            if (keeper.lookBack() == DistanceKeeper.Left.RESTORED) {
-                record("restored", "crash", before);
-            }
+            lookBack(before);
         }
         if (worldWent) {
             worldWent = false;

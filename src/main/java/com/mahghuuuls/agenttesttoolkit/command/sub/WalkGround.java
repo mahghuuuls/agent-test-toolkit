@@ -3,6 +3,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import com.mahghuuuls.agenttesttoolkit.net.WalkState;
+import com.mahghuuuls.agenttesttoolkit.walk.WalkAnswer;
 import com.mahghuuuls.agenttesttoolkit.walk.WalkPlace;
 import com.mahghuuuls.agenttesttoolkit.walk.WalkRun;
 import com.mahghuuuls.agenttesttoolkit.walk.WalkStage;
@@ -38,8 +39,11 @@ final class WalkGround implements WalkStage {
     @Override
     public void go(WalkPlace place) {
         EntityPlayerMP owner = online();
-        WayBack.put(owner, before.getDimension(), new double[] {place.getX(), place.getY(), place.getZ()},
-                new float[] {place.getYaw(), place.getPitch()});
+        if (!WayBack.put(owner, before.getDimension(), new double[] {place.getX(), place.getY(), place.getZ()},
+                new float[] {place.getYaw(), place.getPitch()})) {
+            // Asked anyway, they would answer for a place that they do not see.
+            throw new IllegalStateException("the player could not be moved to " + place.getName());
+        }
         // In the air an owner who cannot fly would fall away from what they are asked about. After the
         // teleport, since a client that stands on the ground turns flying off by itself.
         owner.capabilities.allowFlying = true;
@@ -55,7 +59,7 @@ final class WalkGround implements WalkStage {
             WalkPlace place = run.getPlaces().get(run.getIndex());
             ToolkitChannel.send(new WalkState(run.getLabel(), keys, run.getPhase(), run.getStep(), run.getIndex(),
                     run.getPlaces().size(), place.getName(), place.getText(), run.getAnswer(run.getIndex()).getAnswer(),
-                    run.count(com.mahghuuuls.agenttesttoolkit.walk.WalkAnswer.NOT_ANSWERED)), owner);
+                    run.count(WalkAnswer.NOT_ANSWERED)), owner);
         }
     }
 

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static com.mahghuuuls.agenttesttoolkit.wait.ClientWaitDecision.MODE_DONE;
 import static com.mahghuuuls.agenttesttoolkit.wait.ClientWaitDecision.MODE_STARTED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -113,5 +114,16 @@ class ClientWaitDecisionTest {
                 ClientWaitDecision.decide(MODE_DONE, "done", null, "focusLost", "3", COW, OTHER, "true").getKey());
         assertEquals("devtool.client.releasedEarly",
                 ClientWaitDecision.decide(MODE_DONE, "done", null, "focusLost", "3", COW, COW, "true").getKey());
+    }
+
+    @Test
+    @DisplayName("a slot that was not found or not the only one says which slots there were")
+    void slotsTold() {
+        ClientWaitDecision.Decision several = ClientWaitDecision.decide(MODE_DONE, "refused", "severalSlots", null, null, null,
+                null, null);
+        String told = ClientWaitDecision.withDetail(several, "severalSlots", "slots:3,7").getDetail();
+        assertTrue(told.endsWith(" detail=slots:3,7"), told);
+        assertEquals(several.getDetail(), ClientWaitDecision.withDetail(several, "noScreen", "slots:3,7").getDetail());
+        assertEquals(several.getDetail(), ClientWaitDecision.withDetail(several, "severalSlots", null).getDetail());
     }
 }

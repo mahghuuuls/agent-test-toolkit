@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.command.sub;
 
 import com.mahghuuuls.agenttesttoolkit.inbox.InputOptions;
 import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
+import com.mahghuuuls.agenttesttoolkit.inbox.ScreenOptions;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,5 +67,16 @@ class VersionSeventeenGateTest {
                 new TourSubCommand().parse(new String[] {"t", place}).neededVersion());
         assertArrayEquals(ToolkitChannel.VERSION_1_17_0,
                 new TourSubCommand().parse(new String[] {"t", place, "refuseInBlock=true"}).neededVersion());
+    }
+
+    @Test
+    @DisplayName("a slot named by its item needs a 1.17.0 client; by its number it does not")
+    void slotByItem() {
+        for (String line : new String[] {"click slot item=minecraft:bone", "tooltip container item=minecraft:bone"}) {
+            assertArrayEquals(ToolkitChannel.VERSION_1_17_0, ClientRequestGate.neededVersion(
+                    ClientRequestGate.Step.screenStep(ScreenOptions.parse(line.split(" ")))), line);
+        }
+        assertFalse(Arrays.equals(ToolkitChannel.VERSION_1_17_0, ClientRequestGate.neededVersion(
+                ClientRequestGate.Step.screenStep(ScreenOptions.parse("click slot 5".split(" "))))));
     }
 }

@@ -23,6 +23,15 @@ public interface BlockSource {
     /** The state by registry name, such as {@code minecraft:stone[variant=granite]}. */
     String nameOf(Object state);
 
+    /** The block light stored in a loaded chunk. */
+    int blockLight(int x, int y, int z);
+
+    /** The sky light stored in a loaded chunk; 0 in a dimension without a sky. */
+    int skyLight(int x, int y, int z);
+
+    /** Whether the game has finished the light of a loaded chunk. */
+    boolean isLightFinished(int chunkX, int chunkZ);
+
     /** Gives the block one update, as a change of its neighbour does. */
     void update(int x, int y, int z);
 

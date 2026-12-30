@@ -90,6 +90,9 @@ public final class ClientActionWait implements WaitCondition {
                 seen == null ? null : seen.field("released"),
                 seen == null ? null : seen.field("heldTicks"),
                 expectUuid, reportedUuid, target == null ? null : target.field("alive"));
+        if (seen != null) {
+            decision = ClientWaitDecision.withDetail(decision, seen.reason, seen.field("detail"));
+        }
         if (isScreenWait()) {
             decision = ClientWaitDecision.forScreenWait(decision, seen == null ? null : seen.result,
                     seen == null ? null : seen.reason);

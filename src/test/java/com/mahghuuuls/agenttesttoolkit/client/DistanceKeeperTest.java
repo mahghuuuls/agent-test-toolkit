@@ -51,13 +51,14 @@ class DistanceKeeperTest {
         String text;
         String waiting;
         boolean held;
+        boolean lost;
         boolean unreadable;
 
         @Override
         public void write(String written) {
             if (held) {
                 waiting = written;
-            } else {
+            } else if (!lost) {
                 text = written;
             }
         }
@@ -214,6 +215,7 @@ class DistanceKeeperTest {
         DistanceKeeper next = new DistanceKeeper(game, note);
         assertEquals(DistanceKeeper.Left.HELD, next.lookBack());
         assertTrue(next.isLeft());
+        assertTrue(next.isUnread(), "a reset cannot say done now");
         assertEquals(16, game.now);
         note.unreadable = false;
         assertEquals(DistanceKeeper.Left.RESTORED, next.lookBack());
@@ -243,11 +245,127 @@ class DistanceKeeperTest {
         game.file = 16;
         game.fileHeld = true;
         DistanceKeeper next = new DistanceKeeper(game, note);
-        assertEquals(DistanceKeeper.Left.HELD, next.lookBack());
+        assertEquals(DistanceKeeper.Left.RESTORED, next.lookBack(), "told when it happens, not when the file has it");
+        assertTrue(next.isLeft());
+        assertFalse(next.isUnread());
         assertEquals(12, game.now);
         game.fileHeld = false;
-        assertEquals(DistanceKeeper.Left.RESTORED, next.lookBack());
+        assertEquals(DistanceKeeper.Left.NOTHING, next.lookBack());
+        assertFalse(next.isLeft());
         assertEquals(12, game.file);
+        assertNull(note.text);
+    }
+
+    @Test
+    @DisplayName("while the file waits, a number a test had used is the player's own choice")
+    void playerChoosesWhileFileWaits() {
+        keeper.set(14);
+        keeper.set(16);
+        game.save();
+        game.fileHeld = true;
+        keeper.restore();
+        game.now = 14;
+        assertEquals(DistanceKeeper.Left.HELD, keeper.lookBack());
+        assertEquals(14, game.now);
+        game.now = 9;
+        game.fileHeld = false;
+        assertEquals(DistanceKeeper.Left.NOTHING, keeper.lookBack());
+        assertEquals(9, game.now);
+        assertEquals(9, game.file);
+        assertNull(note.text);
+    }
+
+    @Test
+    @DisplayName("an options file that is never written is not tried for ever; the note stays for the next start")
+    void fileNeverWritten() {
+        keeper.set(16);
+        game.save();
+        game.fileHeld = true;
+        keeper.restore();
+        int looks = 0;
+        while (keeper.isLeft()) {
+            keeper.lookBack();
+            looks++;
+        }
+        assertEquals(DistanceKeeper.MAX_LOOKS, looks);
+        assertEquals("12 16", note.text);
+        game.fileHeld = false;
+        assertTrue(restart());
+        assertEquals(12, game.file);
+    }
+
+    /** Sets 16, and tries to put 12 back until it gives up. */
+    private void giveUp() {
+        keeper.set(16);
+        game.save();
+        game.fileHeld = true;
+        keeper.restore();
+        while (keeper.isLeft()) {
+            keeper.lookBack();
+        }
+        game.fileHeld = false;
+    }
+
+    @Test
+    @DisplayName("after it gave up, a value the player chooses stays, also one that a test had set")
+    void playerChoosesAfterGivingUp() {
+        giveUp();
+        assertFalse(keeper.playerChanged());
+        assertEquals("12 16", note.text);
+        game.now = 16;
+        assertFalse(keeper.playerChanged(), "no test's value was changed");
+        assertNull(note.text);
+        game.save();
+        restart();
+        assertEquals(16, game.now);
+    }
+
+    @Test
+    @DisplayName("a choice whose own save was held reaches the file later, and never leaves a test's value there")
+    void choiceWhileFileHeld() {
+        keeper.set(16);
+        game.save();
+        game.fileHeld = true;
+        game.now = 20;
+        game.save();
+        assertTrue(keeper.playerChanged());
+        assertEquals("12 16", note.text, "the file still has the test's value");
+        game.fileHeld = false;
+        keeper.lookBack();
+        assertEquals(20, game.file);
+        assertNull(note.text);
+    }
+
+    @Test
+    @DisplayName("a note that cannot be written, after it gave up, does not leave a test's value in the file")
+    void noteFailsAfterGivingUp() {
+        giveUp();
+        note.lost = true;
+        assertEquals(DistanceKeeper.Answer.NOT_KEPT, keeper.set(9));
+        restart();
+        assertEquals(12, game.now);
+    }
+
+    @Test
+    @DisplayName("a reset while a note waits, after it gave up, does not leave a test's value in the file")
+    void resetWhileNoteWaitsAfterGivingUp() {
+        giveUp();
+        note.held = true;
+        assertEquals(DistanceKeeper.Answer.WAITING, keeper.set(9));
+        keeper.restore();
+        restart();
+        assertEquals(12, game.now);
+    }
+
+    @Test
+    @DisplayName("a test after it gave up still knows what the options file may have")
+    void testAfterGivingUp() {
+        giveUp();
+        assertEquals(DistanceKeeper.Answer.DONE, keeper.set(9));
+        assertEquals("12 9 16", note.text);
+        game.now = game.file;
+        assertTrue(restart());
+        assertEquals(12, game.now);
     }
 
     @Test

@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -88,6 +89,11 @@ public final class ScreenOptions {
     public static final String OPTION_TICKS = "ticks";
     /** A hover's expected tooltip item, or {@link #ITEM_NONE} for a tooltip without one. */
     public static final String OPTION_ITEM = "item";
+    /** Where a slot named by its item is looked for: {@link #CONTAINER} or {@link #IN_PLAYER}. */
+    public static final String OPTION_IN = "in";
+    public static final String IN_PLAYER = "player";
+    /** Which of several slots with the item, counted from 1. */
+    public static final String OPTION_NTH = "nth";
     /** A hover that leaves the pointer parked when it ends. */
     public static final String OPTION_PARK = "park";
     /**
@@ -141,6 +147,8 @@ public final class ScreenOptions {
     private static final Pattern SCREEN_WAIT_TICKS = Pattern.compile("[1-9][0-9]{0,4}");
     /** A registry id as the game writes it: a namespace, a colon, a path. */
     private static final Pattern ITEM_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+    /** An item id that a damage value may follow. */
+    private static final Pattern SLOT_ITEM = Pattern.compile("([a-z0-9_.-]+:[a-z0-9_./-]+)(?::([0-9]{1,9}))?");
     /** 1 to 999 without leading zeros; the bound is checked after. */
     private static final Pattern TIMES = Pattern.compile("[1-9][0-9]{0,2}");
     /** A mod id as a mod declares it. */
@@ -151,6 +159,11 @@ public final class ScreenOptions {
     private String target = "";
     /** The slot for a slot click or a container tooltip. */
     private int slot = -1;
+    /** For a slot named by its item: the item; empty for a slot named by its number. */
+    private String slotItem = "";
+    private int slotDamage = -1;
+    private String slotIn = "";
+    private int slotNth;
     /** For a slot click: left, right, shift or key; for a click at a position: left or right. */
     private String mouse = LEFT;
     /** For a slot click with a number key: 1 to 9. */
@@ -387,11 +400,8 @@ public final class ScreenOptions {
             return 2;
         }
         if (TOOLTIP.equals(step)) {
-            if (words.length < 3 || !CONTAINER.equals(words[1]) || !isSlot(words[2])) {
-                return -1;
-            }
-            slot = Integer.parseInt(words[2]);
-            return readKeyWords(words, 3, PlayerActionOptions.TOOLTIP_WORDS);
+            int next = words.length < 3 || !CONTAINER.equals(words[1]) ? -1 : readSlot(words, 2);
+            return next < 0 ? -1 : readKeyWords(words, next, PlayerActionOptions.TOOLTIP_WORDS);
         }
         // click
         if (words.length < 2) {
@@ -543,25 +553,82 @@ public final class ScreenOptions {
     }
 
     private int readSlotClick(String[] words) {
-        if (words.length < 3 || !isSlot(words[2])) {
-            return -1;
+        int next = words.length < 3 ? -1 : readSlot(words, 2);
+        if (next < 0 || next == words.length) {
+            return next;
         }
-        slot = Integer.parseInt(words[2]);
-        if (words.length == 3) {
-            return 3;
-        }
-        String how = words[3];
+        String how = words[next];
         if (LEFT.equals(how) || RIGHT.equals(how) || SHIFT.equals(how)) {
             mouse = how;
-            return 4;
+            return next + 1;
         }
         if (HOTBAR_KEY.matcher(how).matches()) {
             mouse = KEY;
             hotbarKey = how.charAt(4) - '0';
-            return 4;
+            return next + 1;
         }
         // An option word, or something wrong; the option reader tells which.
-        return 3;
+        return next;
+    }
+
+    /**
+     * A slot by its number, or by its item with where to look and which one right behind it; both may
+     * also stand among the options. The index of the next word, or -1.
+     */
+    private int readSlot(String[] words, int at) {
+        if (isSlot(words[at])) {
+            slot = Integer.parseInt(words[at]);
+            return at + 1;
+        }
+        String prefix = OPTION_ITEM + "=";
+        Matcher named = SLOT_ITEM.matcher(words[at].startsWith(prefix) ? words[at].substring(prefix.length()) : "");
+        if (!named.matches() || named.group(1).length() > MAX_ITEM_ID) {
+            return -1;
+        }
+        slotItem = named.group(1);
+        slotDamage = named.group(2) == null ? -1 : Integer.parseInt(named.group(2));
+        int next = at + 1;
+        while (next < words.length && (words[next].startsWith(OPTION_IN + "=") || words[next].startsWith(OPTION_NTH + "="))) {
+            int eq = words[next].indexOf('=');
+            if (!readSlotOption(words[next].substring(0, eq), words[next].substring(eq + 1))) {
+                return -1;
+            }
+            next++;
+        }
+        return next;
+    }
+
+    /** Where to look and which one, each once, and only for a slot named by its item. */
+    private boolean readSlotOption(String key, String value) {
+        if (slotItem.isEmpty()) {
+            return false;
+        }
+        if (OPTION_IN.equals(key)) {
+            if (!slotIn.isEmpty() || !(CONTAINER.equals(value) || IN_PLAYER.equals(value))) {
+                return false;
+            }
+            slotIn = value;
+            return true;
+        }
+        if (slotNth != 0 || !TIMES.matcher(value).matches()) {
+            return false;
+        }
+        slotNth = Integer.parseInt(value);
+        return true;
+    }
+
+    private void addSlot(List<String> words) {
+        if (slotItem.isEmpty()) {
+            words.add(String.valueOf(slot));
+            return;
+        }
+        words.add(OPTION_ITEM + "=" + slotItem + (slotDamage < 0 ? "" : ":" + slotDamage));
+        if (!slotIn.isEmpty()) {
+            words.add(OPTION_IN + "=" + slotIn);
+        }
+        if (slotNth != 0) {
+            words.add(OPTION_NTH + "=" + slotNth);
+        }
     }
 
     /**
@@ -646,6 +713,9 @@ public final class ScreenOptions {
         if (SCREEN.equals(step)) {
             // Describing the screen acts on nothing, so it takes no wait and no picture.
             return false;
+        }
+        if (OPTION_IN.equals(key) || OPTION_NTH.equals(key)) {
+            return readSlotOption(key, value);
         }
         if (OPTION_EXPECT.equals(key)) {
             if (!(CLICK.equals(step) || SCROLL.equals(step) || HOVER.equals(step)) || value.length() > MAX_CLASS_NAME
@@ -764,14 +834,14 @@ public final class ScreenOptions {
             words.add(String.valueOf(amount));
         } else if (TOOLTIP.equals(step)) {
             words.add(CONTAINER);
-            words.add(String.valueOf(slot));
+            addSlot(words);
             if (!keyWords.isEmpty()) {
                 words.addAll(Arrays.asList(keyWords.split(",")));
             }
         } else if (CLICK.equals(step)) {
             words.add(target);
             if (SLOT.equals(target)) {
-                words.add(String.valueOf(slot));
+                addSlot(words);
                 if (KEY.equals(mouse)) {
                     words.add(KEY + "=" + hotbarKey);
                 } else if (!LEFT.equals(mouse)) {
@@ -825,9 +895,29 @@ public final class ScreenOptions {
         return target;
     }
 
-    /** The slot of a slot click or a container tooltip; -1 otherwise. */
+    /** The slot of a slot click or a container tooltip; -1 otherwise, and when it is named by its item. */
     public int getSlot() {
         return slot;
+    }
+
+    /** The id of the item that names the slot; empty when its number does. */
+    public String getSlotItem() {
+        return slotItem;
+    }
+
+    /** The damage the item must have; -1 for any. */
+    public int getSlotDamage() {
+        return slotDamage;
+    }
+
+    /** {@code container} or {@code player} to look only there; empty for the whole open container. */
+    public String getSlotIn() {
+        return slotIn;
+    }
+
+    /** Which of several slots, from 1; 0 when only one may have the item. */
+    public int getSlotNth() {
+        return slotNth;
     }
 
     /** {@code left}, {@code right}, {@code shift} or {@code key}. */

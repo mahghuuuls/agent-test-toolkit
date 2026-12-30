@@ -155,4 +155,48 @@ class ScreenTargetsTest {
         assertEquals(108, stone.centreX());
         assertEquals(48, stone.centreY());
     }
+
+    private static ScreenTargets.SlotView holding(int number, String item, int damage, boolean player, boolean enabled) {
+        return new ScreenTargets.SlotView(number, number, 0, 0, item, item.equals("none") ? 0 : 1, enabled, damage, player);
+    }
+
+    private static final List<ScreenTargets.SlotView> SLOTS = Arrays.asList(holding(0, "none", 0, false, true),
+            holding(1, "minecraft:wool", 14, false, true), holding(2, "minecraft:bone", 0, false, true),
+            holding(3, "minecraft:wool", 0, false, false), holding(4, "minecraft:wool", 3, true, true));
+
+    private static ScreenTargets.ItemPick wool(int damage, String where, int nth) {
+        return ScreenTargets.slotWith(SLOTS, "minecraft:wool", damage, where, nth);
+    }
+
+    @Test
+    @DisplayName("a slot by its item: the only one, the one with the damage, the one on that side, the nth in order")
+    void slotByItem() {
+        assertEquals(2, ScreenTargets.slotWith(SLOTS, "minecraft:bone", -1, "", 0).found.number);
+        assertEquals(4, wool(3, "", 0).found.number);
+        assertEquals(1, wool(-1, "container", 0).found.number, "a switched-off slot does not count");
+        assertEquals(4, wool(-1, "player", 0).found.number);
+        assertEquals(1, wool(-1, "", 1).found.number);
+        assertEquals(4, wool(-1, "", 2).found.number);
+    }
+
+    @Test
+    @DisplayName("several slots are named and none is picked; too few and none are not found")
+    void slotNotPicked() {
+        ScreenTargets.ItemPick several = wool(-1, "", 0);
+        assertNull(several.found);
+        assertEquals(ScreenTargets.REASON_SEVERAL_SLOTS, several.refusal);
+        assertEquals("{matches=2, detail=slots:1,4}", several.refusalState().toString());
+        assertEquals(ScreenTargets.REASON_NO_ITEM, wool(-1, "", 3).refusal);
+        assertEquals("{matches=2, detail=slots:1,4}", wool(-1, "", 3).refusalState().toString());
+        assertEquals("{matches=0}", wool(9, "", 0).refusalState().toString());
+        assertEquals(ScreenTargets.REASON_NO_SLOT,
+                ScreenTargets.slotWith(Collections.<ScreenTargets.SlotView>emptyList(), "minecraft:wool", -1, "", 0).refusal);
+    }
+
+    @Test
+    @DisplayName("slots that all have the same number are named by their places; others keep their own numbers")
+    void equalNumbers() {
+        assertEquals("[0, 1, 2]", Arrays.toString(ScreenTargets.slotNumbers(new int[] {0, 0, 0})));
+        assertEquals("[5, 3, 9]", Arrays.toString(ScreenTargets.slotNumbers(new int[] {5, 3, 9})));
+    }
 }

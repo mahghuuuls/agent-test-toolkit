@@ -529,6 +529,23 @@ public final class ScreenSteps {
         records.finish(mc, asked, "done", null, info.screenName(), null, fields);
     }
 
+    /** The slot a step names by its number or its item; the fields get its number, or why there is none. */
+    private static ScreenTargets.Pick<ScreenTargets.SlotView> pickSlot(List<ScreenTargets.SlotView> slots,
+            ScreenOptions options, Map<String, String> fields) {
+        int number = options.getSlot();
+        if (!options.getSlotItem().isEmpty()) {
+            ScreenTargets.ItemPick pick = ScreenTargets.slotWith(slots, options.getSlotItem(), options.getSlotDamage(),
+                    options.getSlotIn(), options.getSlotNth());
+            if (pick.refusal != null) {
+                fields.putAll(pick.refusalState());
+                return ScreenTargets.Pick.refused(pick.refusal);
+            }
+            number = pick.found.number;
+        }
+        fields.put("slot", String.valueOf(number));
+        return ScreenTargets.slot(slots, number);
+    }
+
     private void click(final Minecraft mc, ScreenOptions options, final Outcome outcome) {
         final ScreenReader.Info info = ScreenReader.read(mc, mc.currentScreen);
         final Map<String, String> fields = new LinkedHashMap<String, String>();
@@ -543,13 +560,12 @@ public final class ScreenSteps {
         int button = ScreenOptions.RIGHT.equals(options.getMouse()) ? ScreenClicker.RIGHT : ScreenClicker.LEFT;
         Slot slot = null;
         if (ScreenOptions.SLOT.equals(options.getTarget())) {
-            ScreenTargets.Pick<ScreenTargets.SlotView> pick = ScreenTargets.slot(info.slots, options.getSlot());
-            fields.put("slot", String.valueOf(options.getSlot()));
+            ScreenTargets.Pick<ScreenTargets.SlotView> pick = pickSlot(info.slots, options, fields);
             if (pick.refusal != null) {
                 refuse(mc, outcome, pick.refusal, fields);
                 return;
             }
-            slot = ScreenReader.slot((GuiContainer) info.screen, options.getSlot());
+            slot = ScreenReader.slot((GuiContainer) info.screen, pick.found.number);
             x = pick.found.centreX();
             y = pick.found.centreY();
             fields.put("mouse", ScreenOptions.KEY.equals(options.getMouse())
@@ -1068,16 +1084,18 @@ public final class ScreenSteps {
     /** The tooltip of a slot of the open container, drawn over it while the container stays open. */
     private void tooltip(Minecraft mc, Asked asked, ScreenOptions options) {
         Map<String, String> fields = new LinkedHashMap<String, String>();
-        fields.put("slot", String.valueOf(options.getSlot()));
         GuiScreen open = mc.currentScreen;
         String screenName = PlayerInput.screenName(open);
         if (!(open instanceof GuiContainer)) {
+            if (options.getSlotItem().isEmpty()) {
+                fields.put("slot", String.valueOf(options.getSlot()));
+            }
             refuse(mc, asked, ScreenTargets.REASON_NO_SCREEN, fields);
             return;
         }
         GuiContainer container = (GuiContainer) open;
         ScreenReader.Info info = ScreenReader.read(mc, container);
-        ScreenTargets.Pick<ScreenTargets.SlotView> pick = ScreenTargets.slot(info.slots, options.getSlot());
+        ScreenTargets.Pick<ScreenTargets.SlotView> pick = pickSlot(info.slots, options, fields);
         if (pick.refusal != null) {
             refuse(mc, asked, pick.refusal, fields);
             return;
@@ -1091,7 +1109,7 @@ public final class ScreenSteps {
             refuse(mc, asked, PlayerActionGate.REASON_MODIFIER_UNAVAILABLE, fields);
             return;
         }
-        final Slot slot = ScreenReader.slot(container, options.getSlot());
+        final Slot slot = ScreenReader.slot(container, pick.found.number);
         final ItemStack stack = slot.getStack();
         final boolean advanced = options.isAdvanced();
         final GuiContainer screen = container;

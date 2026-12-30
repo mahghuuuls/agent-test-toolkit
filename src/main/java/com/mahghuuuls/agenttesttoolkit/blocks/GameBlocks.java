@@ -5,6 +5,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
@@ -15,6 +16,7 @@ public final class GameBlocks implements BlockSource {
     private final WorldServer world;
     /** The chunk last read: a part asks for it 4,096 times. */
     private Chunk last;
+    private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 
     public GameBlocks(WorldServer world) {
         this.world = world;
@@ -44,6 +46,26 @@ public final class GameBlocks implements BlockSource {
     @Override
     public Object stateAt(int x, int y, int z) {
         return chunk(x >> 4, z >> 4).getBlockState(x, y, z);
+    }
+
+    @Override
+    public int blockLight(int x, int y, int z) {
+        return light(EnumSkyBlock.BLOCK, x, y, z);
+    }
+
+    @Override
+    public int skyLight(int x, int y, int z) {
+        // As the world answers it: a chunk alone says 15 above its blocks also where there is no sky.
+        return world.provider.hasSkyLight() ? light(EnumSkyBlock.SKY, x, y, z) : 0;
+    }
+
+    private int light(EnumSkyBlock kind, int x, int y, int z) {
+        return chunk(x >> 4, z >> 4).getLightFor(kind, at.setPos(x, y, z));
+    }
+
+    @Override
+    public boolean isLightFinished(int chunkX, int chunkZ) {
+        return chunk(chunkX, chunkZ).isLightPopulated();
     }
 
     @Override

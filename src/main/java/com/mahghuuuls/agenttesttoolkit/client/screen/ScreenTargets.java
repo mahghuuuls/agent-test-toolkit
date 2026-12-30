@@ -1,7 +1,11 @@
 package com.mahghuuuls.agenttesttoolkit.client.screen;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Which slot or button of the open screen a step names, and whether the screen is the one the
@@ -18,6 +22,11 @@ public final class ScreenTargets {
     public static final String REASON_SCREEN_CHANGED = "screenChanged";
     /** No slot of that number in the open container, it is switched off, or the screen has no slots. */
     public static final String REASON_NO_SLOT = "noSlot";
+    /** No slot, or not so many, with the item the step names. */
+    public static final String REASON_NO_ITEM = "itemNotFound";
+    /** Several slots have the item and the step does not say which: the toolkit does not guess. */
+    public static final String REASON_SEVERAL_SLOTS = "severalSlots";
+    static final int MAX_LISTED_SLOTS = 16;
     /** No shown button with that id or label. */
     public static final String REASON_NO_BUTTON = "noButton";
     /** The button is there but disabled, so a click would do nothing. */
@@ -76,8 +85,16 @@ public final class ScreenTargets {
         public final String item;
         public final int count;
         public final boolean enabled;
+        public final int damage;
+        /** One of the player's own slots, not the container's. */
+        public final boolean player;
 
         public SlotView(int number, int index, int x, int y, String item, int count, boolean enabled) {
+            this(number, index, x, y, item, count, enabled, 0, false);
+        }
+
+        public SlotView(int number, int index, int x, int y, String item, int count, boolean enabled, int damage,
+                        boolean player) {
             this.number = number;
             this.index = index;
             this.x = x;
@@ -85,6 +102,8 @@ public final class ScreenTargets {
             this.item = item;
             this.count = count;
             this.enabled = enabled;
+            this.damage = damage;
+            this.player = player;
         }
 
         /** The slot's centre, where the game looks for the slot under the mouse; slots are 16 units square. */
@@ -115,7 +134,7 @@ public final class ScreenTargets {
             return new Pick<T>(found, null);
         }
 
-        static <T> Pick<T> refused(String reason) {
+        public static <T> Pick<T> refused(String reason) {
             return new Pick<T>(null, reason);
         }
     }
@@ -288,5 +307,80 @@ public final class ScreenTargets {
             }
         }
         return Pick.refused(REASON_NO_SLOT);
+    }
+
+    /**
+     * The numbers slots are named by: their own, or their places in the container when two have the same.
+     * The creative inventory's own tab gives every slot the number 0.
+     */
+    static int[] slotNumbers(int[] own) {
+        Set<Integer> seen = new HashSet<Integer>();
+        for (int number : own) {
+            if (!seen.add(number)) {
+                int[] places = new int[own.length];
+                for (int i = 0; i < places.length; i++) {
+                    places[i] = i;
+                }
+                return places;
+            }
+        }
+        return own;
+    }
+
+    /** What a lookup by item found: the one slot, or why not and the slots that have the item. */
+    public static final class ItemPick {
+        public final SlotView found;
+        public final String refusal;
+        private final List<SlotView> matches;
+
+        private ItemPick(SlotView found, String refusal, List<SlotView> matches) {
+            this.found = found;
+            this.refusal = refusal;
+            this.matches = matches;
+        }
+
+        /** For a refusal's record: how many slots have the item, and the first of their numbers. */
+        public Map<String, String> refusalState() {
+            Map<String, String> state = new LinkedHashMap<String, String>();
+            if (refusal == null || REASON_NO_SLOT.equals(refusal)) {
+                return state;
+            }
+            state.put("matches", String.valueOf(matches.size()));
+            if (!matches.isEmpty()) {
+                StringBuilder numbers = new StringBuilder("slots:");
+                for (int i = 0; i < matches.size() && i < MAX_LISTED_SLOTS; i++) {
+                    numbers.append(i == 0 ? "" : ",").append(matches.get(i).number);
+                }
+                state.put("detail", numbers.toString());
+            }
+            return state;
+        }
+    }
+
+    /**
+     * The slot with an item, in the container's order; switched-off slots do not count.
+     *
+     * @param damage -1 for any
+     * @param where  {@code container} or {@code player} to look only there; empty for all slots
+     * @param nth    which one, from 1; 0 when there may be only one
+     */
+    public static ItemPick slotWith(List<SlotView> slots, String item, int damage, String where, int nth) {
+        List<SlotView> matches = new ArrayList<SlotView>();
+        for (SlotView slot : slots) {
+            if (slot.enabled && !slot.isEmpty() && slot.item.equals(item) && (damage < 0 || slot.damage == damage)
+                    && (where.isEmpty() || slot.player == "player".equals(where))) {
+                matches.add(slot);
+            }
+        }
+        if (slots.isEmpty()) {
+            return new ItemPick(null, REASON_NO_SLOT, matches);
+        }
+        if (matches.isEmpty() || nth > matches.size()) {
+            return new ItemPick(null, REASON_NO_ITEM, matches);
+        }
+        if (nth == 0 && matches.size() > 1) {
+            return new ItemPick(null, REASON_SEVERAL_SLOTS, matches);
+        }
+        return new ItemPick(matches.get(Math.max(nth, 1) - 1), null, matches);
     }
 }

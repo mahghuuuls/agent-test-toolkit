@@ -386,6 +386,9 @@ public enum EventType {
     /** One kind of block of a {@code BLOCK_COUNT} with its number, or the sum of the kinds left out. From 1.16.0. */
     BLOCK_TOTAL,
 
+    /** One place of a {@code BLOCK_COUNT} that was asked for places, with its stored light. From 1.17.0. */
+    BLOCK_COUNT_PLACE,
+
     /** {@code devtool blocks update}: the blocks of one kind that got an update. From 1.16.0. */
     BLOCK_UPDATE,
 
