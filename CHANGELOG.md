@@ -6,22 +6,22 @@
 
 - **Why a command failed, in words.** Failed and tolerated commands have `failureText` in the log, in result files and in inbox answers: the text the chat shows, with its values.
 - **Keys with spaces in the name.** `client key "Open Skill GUI" press` works, also in `client keys` and `client await`. A name that is not found gets up to three near names.
-- **Pictures from inside a block.** Every picture's record says in which block the camera stood and whether it covered the view. With `refuseInBlock=true`, `devtool screenshot` and `devtool tour` save no such picture.
+- **Pictures from inside a block.** Every picture's record says in which block the camera stood and whether it covered the view. With `refuseInBlock=true`, `devtool screenshot` and `devtool tour` save no picture whose view a solid block hides.
 - **Set the view distance.** `client distance <2-32>` sets how far your client shows the land. The player's own value always comes back, also after a crash.
-- **Videos that are small enough to share.** `clip=mp4` now compresses its pictures: a video that took 44 MB takes about 3 MB. The single pictures stay exact.
-- **A "look at this" key.** One press saves a picture without the HUD and writes the exact place and the block you look at into the log, so an agent can find it. It is F9 in a client that takes an agent's requests, and has no key in any other game until you set one under Controls.
+- **Videos that are small enough to share.** `clip=mp4` now compresses its pictures: a video that took 44 MB takes about 3 MB. The single pictures stay exact. Give `await screenshot` 4 more ticks for each picture with `clip=mp4`; an old timeout can be too short.
+- **A "look at this" key.** One press saves a picture without the HUD and writes the exact place and the block you look at into the log, so an agent can find it. It is F9 when `client.requestChannel` is on and no other key binding uses F9; otherwise you set it under Controls. `client.lookKey` names another key or `none`.
 - **A tour that you answer.** An agent lists up to 64 places with a question each. You start the tour with a key, walk and fly freely at each place, and answer with the arrow keys: good, looks wrong with a picture and a note, on, or back. Then you are back where you were. `devtool walk` starts it, and the answers are in the log.
 - **Count blocks by their light.** `devtool blocks count` takes `block=`, `blockLight=<min>-<max>` and `skyLight=<min>-<max>`, for example to find dark lava, and `positions=<0-64>` writes the first places.
 - **Why a wait for land did not end.** When a chunk is farther from every player than the server sends land, the timeout of `devtool await chunks` says `cause=beyondViewDistance` and the `reach`.
 - **A move to a place in the same dimension.** `devtool dimension move ... same=teleport` teleports a player who is there already, so one step brings a player to a place from anywhere.
-- **A slot by its item.** `client click slot item=<id>` and `client tooltip container item=<id>` find the slot, with `in=container|player` and `nth=<n>`. When several slots have the item, the refusal names them.
+- **A slot by its item.** `client click slot item=<id>` and `client tooltip container item=<id>` find the slot, with `in=container|player` and `nth=<n>`. When several slots have the item, the refusal names them. In a screen that gives two slots the same number, such as the creative inventory's own tab, slots are now numbered by their place.
 - **Five new record types**, `LOOK`, `WALK`, `WALK_PLACE`, `WALK_ANSWER` and `BLOCK_COUNT_PLACE`, for 108 in total.
 
 ### Fixed
 
 - **Answers that got lost.** When another program, such as a virus scanner, held an answer, status, result, snapshot or clip file for a moment, the file was never written. The toolkit now tries again for up to 10 seconds while the game goes on, and at a normal close for up to 2 seconds.
-- **Held keys that some mods did not see.** A key held with `raw=true`, and Shift, Ctrl or Alt held by a step, read as up on standard Forge for mods that loaded before the toolkit. It is now set before other mods run. `downTicks` and `listenersBefore` in the record say how long it was down and who still ran earlier.
-- **A refused tour said "No hold".** `devtool tour` said "No hold" for a player who is dead or rides something, although no hold was asked for. It now says "Refused". `devtool hold` says the same; the keys did not change.
+- **Held keys that some mods did not see.** A key held with `raw=true`, and Shift, Ctrl or Alt held by a step, read as up on standard Forge for mods that loaded before the toolkit. It is now set before almost all other mods run. `downTicks` and `listenersBefore` in the record say how long it was down and how many listeners still ran earlier.
+- **A refused picture tour said "No hold".** `devtool tour` said "No hold" for a player who is dead or rides something, although no hold was asked for. It now says "Refused". `devtool hold` says the same; the keys did not change.
 
 ### Compatibility
 
