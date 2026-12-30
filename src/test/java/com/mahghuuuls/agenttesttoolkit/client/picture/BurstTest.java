@@ -30,6 +30,16 @@ class BurstTest {
     }
 
     @Test
+    @DisplayName("the reason of a burst names what is missing, the clips that failed, the stop, and a hidden view last")
+    void reason() {
+        assertEquals("", BurstRun.reason(0, 3, "", null, false));
+        assertEquals("missing:2/3 inBlock", BurstRun.reason(2, 3, "", null, true));
+        assertEquals("missing:1/3 gif:IOException disconnected",
+                BurstRun.reason(1, 3, " gif:IOException", "disconnected", false));
+        assertEquals("mp4:IOException", BurstRun.reason(0, 3, " mp4:IOException", null, false));
+    }
+
+    @Test
     @DisplayName("a stop ends it where it is; after the last picture there is nothing to stop")
     void stop() {
         Burst burst = new Burst(3, 1);

@@ -6,6 +6,10 @@
 
 - **Why a command failed, in words.** Failed and tolerated commands have `failureText` in the log, in result files and in inbox answers: the text the chat shows, with its values.
 - **Keys with spaces in the name.** `client key "Open Skill GUI" press` works, also in `client keys` and `client await`. A name that is not found gets up to three near names.
+- **Pictures from inside a block.** Every picture's record says in which block the camera stood and whether it covered the view. With `refuseInBlock=true`, `devtool screenshot` and `devtool tour` save no such picture.
+- **Set the view distance.** `client distance <2-32>` sets how far your client shows the land. The player's own value always comes back, also after a crash.
+- **A "look at this" key.** One press saves a picture without the HUD and writes the exact place and the block you look at into the log, so an agent can find it. It is F9 in a client that takes an agent's requests, and has no key in any other game until you set one under Controls.
+- **One new record type**, `LOOK`, for 104 in total.
 
 ### Fixed
 

@@ -16,6 +16,7 @@ import com.mahghuuuls.agenttesttoolkit.net.ScreenshotRequest;
 import com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel;
 import com.mahghuuuls.agenttesttoolkit.state.SessionStamp;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientReports;
+import com.mahghuuuls.agenttesttoolkit.wait.ScreenshotWait;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -49,6 +50,11 @@ public final class ScreenshotSubCommand implements SubCommand {
      * both would share one file and one report. Refused before anything is sent.
      */
     public static final String KEY_LABEL_IN_USE = "devtool.screenshot.labelInUse";
+    /**
+     * Failure key for a picture asked with {@code refuseInBlock=true} whose view a block hid: no file is
+     * made. Said at a wait on it.
+     */
+    public static final String KEY_IN_BLOCK = ScreenshotWait.KEY_IN_BLOCK;
     private static final String HIDE_PREFIX = "hide=";
 
     @Override
@@ -66,7 +72,7 @@ public final class ScreenshotSubCommand implements SubCommand {
         return "screenshot <label> [delayTicks] [player] [hide=chat|hud|toasts[,...]]"
                 + " [find=#RRGGBB[,...] [tolerance=<0-64>]] [region=<x>,<y>,<width>,<height> [anchor=<point>]]"
                 + " [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4|gif|sheet[,...] [slow=<1-20>]]]"
-                + " [land=<x>,<z>[,<x2>,<z2>] [landTicks=<1-1200>]]";
+                + " [land=<x>,<z>[,<x2>,<z2>] [landTicks=<1-1200>]] [refuseInBlock=true]";
     }
 
     @Override
@@ -85,7 +91,7 @@ public final class ScreenshotSubCommand implements SubCommand {
      * @param helloVersion the version the client said hello with; null before any hello
      */
     static Object[] tooOld(String player, String helloVersion, String hide, PictureOptions options) {
-        int[] needed = options.isEmpty() ? ClientRequestGate.hideVersion(hide)
+        int[] needed = options.isRefuseInBlock() ? ToolkitChannel.VERSION_1_17_0 : options.isEmpty() ? ClientRequestGate.hideVersion(hide)
                 : options.getLandChunks() == null ? ToolkitChannel.VERSION_1_14_0 : ToolkitChannel.VERSION_1_16_0;
         if (needed == null || (helloVersion != null && ToolkitChannel.atLeast(helloVersion, needed))) {
             return null;
@@ -239,10 +245,13 @@ public final class ScreenshotSubCommand implements SubCommand {
             record.add("frameClientTick", report.getFrameClientTick());
             record.add("reason", report.getReason());
             record.add("screen", report.getScreen());
+            if (report.getViewCovered() != null) {
+                record.add("eyesInBlock", report.getEyesInBlock()).add("viewCovered", report.getViewCovered().booleanValue());
+            }
             ToolkitLog.write(record);
             ClientReports.pictureReported(player.getUniqueID(), report.getLabel(), report.getRequestTick(),
                     report.isSaved(), report.getFile(), report.getFrameClientTick(), report.getReason(),
-                    report.getScreen());
+                    report.getScreen(), report.getEyesInBlock(), report.getViewCovered());
         }
 
         /** Kept for the run's own assertions; the client's log has the records. */

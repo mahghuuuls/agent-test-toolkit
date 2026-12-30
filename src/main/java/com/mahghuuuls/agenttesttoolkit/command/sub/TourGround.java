@@ -38,6 +38,7 @@ final class TourGround implements TourStage {
     private final String name;
     private final String hide;
     private final int landTicks;
+    private final boolean refuseInBlock;
 
     private final int firstDimension;
     private final double[] firstPosition;
@@ -51,7 +52,7 @@ final class TourGround implements TourStage {
 
     /** Remembers the player as they are now, which is how they get back. @param run the run it belongs to, or null */
     TourGround(MinecraftServer server, ICommandSender sender, BundleExecution run, EntityPlayerMP player, String hide,
-               int landTicks) {
+               int landTicks, boolean refuseInBlock) {
         this.server = server;
         this.sender = sender;
         this.run = run;
@@ -59,6 +60,7 @@ final class TourGround implements TourStage {
         this.name = player.getName();
         this.hide = hide;
         this.landTicks = landTicks;
+        this.refuseInBlock = refuseInBlock;
         this.firstDimension = player.dimension;
         this.firstPosition = new double[] {player.posX, player.posY, player.posZ};
         this.firstView = new float[] {player.rotationYaw, player.rotationPitch};
@@ -87,7 +89,7 @@ final class TourGround implements TourStage {
         moved.sendPlayerAbilities();
 
         PictureAsk ask = new PictureAsk(moved, place.getLabel(), SETTLE_TICKS, hide,
-                landAround(place, server.getPlayerList().getViewDistance(), landTicks));
+                landAround(place, server.getPlayerList().getViewDistance(), landTicks, refuseInBlock));
         PictureAsk.Refusal refused = ask.refusal(true);
         if (refused != null) {
             return refused.message;
@@ -103,7 +105,7 @@ final class TourGround implements TourStage {
      * The server sends only finished chunks, and a chunk is finished once its neighbours are loaded,
      * so in new land the outermost chunks never come.
      */
-    static PictureOptions landAround(TourPlace place, int viewDistance, int landTicks) {
+    static PictureOptions landAround(TourPlace place, int viewDistance, int landTicks, boolean refuseInBlock) {
         List<String> words = new ArrayList<String>();
         if (landTicks > 0) {
             int around = (Math.max(viewDistance, 2) - 1) * 16;
@@ -111,6 +113,9 @@ final class TourGround implements TourStage {
             int z = MathHelper.floor(place.getZ());
             words.add("land=" + (x - around) + "," + (z - around) + "," + (x + around) + "," + (z + around));
             words.add("landTicks=" + landTicks);
+        }
+        if (refuseInBlock) {
+            words.add(PictureOptions.REFUSE_IN_BLOCK + "=true");
         }
         return PictureOptions.parse(words);
     }
@@ -123,8 +128,10 @@ final class TourGround implements TourStage {
         if (picture.isSaved() == null) {
             return picture.isPlayerGone() ? TourPicture.failed(TourRun.LEFT) : null;
         }
-        return picture.isSaved().booleanValue() ? TourPicture.saved(picture.getFile(), picture.getFrameClientTick())
-                : TourPicture.failed(picture.getReason());
+        return (picture.isSaved().booleanValue()
+                ? TourPicture.saved(picture.getFile(), picture.getFrameClientTick())
+                : TourPicture.failed(picture.getReason()))
+                .withEyes(picture.getEyesInBlock(), picture.getViewCovered());
     }
 
     @Override

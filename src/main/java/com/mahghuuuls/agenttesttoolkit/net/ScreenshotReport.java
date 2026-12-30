@@ -31,6 +31,9 @@ public final class ScreenshotReport implements IMessage {
     private String reason = "";
     /** The screen open in the captured frame; empty when the client did not say. */
     private String screen = "";
+    /** The block the camera stood in, or {@code none}; empty when the client did not say. */
+    private String eyesInBlock = "";
+    private boolean viewCovered;
 
     /** For Forge, which builds the message before reading it. */
     public ScreenshotReport() {
@@ -61,6 +64,26 @@ public final class ScreenshotReport implements IMessage {
         return this;
     }
 
+    /**
+     * With the block the frame's camera stood in, or {@code none}, and whether the game covered the
+     * view with it. Only for a server that said hello with 1.17.0 or later, as for the screen.
+     */
+    public ScreenshotReport withEyes(String block, boolean covered) {
+        this.eyesInBlock = fitReason(block);
+        this.viewCovered = covered;
+        return this;
+    }
+
+    /** The id of the block the camera stood in, or {@code none}; empty when the client did not say. */
+    public String getEyesInBlock() {
+        return eyesInBlock;
+    }
+
+    /** Whether a block covered the view; null when the client did not say. */
+    public Boolean getViewCovered() {
+        return eyesInBlock.isEmpty() ? null : Boolean.valueOf(viewCovered);
+    }
+
     /** The screen open in the captured frame, or {@code none}; empty when the client did not say. */
     public String getScreen() {
         return screen;
@@ -87,6 +110,7 @@ public final class ScreenshotReport implements IMessage {
             return false;
         }
         return !hasControlCharacter(file) && !hasControlCharacter(reason)
+                && eyesInBlock.length() <= MAX_REASON && !hasControlCharacter(eyesInBlock)
                 && (screen.isEmpty() || OpenScreenReport.isScreenName(screen));
     }
 
@@ -144,6 +168,8 @@ public final class ScreenshotReport implements IMessage {
         reason = ByteBufUtils.readUTF8String(buf);
         // Left out by a client older than 1.15.0, and when there is nothing to say.
         screen = buf.isReadable() ? ByteBufUtils.readUTF8String(buf) : "";
+        eyesInBlock = buf.isReadable() ? ByteBufUtils.readUTF8String(buf) : "";
+        viewCovered = buf.isReadable() && buf.readBoolean();
     }
 
     @Override
@@ -154,8 +180,12 @@ public final class ScreenshotReport implements IMessage {
         buf.writeBoolean(saved);
         buf.writeLong(frameClientTick);
         ByteBufUtils.writeUTF8String(buf, reason);
-        if (!screen.isEmpty()) {
+        if (!screen.isEmpty() || !eyesInBlock.isEmpty()) {
             ByteBufUtils.writeUTF8String(buf, screen);
+        }
+        if (!eyesInBlock.isEmpty()) {
+            ByteBufUtils.writeUTF8String(buf, eyesInBlock);
+            buf.writeBoolean(viewCovered);
         }
     }
 

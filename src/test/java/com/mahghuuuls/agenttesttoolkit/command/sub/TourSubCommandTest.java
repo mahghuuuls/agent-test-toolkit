@@ -85,11 +85,13 @@ class TourSubCommandTest {
     @DisplayName("the land waited for is one chunk less around than the server's view distance")
     void land() {
         TourPlace place = new TourPlace("t-1", 100.5D, 64, -0.5D, 0, 0);
-        assertArrayEquals(new int[] {3, -4, 9, 2}, TourGround.landAround(place, 4, 60).getLandChunks());
-        assertEquals(60, TourGround.landAround(place, 4, 60).getLandTicks());
-        assertEquals(63, TourGround.landAround(place, 32, 1).getLandChunks()[2]
-                - TourGround.landAround(place, 32, 1).getLandChunks()[0] + 1);
-        assertTrue(TourGround.landAround(place, 10, 0).isEmpty());
+        assertArrayEquals(new int[] {3, -4, 9, 2}, TourGround.landAround(place, 4, 60, false).getLandChunks());
+        assertEquals(60, TourGround.landAround(place, 4, 60, false).getLandTicks());
+        assertEquals(63, TourGround.landAround(place, 32, 1, false).getLandChunks()[2]
+                - TourGround.landAround(place, 32, 1, false).getLandChunks()[0] + 1);
+        assertTrue(TourGround.landAround(place, 10, 0, false).isEmpty());
+        assertTrue(TourGround.landAround(place, 10, 0, true).isRefuseInBlock());
+        assertFalse(TourGround.landAround(place, 4, 60, false).isRefuseInBlock());
     }
 
     @Test

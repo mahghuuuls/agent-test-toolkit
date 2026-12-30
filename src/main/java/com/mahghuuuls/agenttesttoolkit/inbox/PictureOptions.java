@@ -29,6 +29,10 @@ public final class PictureOptions {
     /** The land that must be there before the picture, and how long it is waited for. */
     public static final String LAND = "land";
     public static final String LAND_TICKS = "landTicks";
+    /** {@code refuseInBlock=true}: no picture is saved when a block hides its view. */
+    public static final String REFUSE_IN_BLOCK = "refuseInBlock";
+    /** The client's reason for such a picture, alone or at the end of what a burst says. */
+    public static final String REASON_IN_BLOCK = "inBlock";
     public static final int DEFAULT_LAND_TICKS = 200;
     /** Chunks across the widest land a client can have: 32 on each side of the player's own. */
     static final int MAX_LAND_CHUNKS = 65;
@@ -80,6 +84,7 @@ public final class PictureOptions {
     private int[] land;
     /** 0 when not given. */
     private int landTicks;
+    private boolean refuseInBlock;
 
     private PictureOptions() {
     }
@@ -156,6 +161,9 @@ public final class PictureOptions {
             }
             landTicks = Integer.parseInt(value);
             return true;
+        }
+        if (REFUSE_IN_BLOCK.equals(key)) {
+            return !refuseInBlock && (refuseInBlock = "true".equals(value));
         }
         if (CAMERA.equals(key)) {
             return camera == null && readCamera(value);
@@ -265,7 +273,12 @@ public final class PictureOptions {
 
     /** Whether nothing is asked beyond the picture. */
     public boolean isEmpty() {
-        return !measures() && burst == 0 && camera == null && land == null;
+        return !measures() && burst == 0 && camera == null && land == null && !refuseInBlock;
+    }
+
+    /** Whether a picture whose view a block hides is refused rather than saved. */
+    public boolean isRefuseInBlock() {
+        return refuseInBlock;
     }
 
     /** Whether the picture is to be measured. */
@@ -405,6 +418,9 @@ public final class PictureOptions {
         }
         if (landTicks > 0) {
             word(out, LAND_TICKS, Integer.toString(landTicks));
+        }
+        if (refuseInBlock) {
+            word(out, REFUSE_IN_BLOCK, "true");
         }
         return out.toString();
     }

@@ -117,6 +117,10 @@ public final class ClientReports {
         String reason;
         /** The screen open in the picture's frame, or {@code none}; null when the client did not say. */
         String screen;
+        /** The block the picture's camera stood in, or {@code none}; null when the client did not say. */
+        String eyesInBlock;
+        /** Whether a block covered the view; null when the client did not say. */
+        Boolean viewCovered;
         /** The player the picture was asked of left before it was reported. */
         boolean playerLeft;
         /** What the client measured in it; null when nothing was asked, or not yet. */
@@ -145,6 +149,16 @@ public final class ClientReports {
         /** The screen open in the picture's frame, or {@code none}; null when the client did not say. */
         public String getScreen() {
             return screen;
+        }
+
+        /** The block the picture's camera stood in, or {@code none}; null when the client did not say. */
+        public String getEyesInBlock() {
+            return eyesInBlock;
+        }
+
+        /** Whether a block covered the picture's view; null when the client did not say. */
+        public Boolean getViewCovered() {
+            return viewCovered;
         }
 
         /** Whether the client saved the picture; null while it has not said. */
@@ -397,6 +411,13 @@ public final class ClientReports {
     /** As above, with the screen open in the picture's frame; null or empty when the client did not say. */
     public static synchronized void pictureReported(UUID player, String label, long requestTick, boolean saved,
                                                     String file, long frameClientTick, String reason, String screen) {
+        pictureReported(player, label, requestTick, saved, file, frameClientTick, reason, screen, null, null);
+    }
+
+    /** As above, with the block the camera stood in and whether it covered the view; null when the client did not say. */
+    public static synchronized void pictureReported(UUID player, String label, long requestTick, boolean saved,
+                                                    String file, long frameClientTick, String reason, String screen,
+                                                    String eyesInBlock, Boolean viewCovered) {
         for (Picture picture : kept()) {
             if (picture.isAnsweredBy(player, label, requestTick)) {
                 picture.saved = Boolean.valueOf(saved);
@@ -404,6 +425,8 @@ public final class ClientReports {
                 picture.frameClientTick = frameClientTick;
                 picture.reason = reason == null || reason.isEmpty() ? null : reason;
                 picture.screen = screen == null || screen.isEmpty() ? null : screen;
+                picture.eyesInBlock = eyesInBlock == null || eyesInBlock.isEmpty() ? null : eyesInBlock;
+                picture.viewCovered = viewCovered;
             }
         }
     }

@@ -80,8 +80,12 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(recordings);
         // And the small player actions, which wait while a reconnect runs; their hud step switches the
         // heights, and their record step the recordings.
+        com.mahghuuuls.agenttesttoolkit.client.ViewDistance viewDistance =
+                new com.mahghuuuls.agenttesttoolkit.client.ViewDistance();
+        MinecraftForge.EVENT_BUS.register(viewDistance);
         com.mahghuuuls.agenttesttoolkit.client.PlayerInput input =
-                new com.mahghuuuls.agenttesttoolkit.client.PlayerInput(executor, taker, hudHeights, recordings);
+                new com.mahghuuuls.agenttesttoolkit.client.PlayerInput(executor, taker, hudHeights, viewDistance,
+                        recordings);
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setPlayerActionReceiver(input);
         // The input and screen steps share the player actions' holds and delay, so the same
         // object takes them.
@@ -108,6 +112,11 @@ public class ClientProxy extends CommonProxy {
         historyListener.start(ToolkitConfigLoader.get().isClientHideChatHistory());
         com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setNoticeReceiver(historyListener);
         MinecraftForge.EVENT_BUS.register(historyListener);
+        // And the person's own key to mark what they look at, with a picture through the same taker.
+        com.mahghuuuls.agenttesttoolkit.client.look.LookMarks lookMarks =
+                new com.mahghuuuls.agenttesttoolkit.client.look.LookMarks(taker);
+        lookMarks.start();
+        MinecraftForge.EVENT_BUS.register(lookMarks);
         // And the watches of this client's own log that a server's bundle waits on; they end with
         // the connection, and the answer goes only to a server that reads it.
         com.mahghuuuls.agenttesttoolkit.client.LogWatches logWatches =

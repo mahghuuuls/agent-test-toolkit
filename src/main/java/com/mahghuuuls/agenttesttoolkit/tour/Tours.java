@@ -107,6 +107,9 @@ public final class Tours {
             line.add("frameClientTick", picture.getFrameClientTick().longValue());
         }
         line.add("reason", picture.getReason());
+        if (picture.getViewCovered() != null) {
+            line.add("eyesInBlock", picture.getEyesInBlock()).add("viewCovered", picture.getViewCovered().booleanValue());
+        }
         line.addDecimal("x", place.getX());
         line.addDecimal("y", place.getY());
         line.addDecimal("z", place.getZ());

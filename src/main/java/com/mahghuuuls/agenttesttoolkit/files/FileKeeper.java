@@ -217,8 +217,10 @@ public final class FileKeeper {
         List<String[]> waiting = new ArrayList<String[]>();
         synchronized (this) {
             for (Map.Entry<File, Line> line : lines.entrySet()) {
-                waiting.add(new String[] {line.getValue().contents.peek().title, line.getKey().getName()
-                        + ": still held by another program while the game closes, so it may be missing"});
+                Waiting first = line.getValue().contents.peek();
+                waiting.add(new String[] {first.title, line.getKey().getName()
+                        + ": still held by another program while the game closes, so it may "
+                        + (first.bytes == null ? "stay" : "be missing")});
             }
         }
         report(waiting);
@@ -378,7 +380,8 @@ public final class FileKeeper {
                 body.writeTo(out);
             }
             untilTaken(() -> disk.replace(temporary.toPath(), target.toPath()));
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | Error e) {
+            // Errors too: what a body draws may lack a part of Java, and its file is unfinished.
             deleteQuietly(temporary);
             throw e;
         }

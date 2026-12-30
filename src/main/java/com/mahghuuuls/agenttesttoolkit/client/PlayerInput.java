@@ -94,13 +94,14 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
 
     /**
      * @param hudHeights the HUD heights' records, which {@code client hud on|off} switches
+     * @param viewDistance how far the land is shown, which {@code client distance} sets
      * @param recordings the recordings that {@code client record} starts and ends
      */
     public PlayerInput(ClientActionExecutor executor, ScreenshotTaker screenshots, HudHeights hudHeights,
-                       com.mahghuuuls.agenttesttoolkit.client.record.Recordings recordings) {
+                       ViewDistance viewDistance, com.mahghuuuls.agenttesttoolkit.client.record.Recordings recordings) {
         this.executor = executor;
         this.screenshots = screenshots;
-        this.steps = new InputSteps(held, this, hudHeights, recordings, forcedFocus);
+        this.steps = new InputSteps(held, this, hudHeights, viewDistance, recordings, forcedFocus);
         this.screens = new ScreenSteps(this, held, screenshots);
     }
 
@@ -174,8 +175,8 @@ public final class PlayerInput implements ToolkitChannel.PlayerActionReceiver, T
         Asked asked;
         while ((asked = incoming.poll()) != null) {
             if (waiting != null && HoldRelease.replacesDelayed(asked.step())) {
-                // A newer action of any kind takes the waiting one's place; a screen wait, which
-                // acts on nothing, leaves it to act.
+                // A newer action of any kind takes the waiting one's place; a screen wait
+                // and the view distance act on nothing and leave it to act.
                 finish(mc, waiting, "refused", REASON_REPLACED, screenName(mc.currentScreen), null,
                         new LinkedHashMap<String, String>());
                 waiting = null;

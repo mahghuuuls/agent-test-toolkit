@@ -95,7 +95,7 @@ class ToursTest {
     void everyPlaceHasItsLine() {
         Stage stage = new Stage();
         TourRun run = tour(alex, "Alex", stage);
-        stage.picture = TourPicture.saved("screenshots/a.png", 7L);
+        stage.picture = TourPicture.saved("screenshots/a.png", 7L).withEyes("minecraft:water", Boolean.FALSE);
         Tours.tick();
         Tours.end(alex, TourRun.LEFT);
         assertFalse(Tours.isOn(alex));
@@ -103,6 +103,7 @@ class ToursTest {
         List<String> places = records("PICTURE_TOUR_STOP");
         assertEquals(3, places.size(), places.toString());
         assertTrue(places.get(0).contains("outcome=saved file=screenshots/a.png frameClientTick=7"), places.get(0));
+        assertTrue(places.get(0).contains("eyesInBlock=minecraft:water viewCovered=false"), places.get(0));
         assertTrue(places.get(1).contains("outcome=failed reason=left"), places.get(1));
         assertTrue(places.get(2).contains("outcome=notReached"), places.get(2));
         assertFalse(places.get(1).contains("frameClientTick"), places.get(1));

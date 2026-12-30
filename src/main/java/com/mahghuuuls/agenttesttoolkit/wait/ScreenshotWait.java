@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.wait;
 
 import com.mahghuuuls.agenttesttoolkit.bundle.BundleExecution;
 import com.mahghuuuls.agenttesttoolkit.bundle.WaitCondition;
+import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.LogRecord;
 
 /**
@@ -18,6 +19,9 @@ public final class ScreenshotWait implements WaitCondition {
     public static final String KIND = "screenshot";
     /** The client reported that the picture could not be saved. */
     public static final String KEY_FAILED = "devtool.screenshot.failed";
+
+    /** The client did not save the picture, since a block hid its view and it was asked to refuse that. */
+    public static final String KEY_IN_BLOCK = "devtool.screenshot.inBlock";
 
     private final ClientReports.Picture picture;
 
@@ -45,7 +49,7 @@ public final class ScreenshotWait implements WaitCondition {
     public Poll poll(int elapsedTicks) {
         if (picture.saved != null) {
             return picture.saved.booleanValue() ? Poll.satisfied()
-                    : Poll.failed(KEY_FAILED, "label=" + picture.label + " requestTick=" + picture.requestTick
+                    : Poll.failed(isInBlock(picture.reason) ? KEY_IN_BLOCK : KEY_FAILED, "label=" + picture.label + " requestTick=" + picture.requestTick
                             + (picture.reason == null ? "" : " reason=" + picture.reason));
         }
         if (picture.playerLeft) {
@@ -54,6 +58,11 @@ public final class ScreenshotWait implements WaitCondition {
                     : ClientActionWait.REASON_SENDER_LOST);
         }
         return Poll.pending();
+    }
+
+    private static boolean isInBlock(String reason) {
+        return reason != null && (reason.equals(PictureOptions.REASON_IN_BLOCK)
+                || reason.endsWith(" " + PictureOptions.REASON_IN_BLOCK));
     }
 
     @Override
@@ -77,6 +86,9 @@ public final class ScreenshotWait implements WaitCondition {
             record.add("file", picture.file);
             record.add("frameClientTick", picture.frameClientTick);
             record.add("screen", picture.screen);
+            if (picture.viewCovered != null) {
+                record.add("eyesInBlock", picture.eyesInBlock).add("viewCovered", picture.viewCovered.booleanValue());
+            }
         }
     }
 }

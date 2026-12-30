@@ -161,8 +161,8 @@ public final class InboxRequest {
             return accepted(id, line, verb, "devtool run " + join(args));
         }
         if ("screenshot".equals(verb)) {
-            // screenshot <label> [delayTicks] [hide=<set>], to the operator only: no player
-            // argument here.
+            // screenshot <label> [delayTicks] [hide=<set>] [refuseInBlock=true], to the operator only: no
+            // player argument here.
             // Then the wait's words, always last: wait=done [waitTicks=<1-1200>].
             int waitTicks = 0;
             if (args.length >= 2 && args[args.length - 1].startsWith(WAIT_TICKS)) {
@@ -177,8 +177,11 @@ public final class InboxRequest {
             if (waited) {
                 args = Arrays.copyOf(args, args.length - 1);
             }
-            boolean hide = args.length >= 2 && isHideWord(args[args.length - 1]);
-            int positional = hide ? args.length - 1 : args.length;
+            boolean refuse = args.length >= 2 && REFUSE_IN_BLOCK.equals(args[args.length - 1]);
+            int positional = refuse ? args.length - 1 : args.length;
+            if (positional >= 2 && isHideWord(args[positional - 1])) {
+                positional--;
+            }
             if (positional < 1 || positional > 2 || !SCREENSHOT_LABEL.matcher(args[0]).matches()
                     || (positional == 2 && !DELAY.matcher(args[1]).matches())) {
                 return refused(id, line, verb, REASON_BAD_ARGUMENTS);
@@ -309,6 +312,8 @@ public final class InboxRequest {
     }
 
     /** {@code hide=} with one value or a comma list of them, such as {@code hide=chat,toasts}. */
+    private static final String REFUSE_IN_BLOCK = PictureOptions.REFUSE_IN_BLOCK + "=true";
+
     private static boolean isHideWord(String word) {
         if (!word.startsWith(SCREENSHOT_HIDE)) {
             return false;

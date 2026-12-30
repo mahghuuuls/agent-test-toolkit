@@ -65,6 +65,7 @@ class HoldReleaseTest {
     void screenWaitLeavesOthersAlone() {
         assertEquals(HoldRelease.Ending.NONE, HoldRelease.ending("screenWait", "", false, true));
         assertFalse(HoldRelease.replacesDelayed("screenWait"), "client use delay=10 then await screen keeps the use");
+        assertFalse(HoldRelease.replacesDelayed("distance"), "the reset at a session's end is asked by nobody");
         for (String step : new String[] {"use", "attack", "screen", "click", "key", "focus", "hover", "keys"}) {
             assertTrue(HoldRelease.replacesDelayed(step), step);
         }

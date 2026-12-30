@@ -77,7 +77,12 @@ devtool.ride.otherDimension=[DevToolkit] No mount: the vehicle is in another dim
 devtool.ride.full=[DevToolkit] No mount: the vehicle has no room: %s
 devtool.ride.loop=[DevToolkit] No mount: the player would ride itself: %s
 
-# The toolkit's key binding and its category in the Controls screen. The binding
+# The toolkit's key binding and its category in the Controls screen. A binding
 # is unbound until the person sets a key, so it takes none a pack already uses.
 key.categories.agenttesttoolkit=Agent Test Toolkit
 key.agenttesttoolkit.toggleChatHistory=Toggle chat history
+key.agenttesttoolkit.look=Look at this
+
+# The line on the screen after that key.
+agenttesttoolkit.look.saved=Mark %s saved
+agenttesttoolkit.look.failed=Mark %s not saved: %s

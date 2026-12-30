@@ -250,6 +250,15 @@ class FileKeeperTest {
     }
 
     @Test
+    @DisplayName("a body that ends with an error leaves no unfinished file")
+    void bodyWithError() {
+        assertThrows(NoClassDefFoundError.class, () -> keeper.waitFor(new File("a.gif"), out -> {
+            throw new NoClassDefFoundError("drawing");
+        }));
+        assertTrue(disk.files.isEmpty(), disk.files.toString());
+    }
+
+    @Test
     @DisplayName("A closing game names what is still held before its last tries, since the log may end during them")
     void saidAtTheClose() {
         disk.refused.add("a.json");

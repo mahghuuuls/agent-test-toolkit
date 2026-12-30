@@ -2,6 +2,7 @@ package com.mahghuuuls.agenttesttoolkit.client;
 
 import com.mahghuuuls.agenttesttoolkit.client.picture.BurstRun;
 import com.mahghuuuls.agenttesttoolkit.client.picture.CaptureCamera;
+import com.mahghuuuls.agenttesttoolkit.client.picture.EyesInBlock;
 import com.mahghuuuls.agenttesttoolkit.client.picture.LandInView;
 import com.mahghuuuls.agenttesttoolkit.client.picture.Pictures;
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
@@ -17,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.util.ScreenShotHelper;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
+import net.minecraftforge.client.event.RenderBlockOverlayEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -88,6 +90,10 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
          * @param reason why it was not saved; null when it was
          */
         void taken(boolean saved, String file, String reason);
+
+        /** Before {@link #taken}, for a frame that was drawn: where its camera stood; null at a menu. */
+        default void seen(EyesInBlock.Seen seen) {
+        }
     }
 
     /** Tells which server version this connection said hello with, for the picture reports. */
@@ -103,6 +109,7 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     private final Pictures pictures = new Pictures();
     /** The side a frame is drawn from when its capture asks {@code camera}; client thread only. */
     private final CaptureCamera camera = new CaptureCamera();
+    private final EyesInBlock eyes = new EyesInBlock();
     /**
      * The one burst of this client, from its arrival until its last file is written: a second one
      * beside it would share the memory, the frames and the picture thread, and both would be late.
@@ -133,6 +140,8 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         int remaining;
         /** The screen open in the frame that was taken; null before. */
         String screen;
+        /** Where the taken frame's camera stood; null before, and at a menu. */
+        EyesInBlock.Seen seen;
 
         Pending(ScreenshotRequest request, Taken local, Report reported) {
             this.request = request;
@@ -246,6 +255,7 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            eyes.frameStarts();
             armFrame();
             return;
         }
@@ -265,17 +275,25 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
                 // Drawn as the picture would be, to see whether its land still waits; not taken.
                 return;
             }
+            EyesInBlock.Seen seen = eyes.read(Minecraft.getMinecraft(), event.renderTickTime);
+            if (due.seen == null || seen != null && seen.isHidden() && !due.seen.isHidden()) {
+                // The first frame's for a burst, or the first that a block hid: its one report stands for the whole.
+                due.seen = seen;
+            }
             if (due.burst != null) {
                 // Starts the burst when its land came only in this frame.
                 if (due.burst.isDue(playTicks) && Minecraft.getMinecraft().world != null) {
-                    due.burst.take(Minecraft.getMinecraft(), started(due, hidOk), playTicks, event.renderTickTime,
-                            cameraRefusal(due));
+                    due.burst.take(Minecraft.getMinecraft(), started(due, hidOk, seen), playTicks, event.renderTickTime,
+                            refusal(due, seen));
                     if (due.burst.isOver()) {
                         pending.remove(due);
                     }
                 }
             } else if (pending.remove(due)) {
-                String refused = cameraRefusal(due);
+                if (due.local != null) {
+                    due.local.seen(seen);
+                }
+                String refused = refusal(due, seen);
                 if (refused == null) {
                     capture(due, hidOk);
                 } else {
@@ -306,6 +324,23 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onCameraSetup(EntityViewRenderEvent.CameraSetup event) {
         camera.place(event);
+    }
+
+    /** After every other listener, so an overlay that a mod cancels does not count. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onBlockOverlay(RenderBlockOverlayEvent event) {
+        eyes.overlay(event);
+    }
+
+    /** Why the frame just drawn is not saved; null when it is. */
+    private String refusal(Pending due, EyesInBlock.Seen seen) {
+        String camera = cameraRefusal(due);
+        return camera != null || !due.options.isRefuseInBlock() || seen == null || !seen.isHidden() ? camera
+                : PictureOptions.REASON_IN_BLOCK;
+    }
+
+    private static LogRecord describe(LogRecord record, EyesInBlock.Seen seen) {
+        return seen == null ? record : record.add("eyesInBlock", seen.getBlock()).add("viewCovered", seen.isCovered());
     }
 
     /** Why the frame just drawn is not from the side its picture asks; null when it is, or none was asked. */
@@ -446,7 +481,7 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
     }
 
     private void failed(Pending p, String reason) {
-        ToolkitLog.write(failure(p, reason));
+        ToolkitLog.write(describe(failure(p, reason), p.seen));
         if (p.local != null) {
             p.local.taken(false, null, reason);
         }
@@ -477,11 +512,14 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
         if (ToolkitChannel.saidAtLeast(server.connectedServerVersion(), ToolkitChannel.VERSION_1_15_0)) {
             report.withScreen(p.screen);
         }
+        if (p.seen != null && ToolkitChannel.saidAtLeast(server.connectedServerVersion(), ToolkitChannel.VERSION_1_17_0)) {
+            report.withEyes(p.seen.getBlock(), p.seen.isCovered());
+        }
         ToolkitChannel.sendToServer(report);
     }
 
     /** The record of a picture just taken: what it is of and how its frame was drawn, without its outcome. */
-    private LogRecord started(Pending p, boolean toastsLeftOut) {
+    private LogRecord started(Pending p, boolean toastsLeftOut, EyesInBlock.Seen seen) {
         ScreenshotRequest request = p.request;
         Minecraft mc = Minecraft.getMinecraft();
         LogRecord record = LogRecord.of(EventType.SCREENSHOT)
@@ -507,14 +545,14 @@ public final class ScreenshotTaker implements ToolkitChannel.ClientReceiver {
             record.add("camera", p.options.cameraText()).add("cameraInBlock", camera.isInBlock());
         }
         LandInView.describe(mc, record);
-        return record;
+        return describe(record, seen);
     }
 
     private void capture(Pending p, boolean toastsLeftOut) {
         ScreenshotRequest request = p.request;
         Minecraft mc = Minecraft.getMinecraft();
         String name = request.fileName();
-        LogRecord record = started(p, toastsLeftOut);
+        LogRecord record = started(p, toastsLeftOut, p.seen);
         boolean hidden = !ScreenshotRequest.HIDE_NONE.equals(request.getHide());
         boolean saved = false;
         String file = null;

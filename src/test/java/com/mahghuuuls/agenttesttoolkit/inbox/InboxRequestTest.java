@@ -141,6 +141,14 @@ class InboxRequestTest {
         assertRefused("screenshot x 601", InboxRequest.REASON_BAD_ARGUMENTS);
         assertEquals("devtool screenshot x 600", parse("screenshot x 600").getCommandLine());
         assertEquals("devtool screenshot x 0", parse("screenshot x 0").getCommandLine());
+        for (String line : new String[] {"x refuseInBlock=true", "x 20 refuseInBlock=true",
+                "x hide=hud refuseInBlock=true", "x 20 hide=hud refuseInBlock=true"}) {
+            assertEquals("devtool screenshot " + line, parse("screenshot " + line).getCommandLine());
+            assertEquals("devtool screenshot " + line, parse("screenshot " + line + " wait=done").getCommandLine());
+        }
+        assertRefused("screenshot refuseInBlock=true", InboxRequest.REASON_BAD_ARGUMENTS);
+        assertRefused("screenshot x refuseInBlock=false", InboxRequest.REASON_BAD_ARGUMENTS);
+        assertRefused("screenshot x refuseInBlock=true 20", InboxRequest.REASON_BAD_ARGUMENTS);
     }
 
     @Test

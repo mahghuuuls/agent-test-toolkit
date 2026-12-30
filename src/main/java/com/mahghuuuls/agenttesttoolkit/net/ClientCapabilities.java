@@ -429,6 +429,10 @@ public final class ClientCapabilities {
         if (answered == null) {
             return;
         }
+        if (player.server != null) {
+            report.withFields(serverView(report, player.server.getPlayerList().getViewDistance(),
+                    player.server.isSinglePlayer() && player.getName().equals(player.server.getServerOwner())));
+        }
         LogRecord record = RecordContext.stamp(LogRecord.of(EventType.CLIENT_ACTION), player);
         SessionStamp.apply(record);
         record.add("action", "reported");
@@ -465,6 +469,29 @@ public final class ClientCapabilities {
                 ToolkitLog.error("Client report listener failed", player.getName() + ": " + e);
             }
         }
+    }
+
+    /**
+     * What the server knows of a view distance its client just set: how far it sends the land itself, and
+     * whether that is less than the client shows. Nothing for the owner of a single-player game, whose
+     * server follows the client's number a tick later.
+     */
+    static Map<String, String> serverView(ClientActionReport report, int serverDistance, boolean owner) {
+        Map<String, String> fields = new java.util.LinkedHashMap<String, String>();
+        String now = report.getFields().get("now");
+        if (owner || now == null || !"done".equals(report.getResult())
+                || !com.mahghuuuls.agenttesttoolkit.inbox.InputOptions.DISTANCE.equals(report.getStep())) {
+            return fields;
+        }
+        fields.put("serverViewDistance", String.valueOf(serverDistance));
+        try {
+            if (Integer.parseInt(now) > serverDistance) {
+                fields.put("limitedByServer", "true");
+            }
+        } catch (NumberFormatException notANumber) {
+            // A client's own word: recorded as it came, and nothing is concluded from it.
+        }
+        return fields;
     }
 
     /** The server's {@code CAMERA} record of a camera read its client reported: who, the open screen, the read's fields. */
@@ -556,6 +583,7 @@ public final class ClientCapabilities {
                 // An action asked before the leave is not answered by the client that comes back.
                 ACTIONS.remove(event.player.getUniqueID());
                 loggedOut(event.player.getUniqueID());
+                com.mahghuuuls.agenttesttoolkit.command.sub.TestDistances.left(event.player.getUniqueID());
             }
         }
     }

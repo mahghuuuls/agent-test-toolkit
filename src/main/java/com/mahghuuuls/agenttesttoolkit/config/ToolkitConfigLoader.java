@@ -260,6 +260,12 @@ public final class ToolkitConfigLoader {
                             + "line you type still shown. Off by default. The 'Toggle chat history' key "
                             + "(Controls, Agent Test Toolkit, unbound until you set it) turns it off and on.");
 
+            String lookKey = cfg.getString("lookKey", CATEGORY_CLIENT, d.getClientLookKey(),
+                    "The key that saves a picture and the exact place you look at, for an agent to read, while "
+                            + "the 'Look at this' entry in Controls (Agent Test Toolkit) has no key. auto: F9 "
+                            + "when requestChannel is true, else none. Or none, or a key's name such as F7. A "
+                            + "key that another key binding uses is not taken.");
+
             boolean openOnLocalJoin = cfg.getBoolean("openOnLocalJoin", CATEGORY_INBOX,
                     d.isInboxOpenOnLocalJoin(),
                     "Whether the command inbox opens by itself, without 'devtool inbox open', when "
@@ -348,6 +354,7 @@ public final class ToolkitConfigLoader {
                     .clientRequestChannel(requestChannel)
                     .clientDismissTutorial(dismissTutorial)
                     .clientHideChatHistory(hideChatHistory)
+                    .clientLookKey(lookKey)
                     .inboxOpenOnLocalJoin(openOnLocalJoin)
                     .inboxLocalJoinOperator(localJoinOperator)
                     .removeIncludeUnloads(removeIncludeUnloads)

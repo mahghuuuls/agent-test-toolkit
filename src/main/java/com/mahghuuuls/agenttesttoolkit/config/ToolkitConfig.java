@@ -56,6 +56,7 @@ public final class ToolkitConfig {
     private final boolean clientRequestChannel;
     private final boolean clientDismissTutorial;
     private final boolean clientHideChatHistory;
+    private final String clientLookKey;
     private final boolean inboxEnabled;
     private final boolean inboxOpenOnLocalJoin;
     private final boolean inboxLocalJoinOperator;
@@ -100,6 +101,7 @@ public final class ToolkitConfig {
         private boolean requestChannel;
         private boolean dismissTutorial;
         private boolean hideChatHistory;
+        private String lookKey = "auto";
         private boolean inbox;
         private boolean openOnLocalJoin;
         private boolean localJoinOperator;
@@ -206,6 +208,12 @@ public final class ToolkitConfig {
             return this;
         }
 
+        /** The key that marks what the person looks at. {@code auto} by default. */
+        public Builder clientLookKey(String value) {
+            this.lookKey = value;
+            return this;
+        }
+
         /** Whether the client starts with the chat history hidden. Off by default. */
         public Builder clientHideChatHistory(boolean value) {
             this.hideChatHistory = value;
@@ -285,7 +293,7 @@ public final class ToolkitConfig {
                 b.clientDefaults, b.brightness, b.musicVolume, b.volumes, b.noPauseOnLostFocus, b.allowActions,
                 b.inbox, b.rejoinWindowSeconds, b.requestChannel, b.openOnLocalJoin, b.localJoinOperator,
                 b.dismissTutorial, b.hideChatHistory, b.removeIncludeUnloads, b.serverInbox,
-                b.serverInboxSinglePlayer, b.hudHeights, b.leaveMouseAlone, b.allowedCommands);
+                b.serverInboxSinglePlayer, b.hudHeights, b.leaveMouseAlone, b.allowedCommands, b.lookKey);
     }
 
     ToolkitConfig(int defaultArenaWidth,
@@ -317,7 +325,9 @@ public final class ToolkitConfig {
                   boolean inboxServerInboxSinglePlayer,
                   boolean clientHudHeights,
                   boolean clientLeaveMouseAlone,
-                  java.util.List<String> inboxAllowedCommands) {
+                  java.util.List<String> inboxAllowedCommands,
+                  String clientLookKey) {
+        this.clientLookKey = clientLookKey == null ? "" : clientLookKey.trim();
         this.inboxAllowedCommands = inboxAllowedCommands;
         this.removeIncludeUnloads = removeIncludeUnloads;
         this.inboxServerInbox = inboxServerInbox;
@@ -592,6 +602,11 @@ public final class ToolkitConfig {
      */
     public boolean isClientHideChatHistory() {
         return clientHideChatHistory;
+    }
+
+    /** The key that marks what the person looks at: {@code auto}, {@code none} or a key's name. */
+    public String getClientLookKey() {
+        return clientLookKey;
     }
 
     /**

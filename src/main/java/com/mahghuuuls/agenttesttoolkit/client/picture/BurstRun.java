@@ -54,6 +54,8 @@ public final class BurstRun {
     private long lastTick = -1;
     private int writing;
     private String stopReason;
+    /** A picture was refused since a block hid its view; the end then says so. */
+    private boolean inBlock;
     private boolean ended;
 
     BurstRun(ScreenshotRequest request, PictureOptions options, PictureWriter writer, Listener listener) {
@@ -90,6 +92,7 @@ public final class BurstRun {
         record.add("frame", frame).add("dueTick", lastTick - late).add("clientTick", lastTick)
                 .addDecimal("partialTick", partialTick).add("lateTicks", late);
         String reason = refused == null ? copy(mc, record, frame) : refused;
+        inBlock |= PictureOptions.REASON_IN_BLOCK.equals(refused);
         if (reason != null) {
             ToolkitLog.write(record.add("action", "failed").add("reason", reason));
         }
@@ -242,14 +245,19 @@ public final class BurstRun {
 
     /** @param clips the words of the clips that failed, each after a space */
     private void tell(String clips) {
-        int missing = burst.asked() - burst.savedCount();
-        String reason = (missing == 0 ? "" : "missing:" + missing + "/" + burst.asked()) + clips
-                + (stopReason == null ? "" : " " + stopReason);
+        String reason = reason(burst.asked() - burst.savedCount(), burst.asked(), clips, stopReason, inBlock);
         String first = null;
         for (int i = 0; i < there.length && first == null; i++) {
             first = there[i] ? path(i + 1) : null;
         }
-        listener.ended(reason.isEmpty(), first, reason.isEmpty() ? null : reason.trim(), lastTick);
+        listener.ended(reason.isEmpty(), first, reason.isEmpty() ? null : reason, lastTick);
+    }
+
+    /** Why a burst is not whole, empty when it is; that a block hid a view comes last, where a wait looks for it. */
+    static String reason(int missing, int asked, String clips, String stopReason, boolean inBlock) {
+        return ((missing == 0 ? "" : "missing:" + missing + "/" + asked) + clips
+                + (stopReason == null ? "" : " " + stopReason) + (inBlock ? " " + PictureOptions.REASON_IN_BLOCK : ""))
+                .trim();
     }
 
     private String path(int frame) {

@@ -337,7 +337,8 @@ public final class InboxDispatch implements InboxRequestHandler {
         ClientReports.Picture picture = clean && request.getWaitLine() != null
                 ? ClientReports.latestPicture(execution, request.getCommandLine().split(" ")[2]) : null;
         if (picture != null) {
-            result.with("file", picture.getFile()).with("screen", picture.getScreen());
+            result.with("file", picture.getFile()).with("screen", picture.getScreen())
+                    .with("eyesInBlock", picture.getEyesInBlock()).with("viewCovered", picture.getViewCovered());
         }
         result.with("waited", Boolean.TRUE)
                 .with("durationTicks", execution.getDurationTicks())

@@ -49,16 +49,18 @@ final class InputSteps {
     private final HeldInputs held;
     private final HeldInputs.Records records;
     private final HudHeights hudHeights;
+    private final ViewDistance viewDistance;
     private final Recordings recordings;
     private final PoseReader poses;
     /** The forced game focus, which {@code focus gained force=true} sets and {@code focus lost} ends. */
     private final ForcedFocus forcedFocus;
 
-    InputSteps(HeldInputs held, HeldInputs.Records records, HudHeights hudHeights, Recordings recordings,
+    InputSteps(HeldInputs held, HeldInputs.Records records, HudHeights hudHeights, ViewDistance viewDistance, Recordings recordings,
                ForcedFocus forcedFocus) {
         this.held = held;
         this.records = records;
         this.hudHeights = hudHeights;
+        this.viewDistance = viewDistance;
         this.recordings = recordings;
         this.poses = new PoseReader(records);
         this.forcedFocus = forcedFocus;
@@ -92,6 +94,10 @@ final class InputSteps {
         }
         if (InputOptions.HUD.equals(step)) {
             hud(mc, asked, options, screen);
+            return;
+        }
+        if (InputOptions.DISTANCE.equals(step)) {
+            viewDistance.take(mc, asked, options, screen, records);
             return;
         }
         if (InputOptions.POSE.equals(step)) {

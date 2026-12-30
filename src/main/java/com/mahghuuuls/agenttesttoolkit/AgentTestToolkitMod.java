@@ -213,6 +213,7 @@ public class AgentTestToolkitMod {
                         com.mahghuuuls.agenttesttoolkit.hold.HoldTicker.GAME);
                 com.mahghuuuls.agenttesttoolkit.land.Lands.endAll(
                         com.mahghuuuls.agenttesttoolkit.land.Lands.REASON_SESSION_STOPPED);
+                com.mahghuuuls.agenttesttoolkit.command.sub.TestDistances.endAll();
             }
         });
         // The prompt panels' owner is free of game types; it reaches a player's screen through

@@ -41,6 +41,22 @@ class ScreenNamesTest {
     }
 
     @Test
+    @DisplayName("a picture's report carries the camera's block, also without a screen, and says when it does not")
+    void eyes() {
+        ScreenshotReport open = through(new ScreenshotReport("a", 5L, "f", true, 6L).withEyes("none", false));
+        assertEquals("none", open.getEyesInBlock());
+        assertEquals(Boolean.FALSE, open.getViewCovered());
+        assertEquals("", open.getScreen());
+        ScreenshotReport stone = through(new ScreenshotReport("a", 5L, "f", true, 6L).withScreen("a.Chest")
+                .withEyes("minecraft:stone", true));
+        assertTrue(stone.isValid());
+        assertEquals("a.Chest", stone.getScreen());
+        assertEquals(Boolean.TRUE, stone.getViewCovered());
+        assertEquals(null, through(new ScreenshotReport("a", 5L, "f", true, 6L)).getViewCovered());
+        assertFalse(new ScreenshotReport("a", 5L, "f", true, 6L).withEyes("a\nb", false).isValid());
+    }
+
+    @Test
     @DisplayName("an open screen's name is one short word")
     void openScreen() {
         ByteBuf buf = Unpooled.buffer();

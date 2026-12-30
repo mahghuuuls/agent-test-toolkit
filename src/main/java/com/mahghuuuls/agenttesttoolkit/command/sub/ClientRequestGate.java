@@ -189,6 +189,9 @@ final class ClientRequestGate {
     /** The step that only a 1.15.0 client parses, refused at once to an older one for the same reason: a body turned. */
     static final java.util.List<String> STEPS_FROM_1_15_0 = java.util.Collections.singletonList(InputOptions.BODY);
 
+    /** The step that only a 1.17.0 client parses, refused at once to an older one for the same reason: the view distance. */
+    static final java.util.List<String> STEPS_FROM_1_17_0 = java.util.Collections.singletonList(InputOptions.DISTANCE);
+
     private ClientRequestGate() {
     }
 
@@ -206,7 +209,7 @@ final class ClientRequestGate {
     static int[] neededVersion(Step step) {
         switch (step.kind) {
             case NEW_STEP:
-                if (step.nameQuoted) {
+                if (step.nameQuoted || STEPS_FROM_1_17_0.contains(step.name)) {
                     return ToolkitChannel.VERSION_1_17_0;
                 }
                 if (step.playersGiven) {

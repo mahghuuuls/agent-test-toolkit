@@ -97,12 +97,13 @@ final class HoldRelease {
 
     /**
      * Whether a step, as it arrives, takes the place of an action still waiting out its
-     * {@code delay=}, which is then refused as replaced. Every step does but the screen wait: it
+     * {@code delay=}, which is then refused as replaced. Every step does but two. The screen wait
      * presses nothing and only watches the open screen, so a delayed action asked before it still
-     * acts, and a bundle may wait for the screen that action opens.
+     * acts, and a bundle may wait for the screen that action opens. The view distance is no action
+     * either, and the end of a test session resets it unasked.
      */
     static boolean replacesDelayed(String step) {
-        return !ScreenOptions.SCREEN_WAIT.equals(step);
+        return !ScreenOptions.SCREEN_WAIT.equals(step) && !InputOptions.DISTANCE.equals(step);
     }
 
     /**
@@ -123,7 +124,7 @@ final class HoldRelease {
         if (!parsed || InputOptions.KEYS.equals(step) || InputOptions.VIEW.equals(step)
                 || InputOptions.CAMERA.equals(step) || InputOptions.HUD.equals(step)
                 || InputOptions.RECORD.equals(step) || InputOptions.POSE.equals(step)
-                || InputOptions.BODY.equals(step)
+                || InputOptions.BODY.equals(step) || InputOptions.DISTANCE.equals(step)
                 || ScreenOptions.SCREEN.equals(step) || ScreenOptions.HOVER.equals(step)
                 || ScreenOptions.POINTER.equals(step) || ScreenOptions.SCREEN_WAIT.equals(step)) {
             return Ending.NONE;

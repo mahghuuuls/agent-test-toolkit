@@ -16,6 +16,8 @@ public final class TourPicture {
     private final String file;
     private final Long frameClientTick;
     private final String reason;
+    private String eyesInBlock;
+    private Boolean viewCovered;
 
     private TourPicture(String outcome, String file, Long frameClientTick, String reason) {
         this.outcome = outcome;
@@ -31,6 +33,23 @@ public final class TourPicture {
     /** @param reason the client's own word, or the server's when the client never answered */
     public static TourPicture failed(String reason) {
         return new TourPicture(LAND_MISSING.equals(reason) ? LAND_MISSING : FAILED, null, null, reason);
+    }
+
+    /** With where the camera stood, as the client said it; nulls when it did not. */
+    public TourPicture withEyes(String block, Boolean covered) {
+        eyesInBlock = block;
+        viewCovered = covered;
+        return this;
+    }
+
+    /** The block the camera stood in, or {@code none}; null when the client did not say. */
+    public String getEyesInBlock() {
+        return eyesInBlock;
+    }
+
+    /** Whether a block covered the view; null when the client did not say. */
+    public Boolean getViewCovered() {
+        return viewCovered;
     }
 
     public String getOutcome() {

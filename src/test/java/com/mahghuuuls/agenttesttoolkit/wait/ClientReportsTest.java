@@ -209,6 +209,14 @@ class ClientReportsTest {
         assertEquals("devtool.screenshot.failed", failed.getKey());
         assertEquals("label=broken requestTick=101 reason=noFile", failed.getDetail(), "the client's reason travels on");
 
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "stone", 103L);
+        ClientReports.pictureReported(PLAYER, "stone", 103L, false, "", 3L, "inBlock", "none", "minecraft:stone", true);
+        WaitCondition.Poll inBlock = ScreenshotWait.forLatest(run, "stone").poll(0);
+        assertEquals("devtool.screenshot.inBlock", inBlock.getKey());
+        ClientReports.requestedPicture(run, PLAYER, "Steve", false, "burst", 104L);
+        ClientReports.pictureReported(PLAYER, "burst", 104L, false, "", 3L, "missing:2/3 inBlock");
+        assertEquals("devtool.screenshot.inBlock", ScreenshotWait.forLatest(run, "burst").poll(0).getKey());
+
         ClientReports.requestedPicture(run, PLAYER, "Steve", false, "gone", 102L);
         ScreenshotWait gone = ScreenshotWait.forLatest(run, "gone");
         ClientReports.loggedOut(PLAYER);

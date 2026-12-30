@@ -404,6 +404,9 @@ public enum EventType {
     /** {@code devtool item compare}: whether the item in one hand is still the same. From 1.16.0. */
     ITEM_COMPARE,
 
+    /** The person's "look at this" key: a picture, and the place and block they looked at. Client only. From 1.17.0. */
+    LOOK,
+
     STARTUP,
     ERROR
 }

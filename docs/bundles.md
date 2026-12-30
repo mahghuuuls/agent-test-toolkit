@@ -91,6 +91,7 @@ The toolkit's own failure keys are tolerated the same way, by declaring them:
 | `devtool.client.noPlayer` | From 1.11.0, `client for <player>` names a player who is not online |
 | `devtool.bundle.operatorDied` | From 1.11.0, the bundle stopped, or failed at its start, because its operator died. See [When the operator dies](#when-the-operator-dies) |
 | `devtool.screenshot.failed` | From 1.10.0, a picture waited on with `await screenshot` could not be saved; from 1.13.0 also a client step's picture that the step's answer says was never taken (`picture=notAsked` or `picture=failed`), with the detail `step-<result>:<reason>` |
+| `devtool.screenshot.inBlock` | From 1.17.0, a picture asked with `refuseInBlock=true` was not saved, since a block hid its view |
 | `devtool.await.noClientReport` | From 1.11.0, `await log client` asked of a client older than 1.11.0, which cannot watch its log |
 | `devtool.client.serverMismatch` | From 1.11.0, a `wait=server` step was reported done, but the server did not see its result in time |
 | `devtool.client.teleportPending` | From 1.11.0, a `look` or `face` was held 40 ticks for a teleport that stayed unconfirmed |

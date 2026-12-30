@@ -132,7 +132,7 @@ public final class ClientSubCommand implements SubCommand {
                 + " | key <binding> <press|hold <ticks>|release> [raw=true] [keepHold=true] | keys [prefix]"
                 + " | look <yaw> <pitch> [over=<ticks>] | face <selector|uuid|block <x> <y> <z> [face]>"
                 + " | view <first|back|front> | focus <lost|gained [force=true]> | camera | hud on|off | pose [player]"
-                + " | body <yaw> [of=<player>] | screen"
+                + " | body <yaw> [of=<player>] | distance <2-32>|reset | screen"
                 + " | click <slot <n> [left|right|shift|key=<1-9>]|button [shift] [ctrl] [alt] <id|label=<text>>"
                 + "|at <x> <y> [left|right] [shift] [ctrl] [alt]>"
                 + " [route=queue|direct]"
@@ -461,6 +461,8 @@ public final class ClientSubCommand implements SubCommand {
         public void prepare(MinecraftServer server, EntityPlayerMP player, LogRecord record) throws CommandException {
             if (InputOptions.FACE.equals(options.getStep())) {
                 aim = faceTarget(server, player, options, record);
+            } else if (InputOptions.DISTANCE.equals(options.getStep())) {
+                TestDistances.asked(player.getUniqueID(), options);
             }
         }
 

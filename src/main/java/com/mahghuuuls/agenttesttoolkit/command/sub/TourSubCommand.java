@@ -9,6 +9,7 @@ import com.mahghuuuls.agenttesttoolkit.command.SubCommand;
 import com.mahghuuuls.agenttesttoolkit.hold.HoldTicker;
 import com.mahghuuuls.agenttesttoolkit.hold.Holds;
 import com.mahghuuuls.agenttesttoolkit.inbox.HideSet;
+import com.mahghuuuls.agenttesttoolkit.inbox.PictureOptions;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.net.ClientCapabilities;
 import com.mahghuuuls.agenttesttoolkit.net.ScreenshotRequest;
@@ -59,7 +60,7 @@ public final class TourSubCommand implements SubCommand {
     @Override
     public String getUsage() {
         return "tour <label> <place> ... [player=<name>] [hide=chat|hud|toasts[,...]] [landTicks=<0-" + MAX_LAND_TICKS
-                + ">], with 1 to " + MAX_PLACES + " places as [<name>@]<x>,<y>,<z>,<yaw>,<pitch> | tour stop [player=<name>]";
+                + ">] [refuseInBlock=true], with 1 to " + MAX_PLACES + " places as [<name>@]<x>,<y>,<z>,<yaw>,<pitch> | tour stop [player=<name>]";
     }
 
     @Override
@@ -75,6 +76,12 @@ public final class TourSubCommand implements SubCommand {
         String player;
         String hide = ScreenshotRequest.HIDE_NONE;
         int landTicks = DEFAULT_LAND_TICKS;
+        boolean refuseInBlock;
+
+        /** The toolkit the player's client needs for it. */
+        int[] neededVersion() {
+            return refuseInBlock ? ToolkitChannel.VERSION_1_17_0 : ToolkitChannel.VERSION_1_16_0;
+        }
     }
 
     Request parse(String[] args) throws CommandException {
@@ -85,7 +92,8 @@ public final class TourSubCommand implements SubCommand {
             request.player = words.text(PLAYER);
             return request;
         }
-        OptionWords words = new OptionWords(args, getUsage(), PLAYER, "hide", "landTicks");
+        OptionWords words = new OptionWords(args, getUsage(), PLAYER, "hide", "landTicks",
+                PictureOptions.REFUSE_IN_BLOCK);
         int count = words.plainCount() - 1;
         if (count < 1 || count > MAX_PLACES) {
             throw words.wrong();
@@ -109,6 +117,11 @@ public final class TourSubCommand implements SubCommand {
             }
         }
         Integer ticks = words.number("landTicks", 0, MAX_LAND_TICKS);
+        String refuse = words.text(PictureOptions.REFUSE_IN_BLOCK);
+        if (refuse != null && !"true".equals(refuse)) {
+            throw words.wrong();
+        }
+        request.refuseInBlock = refuse != null;
         request.landTicks = ticks == null ? DEFAULT_LAND_TICKS : ticks.intValue();
         return request;
     }
@@ -141,8 +154,8 @@ public final class TourSubCommand implements SubCommand {
         return CommandBase.parseDouble(0.0D, word, -4096, 4096, false);
     }
 
-    private static boolean isTooOld(String helloVersion) {
-        return helloVersion == null || !ToolkitChannel.atLeast(helloVersion, ToolkitChannel.VERSION_1_16_0);
+    private static boolean isTooOld(String helloVersion, Request request) {
+        return helloVersion == null || !ToolkitChannel.atLeast(helloVersion, request.neededVersion());
     }
 
     @Override
@@ -151,7 +164,7 @@ public final class TourSubCommand implements SubCommand {
         LineNeeds needs = WordCheck.of(args, () -> read[0] = parse(args));
         Request request = read[0];
         return request == null || request.label == null || request.player == null ? needs
-                : needs.client(request.player, TourSubCommand::isTooOld);
+                : needs.client(request.player, version -> isTooOld(version, request));
     }
 
     @Override
@@ -171,12 +184,13 @@ public final class TourSubCommand implements SubCommand {
             ToolkitLog.error("Tour refused (" + refused + ")", player.getName());
             throw new CommandException(refused, player.getName());
         }
-        refuseClient(player);
+        refuseClient(player, request);
 
         BundleExecution run = Bundles.scheduler().getCurrentExecution();
         int limit = TourGround.SETTLE_TICKS + request.landTicks + ANSWER_TICKS;
         TourRun tour = Tours.start(player.getUniqueID(), player.getName(), request.label, request.places,
-                new TourGround(server, sender, run, player, request.hide, request.landTicks), limit);
+                new TourGround(server, sender, run, player, request.hide, request.landTicks,
+                        request.refuseInBlock), limit);
         if (run != null) {
             // Longer than all its pictures together, so the tour ends by its own limits and says how.
             run.await(new TourWait(player.getUniqueID(), tour), (limit + 2) * (request.places.size() + 1));
@@ -197,14 +211,14 @@ public final class TourSubCommand implements SubCommand {
         return (EntityPlayerMP) self;
     }
 
-    private static void refuseClient(EntityPlayerMP player) throws CommandException {
+    private static void refuseClient(EntityPlayerMP player, Request request) throws CommandException {
         String version = ClientCapabilities.helloVersion(player);
         boolean toolkit = ToolkitChannel.canReceive(player);
-        if (toolkit && !isTooOld(version)) {
+        if (toolkit && !isTooOld(version, request)) {
             return;
         }
         Object[] arguments = toolkit ? ClientRequestGate.versionArguments(player.getName(), version,
-                ToolkitChannel.VERSION_1_16_0, "a tour") : new Object[] {player.getName()};
+                request.neededVersion(), "this tour") : new Object[] {player.getName()};
         ToolkitLog.error(toolkit ? "A tour needs a newer toolkit on the client" : "Tour target has no toolkit",
                 String.valueOf(arguments[0]));
         throw new CommandException(ScreenshotSubCommand.KEY_NO_CLIENT, arguments);

@@ -69,12 +69,12 @@ public final class CameraFields {
     }
 
     /** A position to the thousandth of a block, whatever the machine's language. */
-    static String position(double value) {
+    public static String position(double value) {
         return String.format(Locale.ROOT, "%.3f", value);
     }
 
     /** An angle in degrees, two decimals, as the turn steps write theirs. */
-    static String angle(double degrees) {
+    public static String angle(double degrees) {
         return String.format(Locale.ROOT, "%.2f", degrees);
     }
 }

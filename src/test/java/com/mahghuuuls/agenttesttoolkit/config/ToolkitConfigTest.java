@@ -31,6 +31,7 @@ class ToolkitConfigTest {
         assertFalse(d.isJoinExecutionEnabled(), "join execution is off by default");
         assertTrue(d.hasArenaCeiling(), "arenas have a ceiling by default");
         assertFalse(d.isClientHideChatHistory(), "the chat history is shown by default");
+        assertEquals("auto", d.getClientLookKey());
         assertTrue(ToolkitConfig.builder().clientHideChatHistory(true).build().isClientHideChatHistory());
     }
 

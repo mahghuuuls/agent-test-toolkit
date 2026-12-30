@@ -46,13 +46,14 @@ public final class RequestForms {
                 + ", or blocks forget <name>");
         forms.put("phase", "phase <start|stop> <name>");
         forms.put("item", "item snapshot <name> [player], or item compare <name> [player] [expect=same|changed]");
-        forms.put("screenshot", "screenshot <label> [delayTicks 0-600] " + HIDE + " [wait=done [waitTicks=<1-1200>]]");
+        forms.put("screenshot", "screenshot <label> [delayTicks 0-600] " + HIDE
+                + " [refuseInBlock=true] [wait=done [waitTicks=<1-1200>]]");
         forms.put("screenshots", PictureGroupOptions.USAGE);
-        forms.put("tour", "tour <label> <place> ... [player=<name>] " + HIDE + " [landTicks=<0-1200>], with 1 to 64 "
+        forms.put("tour", "tour <label> <place> ... [player=<name>] " + HIDE + " [landTicks=<0-1200>] [refuseInBlock=true], with 1 to 64 "
                 + "places as [<name>@]<x>,<y>,<z>,<yaw>,<pitch>, or tour stop [player=<name>]");
         forms.put("client", "client [for <player>] <step> [...], with a step of reconnect, respawn, close, quit, await, "
                 + "select, use, attack, hold, drop, inventory, tooltip, key, keys, look, face, view, focus, camera, "
-                + "hud, record, pose, body, screen, click, scroll, hover, pointer, type, config");
+                + "hud, record, pose, body, distance, screen, click, scroll, hover, pointer, type, config");
         return Collections.unmodifiableMap(forms);
     }
 
@@ -81,6 +82,7 @@ public final class RequestForms {
         forms.put("record", "record input|sounds|particles|camera|frames on|off [seconds=<1-600>] [players=<1-200> [playersTicks=<1-1200>]], or record off");
         forms.put("pose", "pose [player]");
         forms.put("body", "body <yaw> [of=<player>]");
+        forms.put("distance", "distance <2-32>, or distance reset");
         forms.put("screen", "screen");
         forms.put("click", "click slot <n> [left|right|shift|key=<1-9>], or click button <id>|label=<text>, "
                 + "or click at <x> <y> [left|right]; each with [route=queue|direct] [expect=<screen class>]");
