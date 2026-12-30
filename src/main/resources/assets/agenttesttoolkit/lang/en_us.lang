@@ -52,8 +52,8 @@ devtool.walk.playerRequired=[DevToolkit] A tour needs a person: add player=<name
 devtool.walk.active=[DevToolkit] Refused: %s is on a tour that they answer; end it with devtool walk stop
 devtool.walk.incomplete=[DevToolkit] The tour ended before the person was done: %s
 devtool.hold.notOnline=[DevToolkit] No hold: %s is not online
-devtool.hold.riding=[DevToolkit] No hold: %s is riding something
-devtool.hold.dead=[DevToolkit] No hold: %s is dead
+devtool.hold.riding=[DevToolkit] Refused: %s is riding something
+devtool.hold.dead=[DevToolkit] Refused: %s is dead
 devtool.hold.active=[DevToolkit] Refused: %s is held in place by devtool hold; release the hold first
 devtool.hold.ended=[DevToolkit] The hold ended early: %s
 devtool.land.unknown=[DevToolkit] No held or watched land has this name: %s
