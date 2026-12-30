@@ -126,4 +126,13 @@ class ClientWaitDecisionTest {
         assertEquals(several.getDetail(), ClientWaitDecision.withDetail(several, "noScreen", "slots:3,7").getDetail());
         assertEquals(several.getDetail(), ClientWaitDecision.withDetail(several, "severalSlots", null).getDetail());
     }
+
+    @Test
+    @DisplayName("a key that was not found says the nearest names")
+    void nearestKeysTold() {
+        ClientWaitDecision.Decision unknown = ClientWaitDecision.decide(MODE_DONE, "refused", "unknownKey", null, null, null,
+                null, null);
+        String told = ClientWaitDecision.withDetail(unknown, "unknownKey", "nearest: \"Open Skill GUI\"").getDetail();
+        assertEquals("result=refused reason=unknownKey detail=nearest: \"Open Skill GUI\"", told);
+    }
 }

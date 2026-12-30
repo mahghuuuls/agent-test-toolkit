@@ -133,8 +133,8 @@ public final class ClientWaitDecision {
         return Decision.SATISFIED;
     }
 
-    /** The reasons whose detail says which slots there were, so that the next step can name one. */
-    private static final List<String> TOLD_WITH_DETAIL = Arrays.asList("severalSlots", "itemNotFound");
+    /** The reasons whose detail says what there was instead (slots, or key names close to the asked one), so that the next step can name it. */
+    private static final List<String> TOLD_WITH_DETAIL = Arrays.asList("severalSlots", "itemNotFound", "unknownKey");
 
     /** The decision with the answer's detail in its own, where the reason alone does not help. */
     static Decision withDetail(Decision decided, String reason, String detail) {
