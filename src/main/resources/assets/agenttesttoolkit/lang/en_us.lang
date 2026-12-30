@@ -83,6 +83,35 @@ key.categories.agenttesttoolkit=Agent Test Toolkit
 key.agenttesttoolkit.toggleChatHistory=Toggle chat history
 key.agenttesttoolkit.look=Look at this
 
+# A tour that the person walks and answers: the panel, and the line for a note.
+agenttesttoolkit.walk.ready=Tour '%s': %s places
+agenttesttoolkit.walk.place=%s of %s: %s
+agenttesttoolkit.walk.ask=That was the last place
+agenttesttoolkit.walk.open=Places without an answer: %s
+agenttesttoolkit.walk.answered=Your answer: %s
+agenttesttoolkit.walk.over=The tour is over. Thank you!
+agenttesttoolkit.walk.key=[%s] %s
+agenttesttoolkit.walk.start=start
+agenttesttoolkit.walk.good=good
+agenttesttoolkit.walk.wrong=looks wrong
+agenttesttoolkit.walk.next=go on
+agenttesttoolkit.walk.back=go back
+agenttesttoolkit.walk.done=end the tour
+agenttesttoolkit.walk.stop=stop the tour
+agenttesttoolkit.walk.numLock=The numbers are on the number pad. Num Lock must be on.
+agenttesttoolkit.walk.arrows.next=Right arrow
+agenttesttoolkit.walk.arrows.back=Left arrow
+agenttesttoolkit.walk.arrows.good=Up arrow
+agenttesttoolkit.walk.arrows.wrong=Down arrow
+agenttesttoolkit.walk.arrows.stop=End
+agenttesttoolkit.walk.numpad.next=6
+agenttesttoolkit.walk.numpad.back=4
+agenttesttoolkit.walk.numpad.good=8
+agenttesttoolkit.walk.numpad.wrong=2
+agenttesttoolkit.walk.numpad.stop=5
+agenttesttoolkit.walk.note=What looks wrong?
+agenttesttoolkit.walk.noteKeys=[Enter] go on, also without a text   [Esc] stay here
+
 # The line on the screen after that key.
 agenttesttoolkit.look.saved=Mark %s saved
 agenttesttoolkit.look.failed=Mark %s not saved: %s

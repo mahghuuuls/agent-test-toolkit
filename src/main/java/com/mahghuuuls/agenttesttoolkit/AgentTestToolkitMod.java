@@ -107,6 +107,7 @@ public class AgentTestToolkitMod {
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.hold.HoldTicker());
         // After the holds of the same tick: a tour reads there whether its player is still held.
         MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.tour.TourTicker());
+        MinecraftForge.EVENT_BUS.register(new com.mahghuuuls.agenttesttoolkit.walk.WalkTicker());
         // The client steps held for a teleport are checked by the bundle ticker just before the
         // bundles advance, so a step sent in a tick is seen sent by the bundle waiting on it in that
         // same tick; a leaving player's held steps are dropped.
@@ -207,6 +208,8 @@ public class AgentTestToolkitMod {
                 // Before the holds, whose end would say less than the tour's own.
                 com.mahghuuuls.agenttesttoolkit.tour.Tours.endAll(
                         com.mahghuuuls.agenttesttoolkit.tour.TourRun.SESSION_STOPPED);
+                com.mahghuuuls.agenttesttoolkit.walk.Walks.endAll(
+                        com.mahghuuuls.agenttesttoolkit.walk.WalkRun.SESSION_STOPPED);
                 // A hold is test state too: it ends with the session it ran in.
                 com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
                         com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SESSION_STOPPED,
@@ -252,6 +255,7 @@ public class AgentTestToolkitMod {
     public void serverStarting(FMLServerStartingEvent event) {
         // A new world starts with no hold, also after a server that ended without its stop.
         com.mahghuuuls.agenttesttoolkit.tour.Tours.clear();
+        com.mahghuuuls.agenttesttoolkit.walk.Walks.clear();
         com.mahghuuuls.agenttesttoolkit.hold.Holds.clear();
         com.mahghuuuls.agenttesttoolkit.land.Lands.serverStarting();
         com.mahghuuuls.agenttesttoolkit.phase.ServerPhases.serverStarting();
@@ -321,6 +325,8 @@ public class AgentTestToolkitMod {
         // Before the players are saved, so nobody is saved away from where their tour began.
         com.mahghuuuls.agenttesttoolkit.tour.Tours.endAll(
                 com.mahghuuuls.agenttesttoolkit.tour.TourRun.SERVER_STOPPING);
+        com.mahghuuuls.agenttesttoolkit.walk.Walks.endAll(
+                com.mahghuuuls.agenttesttoolkit.walk.WalkRun.SERVER_STOPPING);
         // While the players are still listed, so each hold's end is stamped with its world.
         com.mahghuuuls.agenttesttoolkit.hold.Holds.endAll(
                 com.mahghuuuls.agenttesttoolkit.hold.Holds.REASON_SERVER_STOPPING,

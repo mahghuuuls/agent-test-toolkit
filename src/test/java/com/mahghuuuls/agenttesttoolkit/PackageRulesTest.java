@@ -93,6 +93,8 @@ class PackageRulesTest {
             "blocks/UpdateJob.java", "phase/PhaseTicks.java", "phase/Phases.java", "logging/Durations.java",
             "client/picture/QuietFrames.java", "client/record/DrawnPlayers.java",
             "tour/TourRun.java", "tour/TourPlace.java", "tour/TourPicture.java",
+            "walk/WalkRun.java", "walk/WalkPlace.java", "walk/WalkAnswer.java", "client/walk/WalkKeys.java",
+            "client/look/LookKey.java", "client/DistanceKeeper.java",
             "inbox/AllowedCommands.java", "inbox/ReplyLines.java", "inbox/QuotedName.java",
             "inbox/HeldRequests.java"};
     /** The packages of long server work, and what of the toolkit each may use beside itself. */
@@ -120,6 +122,7 @@ class PackageRulesTest {
         rules.put("land", Arrays.asList("land", "work", "logging", "state"));
         rules.put("blocks", Arrays.asList("blocks", "work", "logging", "state", "files"));
         rules.put("tour", Arrays.asList("tour", "logging", "state"));
+        rules.put("walk", Arrays.asList("walk", "logging", "state"));
         rules.put("phase", Arrays.asList("phase", "work", "logging", "state", "files"));
         rules.put("files", Arrays.asList("files", "logging"));
         return rules;
@@ -216,6 +219,9 @@ class PackageRulesTest {
      */
     private static final Pattern CONTEXT_SENDER = Pattern.compile("\\bgetServerHandler\\s*\\(|\\.\\s*netHandler\\b");
 
+    /** What both sides of the owner's tour share: values and the meaning of a key, never the server's run of it. */
+    private static final List<String> WALK_VALUES = Arrays.asList("WalkRun", "WalkPlace", "WalkAnswer");
+
     /** The rule broken by a file at this path, relative to the toolkit's package, with this text. */
     static List<String> violations(String path, String text) {
         List<String> out = new ArrayList<String>();
@@ -229,7 +235,8 @@ class PackageRulesTest {
             String name = reference.group(2);
             if (client && !CLIENT_MAY_USE.contains(pkg)
                     && !("inbox".equals(pkg) && CLIENT_MAY_USE_FROM_INBOX.contains(name))
-                    && !("clip".equals(pkg) && unixPath.startsWith("client/picture/"))) {
+                    && !("clip".equals(pkg) && unixPath.startsWith("client/picture/"))
+                    && !(unixPath.startsWith("client/walk/") && "walk".equals(pkg) && WALK_VALUES.contains(name))) {
                 out.add(unixPath + ": client uses " + pkg + "." + name);
             }
             if (session && "inbox".equals(pkg) && !SESSION_MAY_USE_FROM_INBOX.contains(name)) {
@@ -553,6 +560,10 @@ class PackageRulesTest {
         String clip = "import com.mahghuuuls.agenttesttoolkit.clip.ClipPlan;";
         assertTrue(violations("client/picture/ClipFiles.java", clip).isEmpty());
         assertFalse(violations("client/ScreenshotTaker.java", clip).isEmpty(), "clips are the picture package's");
+        String walk = "import com.mahghuuuls.agenttesttoolkit.walk.WalkPlace;";
+        assertTrue(violations("client/walk/Walk.java", walk).isEmpty());
+        assertFalse(violations("client/PlayerInput.java", walk).isEmpty(), "the owner's tour has its own client package");
+        assertFalse(violations("client/walk/Walk.java", "import com.mahghuuuls.agenttesttoolkit.walk.Walks;").isEmpty(), "the runs are the server's");
         assertFalse(violations("client/ScreenshotTaker.java", "new Thread(work).start();").isEmpty(), "a second thread");
         assertTrue(violations("client/picture/PictureWriter.java", "Executors.newSingleThreadExecutor(f);").isEmpty());
         assertFalse(violations("clip/Mp4File.java", "import net.minecraft.client.Minecraft;").isEmpty(), "the game in a clip");

@@ -117,6 +117,11 @@ public class ClientProxy extends CommonProxy {
                 new com.mahghuuuls.agenttesttoolkit.client.look.LookMarks(taker);
         lookMarks.start();
         MinecraftForge.EVENT_BUS.register(lookMarks);
+        // And the person's side of a tour that they answer themselves.
+        com.mahghuuuls.agenttesttoolkit.client.walk.Walk walk =
+                new com.mahghuuuls.agenttesttoolkit.client.walk.Walk(taker, panel);
+        com.mahghuuuls.agenttesttoolkit.net.ToolkitChannel.setWalkReceiver(walk);
+        MinecraftForge.EVENT_BUS.register(walk);
         // And the watches of this client's own log that a server's bundle waits on; they end with
         // the connection, and the answer goes only to a server that reads it.
         com.mahghuuuls.agenttesttoolkit.client.LogWatches logWatches =

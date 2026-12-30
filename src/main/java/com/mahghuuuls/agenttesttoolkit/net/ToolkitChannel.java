@@ -78,6 +78,11 @@ public final class ToolkitChannel {
         void receive(LogWatchRequest request);
     }
 
+    /** What the client does with the state of its player's own tour. Installed only on a client. Network thread. */
+    public interface WalkReceiver {
+        void receive(WalkState state);
+    }
+
     /** What the server does with a client's matched log line. Server thread, current player. */
     public interface LogWatchReportReceiver {
         void receive(EntityPlayerMP player, LogWatchReport report);
@@ -94,6 +99,7 @@ public final class ToolkitChannel {
     private static volatile ScreenReceiver screenReceiver;
     private static volatile PanelReceiver panelReceiver;
     private static volatile LogWatchReceiver logWatchReceiver;
+    private static volatile WalkReceiver walkReceiver;
     private static volatile LogWatchReportReceiver logWatchReportReceiver;
 
     private ToolkitChannel() {
@@ -118,6 +124,8 @@ public final class ToolkitChannel {
         wrapper.registerMessage(new LogWatchReport.Handler(), LogWatchReport.class, 13, Side.SERVER);
         wrapper.registerMessage(new PictureReport.Handler(), PictureReport.class, 14, Side.SERVER);
         wrapper.registerMessage(new OpenScreenReport.Handler(), OpenScreenReport.class, 15, Side.SERVER);
+        wrapper.registerMessage(new WalkState.Handler(), WalkState.class, 16, Side.CLIENT);
+        wrapper.registerMessage(new WalkPress.Handler(), WalkPress.class, 17, Side.SERVER);
         channel = wrapper;
     }
 
@@ -151,6 +159,14 @@ public final class ToolkitChannel {
 
     static LogWatchReceiver logWatchReceiver() {
         return logWatchReceiver;
+    }
+
+    public static void setWalkReceiver(WalkReceiver receiver) {
+        walkReceiver = receiver;
+    }
+
+    static WalkReceiver walkReceiver() {
+        return walkReceiver;
     }
 
     public static void setLogWatchReportReceiver(LogWatchReportReceiver receiver) {
@@ -481,6 +497,13 @@ public final class ToolkitChannel {
         }
         channel.sendTo(request, player);
         return true;
+    }
+
+    /** Server to client: where the player's own tour stands. Only to one that said hello with 1.17.0 or later. */
+    public static void send(WalkState state, EntityPlayerMP player) {
+        if (saidAtLeast(ClientCapabilities.helloVersion(player), VERSION_1_17_0)) {
+            channel.sendTo(state, player);
+        }
     }
 
     /** Server to client: the server's hello. The caller has checked {@link #clientSpeaksActions}. */

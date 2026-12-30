@@ -126,7 +126,8 @@ public final class TourSubCommand implements SubCommand {
         return request;
     }
 
-    private static TourPlace place(String tour, int number, String word, OptionWords words) throws CommandException {
+    /** Reads {@code [<name>@]<x>,<y>,<z>,<yaw>,<pitch>}; a place without a name is called by its number. */
+    static TourPlace place(String tour, int number, String word, OptionWords words) throws CommandException {
         int at = word.indexOf('@');
         String label = tour + "-" + (at < 0 ? String.valueOf(number) : word.substring(0, at));
         String[] numbers = word.substring(at + 1).split(",", -1);
@@ -170,7 +171,7 @@ public final class TourSubCommand implements SubCommand {
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         Request request = parse(args);
-        EntityPlayerMP player = player(server, sender, request.player);
+        EntityPlayerMP player = player(server, sender, request.player, KEY_PLAYER_REQUIRED);
         if (request.label == null) {
             TourRun stopped = Tours.end(player.getUniqueID(), TourRun.STOPPED);
             Replies.send(sender, "[DevToolkit] " + player.getName() + (stopped == null ? " is on no tour."
@@ -178,7 +179,8 @@ public final class TourSubCommand implements SubCommand {
                             + stopped.getLabel() + "'."));
             return;
         }
-        String refused = Tours.isOn(player.getUniqueID()) ? Tours.KEY_ACTIVE
+        String tour = HoldSubCommand.onTour(player);
+        String refused = tour != null ? tour
                 : Holds.isHeld(player.getUniqueID()) ? Holds.KEY_ACTIVE : HoldSubCommand.refusal(HoldTicker.of(player));
         if (refused != null) {
             ToolkitLog.error("Tour refused (" + refused + ")", player.getName());
@@ -188,25 +190,25 @@ public final class TourSubCommand implements SubCommand {
 
         BundleExecution run = Bundles.scheduler().getCurrentExecution();
         int limit = TourGround.SETTLE_TICKS + request.landTicks + ANSWER_TICKS;
-        TourRun tour = Tours.start(player.getUniqueID(), player.getName(), request.label, request.places,
+        TourRun started = Tours.start(player.getUniqueID(), player.getName(), request.label, request.places,
                 new TourGround(server, sender, run, player, request.hide, request.landTicks,
                         request.refuseInBlock), limit);
         if (run != null) {
             // Longer than all its pictures together, so the tour ends by its own limits and says how.
-            run.await(new TourWait(player.getUniqueID(), tour), (limit + 2) * (request.places.size() + 1));
+            run.await(new TourWait(player.getUniqueID(), started), (limit + 2) * (request.places.size() + 1));
         }
-        Replies.send(sender, "[DevToolkit] " + player.getName() + (tour.isOver() ? " could not start the tour '"
+        Replies.send(sender, "[DevToolkit] " + player.getName() + (started.isOver() ? " could not start the tour '"
                 : " is on the tour '") + request.label + "' of " + request.places.size() + " places.");
     }
 
-    private static EntityPlayerMP player(MinecraftServer server, ICommandSender sender, String named)
+    static EntityPlayerMP player(MinecraftServer server, ICommandSender sender, String named, String required)
             throws CommandException {
         if (named != null) {
             return CommandBase.getPlayer(server, sender, named);
         }
         EntityPlayer self = Senders.asPlayer(sender);
         if (!(self instanceof EntityPlayerMP)) {
-            throw new CommandException(KEY_PLAYER_REQUIRED);
+            throw new CommandException(required);
         }
         return (EntityPlayerMP) self;
     }

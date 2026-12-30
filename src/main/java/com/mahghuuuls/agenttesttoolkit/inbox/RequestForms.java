@@ -51,6 +51,8 @@ public final class RequestForms {
         forms.put("screenshots", PictureGroupOptions.USAGE);
         forms.put("tour", "tour <label> <place> ... [player=<name>] " + HIDE + " [landTicks=<0-1200>] [refuseInBlock=true], with 1 to 64 "
                 + "places as [<name>@]<x>,<y>,<z>,<yaw>,<pitch>, or tour stop [player=<name>]");
+        forms.put("walk", "walk add <label> <name>@<x>,<y>,<z>,<yaw>,<pitch> <text>, or walk start <label> "
+                + "[player=<name>] [keys=arrows|numpad] [limitTicks=<1200-144000>] [wait=done], or walk stop [player=<name>]");
         forms.put("client", "client [for <player>] <step> [...], with a step of reconnect, respawn, close, quit, await, "
                 + "select, use, attack, hold, drop, inventory, tooltip, key, keys, look, face, view, focus, camera, "
                 + "hud, record, pose, body, distance, screen, click, scroll, hover, pointer, type, config");

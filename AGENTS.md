@@ -414,6 +414,7 @@ From 1.8.0, `devtool find block <block> [<property=value,...>] <x1> <y1> <z1> <x
 | `devtool screenshot <label> [delayTicks] [player] [hide=chat\|hud\|toasts[,...]] [find=#RRGGBB[,...]] [tolerance=<0-64>] [region=<x>,<y>,<width>,<height> [anchor=<point>]] [camera=<yaw>,<pitch>,<distance>] [burst=<2-100> every=<1-20> [clip=mp4\|gif\|sheet[,...] [slow=<1-20>]]] [land=<x>,<z>[,<x2>,<z2>] [landTicks=<1-1200>]] [refuseInBlock=true]` | Ask a player's client to save a screenshot after the delay. The label is 1 to 48 letters, digits, `_` or `-`; the delay is 0 to 600 ticks, default 0. The target is the named player, else the sender, which in a bundle is its caller and through the inbox is the inbox operator. The client must have the toolkit installed, or the command fails with `devtool.screenshot.noClient` and nothing is sent. From 1.8.0, `hide` (after the other words; from 1.14.0 in any order with the other `key=value` options) leaves the chat lines or the whole HUD out of the picture, and from 1.9.0 the toasts, or a comma list of these; see **Screenshots** below |
 | `devtool screenshots <label> <delayTicks> <player>[@<yaw>,<pitch>,<distance>] ... [hide=<set>] [waitTicks=<1-1200>]` | From 1.15.0: ask 1 to 8 different players' clients for a picture in the same tick, each from its own camera or as it sees. One result for all of them; see [Pictures of several players](#pictures-of-several-players-from-1150) |
 | `devtool tour <label> <place> ... [player=<name>] [hide=<set>] [landTicks=<0-1200>] [refuseInBlock=true]` and `devtool tour stop [player=<name>]` | From 1.16.0: one picture from each of 1 to 64 places `[<name>@]<x>,<y>,<z>,<yaw>,<pitch>`, and the player back at the first place. See [Pictures from fixed places](#pictures-from-fixed-places-a-tour-from-1160) |
+| `devtool walk add <label> <name>@<x>,<y>,<z>,<yaw>,<pitch> <text>`, `devtool walk start <label> [player=<name>] [keys=arrows\|numpad] [limitTicks=<1200-144000>] [wait=done]` and `devtool walk stop [player=<name>]` | From 1.17.0: a person walks to up to 64 places and answers at each with a key. See [A tour that a person answers](#a-tour-that-a-person-answers-from-1170) |
 | `devtool client reconnect [awaySeconds] [logout]\|respawn\|close\|quit` | Ask your own client to leave and come back, press Respawn on the death screen, close the open screen, or close the game. See [Client actions](#client-actions) |
 | `devtool client select <0-8>\|use\|attack\|hold <use\|attack> <ticks>\|drop [all]\|inventory\|tooltip <0-40> [advanced] [shift] [ctrl] [alt]`, each with `[delay=<ticks>] [screenshot=<label>] [screenshotDelay=<ticks>] [screenshotHide=chat\|hud]` | Ask your own client to hold a hotbar slot, right click once, left click once, keep a mouse button down for a time, drop the held item, open the inventory, or show an item's tooltip. See [Player actions](#player-actions) |
 | `devtool inbox open\|close\|status` | Open, close or report the command inbox. See [The command inbox](#the-command-inbox) |
@@ -495,6 +496,28 @@ In a bundle and as a request in the inbox the tour is waited for. When it is ove
 
 - `endedBy` is `done`, `stop`, `runEnded`, `sessionStopped`, `serverStopping`, `left`, `error`, or why the player was no longer held there: `died`, `dimensionChanged`, `riding`, `moved`.
 - After a stop, the picture on its way counts as `failed`. Its file can still appear, and may show the first place: use only files that a `PICTURE_TOUR_STOP` names.
+
+#### A tour that a person answers (from 1.17.0)
+
+When only a person can judge how something looks, let them walk there and answer in the game. They need not read coordinates, change windows, or type.
+
+```
+"devtool walk add ribs north@100,80,40,180,10 Does this look like ribs?",
+"devtool walk add ribs gate@140,72,60,90,0 Is the gate too small?",
+"devtool walk start ribs player=Alex wait=done"
+```
+
+1. **`walk add`** once for each place: a name, the numbers as in `tp`, and what you ask, in at most 200 characters. Adding a name again gives the place its new numbers and text. The places wait for `walk start`, which takes them; a session's stop forgets them.
+2. **`walk start`** shows the number of places in the panel at the right of the screen. Nobody is moved before the person presses the start key.
+3. **At each place** they stand there, look the given way, and are free: they can walk, fly and look around, also in survival. The panel shows the question and the keys: up arrow is good, down arrow is looks wrong, right goes on, left goes back, End stops the tour. After **looks wrong**, which saves a picture without the HUD, they can type a note, and Enter goes on.
+4. **After the last place** they say that it is over, and are brought back to where they were before the start, with their view, dimension and flight.
+
+- **Read the answers as they come.** Each one writes a `WALK_ANSWER` with `answer=good` or `wrong`, `note`, `file`, and the person's exact place and view at that moment, which may be far from the place you gave. A note comes in a second `WALK_ANSWER` of the same place; the last one of a place counts. At the end one `WALK_PLACE` for each place gives its last answer, or `notAnswered`, and one `WALK action=ended` the numbers and `endedBy`.
+- **`wait=done`** works in a bundle and in an inbox request, and is met when the person ended the tour, after the last place (`endedBy=done`) or before (`player`). `wrong` answers do not fail it. Any other end fails it with `devtool.walk.incomplete`: `stop`, `limit` (after `limitTicks`, 72,000 if not given, which is one hour), `left`, `died`, `sessionStopped`, `serverStopping`. Without `wait=done` the step ends at once and you read the records.
+- **An answer is the person's.** Never press these keys for them with `client key`, and never count `notAnswered` as good.
+- **The keys** are the arrows, or the number pad (8 good, 2 wrong, 6 on, 4 back, 5 stop) when another key binding has one of the arrows or End; `keys=` names the set yourself. With both sets in use it takes the arrows and says `keysTaken=true` in `WALK action=started`: such a key then does both things. Keys do not count while a screen or the chat is open.
+- **Keep the person safe yourself**: the toolkit does not. Use creative or peaceful, since a death ends the tour.
+- Refused before anything is shown: `devtool.walk.noPlaces`, `devtool.walk.active` or `devtool.tour.active` (on a tour already), `devtool.hold.active`, `devtool.hold.dead`, `devtool.hold.riding`, `devtool.walk.playerRequired` (the console names nobody), `devtool.screenshot.noClient` (it needs a 1.17.0 client), and `devtool.walk.full` for a 65th place. During it, `devtool hold` and `devtool tour` for that person fail with `devtool.walk.active`.
 
 #### Recording an animation: a burst, another side and a clip (from 1.14.0)
 
@@ -1073,6 +1096,7 @@ Rules:
 | `screenshot <label> [delayTicks] [hide=chat\|hud\|toasts[,...]] [refuseInBlock=true]` | `devtool screenshot`, always to the inbox operator. No player argument. `hide` from 1.8.0, last; `toasts` and comma lists from 1.9.0; any other `hide=` value is `badArguments`. `refuseInBlock=true` from 1.17.0, after `hide`. From 1.15.0 the last words may be `wait=done [waitTicks=<1-1200>]`: the request is then answered when the picture is saved, with `file` and, from a 1.15.0 client, `screen`, or `failed` with the reason in `detail`. It waits 200 ticks after the picture's own delay unless `waitTicks` says otherwise. A client older than 1.10.0 cannot say when: the picture is asked, and the request fails with `devtool.screenshot.noReport` |
 | `screenshots <label> <delayTicks> <player>[@...] ...` | `devtool screenshots` with the same words, answered when every picture is saved or has failed (from 1.15.0) |
 | `tour <label> <place> ...`, `tour stop` | `devtool tour` with the same words; the tour is answered when it is over and the player is back (from 1.16.0) |
+| `walk add ...`, `walk start <label> ...`, `walk stop` | `devtool walk` with the same words; with `wait=done` it is answered when the person has ended the tour (from 1.17.0) |
 | A command of another mod | From 1.16.0, when a person put its name on `inbox.allowedCommands`. See [Commands of other mods](#commands-of-other-mods-in-the-inbox-from-1160) |
 | `client for <player> <step>` | From 1.11.0: `devtool client for <player> ...`, any `client` line below sent to that online player's client instead of the operator's. A plain name of 1 to 16 letters, digits or `_`; a selector is `badArguments` |
 | `client reconnect [awaySeconds] [logout]`, `client respawn`, `client close`, `client quit` | `devtool client ...`, for the inbox operator's own client. `awaySeconds` 0 to 60; `logout` last. Lower case only: `client Reconnect` is `badArguments`. `client quit` is answered `done` in the tick it runs; then the game closes and the inbox with it |
@@ -1412,7 +1436,7 @@ Field names are camelCase. Field order is stable per type. A value containing wh
 
 `side` leads every record, then `worldTick`, then `session` and `sessionTick` when a session is active. `worldTick` comes from the dimension where the event happened, and dimensions tick independently, so it is not comparable across dimensions.
 
-**There are 104 record types and no others.** The vocabulary is closed: no near-synonyms, no renames between versions.
+**There are 107 record types and no others.** The vocabulary is closed: no near-synonyms, no renames between versions.
 
 **Category-gated.** These eleven exist only while their category is on:
 
@@ -1487,6 +1511,9 @@ Field names are camelCase. Field order is stable per type. A value containing wh
 | `SCREENSHOT_GROUP_PLAYER` | from 1.15.0, one a player, right after its group: `group` `player` `label` `outcome` (`saved` `failed` `left` `late`), and `file` `frameClientTick` `reason` once the client reported |
 | `PICTURE_TOUR` | from 1.16.0, when a `devtool tour` is over: `label` `player` `asked` `saved` `failed` `landMissing` `notReached` `returned` `endedBy` |
 | `PICTURE_TOUR_STOP` | from 1.16.0, one a place, right after its tour: `tour` `place` (its number from 1) `label` `outcome` (`saved` `failed` `landMissing` `notReached`), `file` and `frameClientTick` when saved, `reason` when not, and `x` `y` `z` `yaw` `pitch` as asked; from 1.17.0 `eyesInBlock` and `viewCovered` as the picture's record has them |
+| `WALK` | from 1.17.0, a tour that a person answers: `action` (`ready`, `started`, `ended`) `label` `player`; `ready` has `places` and `limitTicks`; `started` has `keys` (`arrows`, `numpad`) and `keysTaken=true` when another key binding has one of them; `ended` has `good` `wrong` `notAnswered` `endedBy` (`done` `player` `stop` `limit` `left` `died` `sessionStopped` `serverStopping`, or `error` with an `ERROR` record) `returned` |
+| `WALK_ANSWER` | from 1.17.0, at each answer: `label` `player` `place` (its name) `index` (from 1) `answer` (`good`, `wrong`) `note` `file` (or `pictureReason`, why there is no picture), and where the person stood: `dimension` `posX/Y/Z` `yaw` `pitch`. A note comes in a second record; the last one of a place counts |
+| `WALK_PLACE` | from 1.17.0, one a place, right before `WALK action=ended`: `label` `player` `place` `index` `answer` (`good`, `wrong`, `notAnswered`) `note` `file` `pictureReason`, and `x` `y` `z` `yaw` `pitch` as asked |
 | `PARTICLES` | from 1.14.0, `side=CLIENT`, while `particles` records, one a tick: `asked` `box` `added` |
 | `CAMERA_TRACE` | from 1.14.0, `side=CLIENT`, while `camera` records, one a tick: `frames` `yaw` `pitch` `roll` `drawnYaw` `drawnPitch` `drawnRoll` `rollMin` `rollMax` |
 | `POSE` | from 1.14.0, `side=CLIENT`, for `client pose`: `player` `playerUuid`, six parts and their pivots, `rightArmPose` `leftArmPose` `swing` `sneaking` `riding` `mainHand` `offHand` `view` `requestTick`, from 1.15.0 `bodyYaw` `headYaw`. See [Reading a body pose](#reading-a-body-pose-from-1140) |

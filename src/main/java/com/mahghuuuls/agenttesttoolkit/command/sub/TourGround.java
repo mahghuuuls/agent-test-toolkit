@@ -11,12 +11,10 @@ import com.mahghuuuls.agenttesttoolkit.tour.TourPlace;
 import com.mahghuuuls.agenttesttoolkit.tour.TourRun;
 import com.mahghuuuls.agenttesttoolkit.tour.TourStage;
 import com.mahghuuuls.agenttesttoolkit.wait.ClientReports;
-import com.mahghuuuls.agenttesttoolkit.world.PlacingTeleporter;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.GameType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,12 +38,7 @@ final class TourGround implements TourStage {
     private final int landTicks;
     private final boolean refuseInBlock;
 
-    private final int firstDimension;
-    private final double[] firstPosition;
-    private final float[] firstView;
-    private final GameType firstMode;
-    private final boolean mightFly;
-    private final boolean flew;
+    private final WayBack before;
 
     private Hold hold;
     private ClientReports.Picture picture;
@@ -61,12 +54,7 @@ final class TourGround implements TourStage {
         this.hide = hide;
         this.landTicks = landTicks;
         this.refuseInBlock = refuseInBlock;
-        this.firstDimension = player.dimension;
-        this.firstPosition = new double[] {player.posX, player.posY, player.posZ};
-        this.firstView = new float[] {player.rotationYaw, player.rotationPitch};
-        this.firstMode = player.interactionManager.getGameType();
-        this.mightFly = player.capabilities.allowFlying;
-        this.flew = player.capabilities.isFlying;
+        this.before = new WayBack(player);
     }
 
     private EntityPlayerMP online() {
@@ -77,7 +65,7 @@ final class TourGround implements TourStage {
     public String visit(TourPlace place) {
         letPictureGo();
         EntityPlayerMP moved = online();
-        hold = Hold.untilReleased(player, name, firstDimension, place.getX(), place.getY(), place.getZ(),
+        hold = Hold.untilReleased(player, name, before.getDimension(), place.getX(), place.getY(), place.getZ(),
                 place.getYaw(), place.getPitch());
         Holds.start(hold, HoldTicker.of(moved));
         // In the air a player who cannot fly would fall and be put back again and again, and shake in the
@@ -150,39 +138,7 @@ final class TourGround implements TourStage {
     public boolean comeBack() {
         letPictureGo();
         Holds.release(player, context());
-        EntityPlayerMP back = online();
-        if (back == null || back.isDead || back.getHealth() <= 0.0F) {
-            return false;
-        }
-        if (back.isRiding()) {
-            back.dismountRidingEntity();
-        }
-        if (back.dimension != firstDimension) {
-            // Something at a place, such as a portal, took the player away.
-            back.changeDimension(firstDimension, new PlacingTeleporter(firstPosition, firstView));
-        }
-        // A mod can forbid the travel: the first place's numbers mean somewhere else in another dimension.
-        if (back.dimension == firstDimension) {
-            if (back.connection != null) {
-                back.connection.setPlayerLocation(firstPosition[0], firstPosition[1], firstPosition[2], firstView[0],
-                        firstView[1]);
-            } else {
-                back.setLocationAndAngles(firstPosition[0], firstPosition[1], firstPosition[2], firstView[0],
-                        firstView[1]);
-            }
-        }
-        if (back.interactionManager.getGameType() == firstMode) {
-            back.capabilities.allowFlying = mightFly;
-            back.capabilities.isFlying = flew;
-        } else {
-            // Somebody changed the game mode during the tour: that mode says who may fly, not the old one.
-            back.interactionManager.getGameType().configurePlayerCapabilities(back.capabilities);
-        }
-        back.sendPlayerAbilities();
-        back.fallDistance = 0.0F;
-        // A mount that did not let go takes its rider along again.
-        return back.dimension == firstDimension && !back.isRiding()
-                && back.getDistanceSq(firstPosition[0], firstPosition[1], firstPosition[2]) < 0.0001D;
+        return before.go(online());
     }
 
     @Override

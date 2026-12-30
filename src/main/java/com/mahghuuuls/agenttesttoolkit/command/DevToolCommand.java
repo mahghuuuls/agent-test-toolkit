@@ -33,6 +33,7 @@ import com.mahghuuuls.agenttesttoolkit.command.sub.SaveSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ScreenshotSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ScreenshotsSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.TourSubCommand;
+import com.mahghuuuls.agenttesttoolkit.command.sub.WalkSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.RunSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.ScenarioSubCommand;
 import com.mahghuuuls.agenttesttoolkit.command.sub.SessionSubCommand;
@@ -106,6 +107,7 @@ public final class DevToolCommand extends CommandBase {
         register(new ScreenshotSubCommand());
         register(new ScreenshotsSubCommand());
         register(new TourSubCommand());
+        register(new WalkSubCommand());
         register(new ClientSubCommand());
         register(new BaublesSubCommand());
         register(new InboxSubCommand());

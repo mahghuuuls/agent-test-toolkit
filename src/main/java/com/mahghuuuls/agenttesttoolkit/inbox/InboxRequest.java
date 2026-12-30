@@ -215,6 +215,15 @@ public final class InboxRequest {
             return args.length < 2 || "stop".equals(args[0]) ? refused(id, line, verb, REASON_BAD_ARGUMENTS)
                     : new InboxRequest(id, line, verb, "devtool tour " + join(args), null, null, null, true);
         }
+        if ("walk".equals(verb)) {
+            // Answered at once, or with wait=done when the person has ended the tour.
+            boolean start = args.length >= 2 && "start".equals(args[0]);
+            boolean ok = start || args.length >= 4 && "add".equals(args[0])
+                    || args.length >= 1 && args.length <= 2 && "stop".equals(args[0]);
+            boolean waited = start && Arrays.asList(args).contains("wait=done");
+            return ok ? new InboxRequest(id, line, verb, "devtool walk " + join(args), null, null, null, waited)
+                    : refused(id, line, verb, REASON_BAD_ARGUMENTS);
+        }
         if ("client".equals(verb)) {
             // client reconnect [awaySeconds] | respawn | close | quit, a player action, or an
             // input or screen step, to the operator's own client, or after for <player> to that

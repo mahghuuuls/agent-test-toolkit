@@ -21,7 +21,7 @@ Records go to `latest.log`, alongside Forge output and the output of the mod und
 
 ## Every record type
 
-104 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
+107 in total. The name in brackets is the whole vocabulary: nothing else appears, and these names do not change.
 
 **Written only when their category is enabled.** These are the observed game events, and they are the only ones you can turn off.
 
@@ -97,6 +97,9 @@ A target's `ENTITY_DAMAGE` comes before its `ENTITY_DEATH`, and before a `LOG_CO
 | `SCREENSHOT_GROUP_PLAYER` | From 1.15.0, one a player right after its group: `group`, `player`, `label`, `outcome` (`saved`, `failed`, `left` or `late`), and `file`, `frameClientTick` and `reason` once the client reported |
 | `PICTURE_TOUR` | From 1.16.0, when a `devtool tour` is over: `label` `player` `asked` `saved` `failed` `landMissing` `notReached` `returned` `endedBy` |
 | `PICTURE_TOUR_STOP` | From 1.16.0, one a place, right after its tour: `tour` `place` (its number from 1) `label` `outcome` (`saved` `failed` `landMissing` `notReached`), `file` and `frameClientTick` when saved, `reason` when not, and `x` `y` `z` `yaw` `pitch` as asked; from 1.17.0 `eyesInBlock` and `viewCovered` as the picture's record has them |
+| `WALK` | from 1.17.0, a tour that a person answers: `action` (`ready`, `started`, `ended`) `label` `player`; `ready` has `places` and `limitTicks`; `started` has `keys` (`arrows`, `numpad`) and `keysTaken=true` when another key binding has one of them; `ended` has `good` `wrong` `notAnswered` `endedBy` (`done` `player` `stop` `limit` `left` `died` `sessionStopped` `serverStopping`, or `error` with an `ERROR` record) `returned` |
+| `WALK_ANSWER` | from 1.17.0, at each answer: `label` `player` `place` (its name) `index` (from 1) `answer` (`good`, `wrong`) `note` `file` (or `pictureReason`, why there is no picture), and where the person stood: `dimension` `posX/Y/Z` `yaw` `pitch`. A note comes in a second record; the last one of a place counts |
+| `WALK_PLACE` | from 1.17.0, one a place, right before `WALK action=ended`: `label` `player` `place` `index` `answer` (`good`, `wrong`, `notAnswered`) `note` `file` `pictureReason`, and `x` `y` `z` `yaw` `pitch` as asked |
 | `PARTICLES` | From 1.14.0, always `side=CLIENT`: the new particles of one client tick while `particles` records: `asked` (vanilla types with counts, as the world was asked), `box` around them, and `added` (classes with counts, really added) |
 | `CAMERA_TRACE` | From 1.14.0, always `side=CLIENT`: the camera of one client tick while `camera` records: `frames`, `yaw`, `pitch`, `roll` as mods left them, `drawnYaw`, `drawnPitch`, `drawnRoll` as drawn, `rollMin`, `rollMax` |
 | `POSE` | From 1.14.0, always `side=CLIENT`: the angles a player's model was drawn with, for `devtool client pose`: `player`, `playerUuid`, `head`, `body`, `rightArm`, `leftArm`, `rightLeg`, `leftLeg` and their pivots, `rightArmPose`, `leftArmPose`, `swing`, `sneaking`, `riding`, `mainHand`, `offHand`, `view`, `requestTick`, and from 1.15.0 `bodyYaw` and `headYaw`, the directions in the world |

@@ -404,6 +404,15 @@ public enum EventType {
     /** {@code devtool item compare}: whether the item in one hand is still the same. From 1.16.0. */
     ITEM_COMPARE,
 
+    /** A tour that a person walks and answers: ready, started, ended. From 1.17.0. */
+    WALK,
+
+    /** One place of such a tour with its last answer, at the end. From 1.17.0. */
+    WALK_PLACE,
+
+    /** One answer, when it is given. From 1.17.0. */
+    WALK_ANSWER,
+
     /** The person's "look at this" key: a picture, and the place and block they looked at. Client only. From 1.17.0. */
     LOOK,
 

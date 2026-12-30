@@ -11,6 +11,7 @@ import com.mahghuuuls.agenttesttoolkit.hold.Holds;
 import com.mahghuuuls.agenttesttoolkit.logging.RecordContext;
 import com.mahghuuuls.agenttesttoolkit.logging.ToolkitLog;
 import com.mahghuuuls.agenttesttoolkit.tour.Tours;
+import com.mahghuuuls.agenttesttoolkit.walk.Walks;
 import com.mahghuuuls.agenttesttoolkit.wait.HoldWait;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -176,7 +177,8 @@ public final class HoldSubCommand implements SubCommand {
         Request request = parse(Arrays.copyOfRange(args, 1, args.length), new double[] {
                 player.posX, player.posY, player.posZ, player.rotationYaw, player.rotationPitch});
         Holds.HeldPlayer held = HoldTicker.of(player);
-        String refused = Tours.isOn(player.getUniqueID()) ? Tours.KEY_ACTIVE : refusal(held);
+        String tour = onTour(player);
+        String refused = tour != null ? tour : refusal(held);
         if (refused != null) {
             ToolkitLog.error("Hold refused (" + refused + ")", player.getName());
             throw new CommandException(refused, player.getName());
@@ -209,6 +211,12 @@ public final class HoldSubCommand implements SubCommand {
         // ended on its own already, and its own record says how.
         Replies.send(sender, released == null ? "[DevToolkit] " + player.getName() + " is not held."
                 : "[DevToolkit] Released " + player.getName() + " after " + released.getHeldTicks() + " ticks.");
+    }
+
+    /** The refusal of a step that would take a player from a tour that has them; null when none has. */
+    static String onTour(EntityPlayerMP player) {
+        return Tours.isOn(player.getUniqueID()) ? Tours.KEY_ACTIVE
+                : Walks.isOn(player.getUniqueID()) ? Walks.KEY_ACTIVE : null;
     }
 
     /**

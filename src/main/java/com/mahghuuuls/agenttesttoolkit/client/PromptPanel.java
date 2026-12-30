@@ -42,6 +42,8 @@ import java.util.List;
  * replacing it; it goes when its ticks pass (counted while paused too, as they are a reading time
  * and not a wait), when the history is shown again, and when the client leaves the server.
  *
+ * <p>The owner's tour has the place above a checkpoint, and stays until that tour is over.
+ *
  * <p>A line the player must see, such as that their input is recorded, has a place of its own above
  * both, so neither a checkpoint nor a later failure takes it away; it goes as a notice does, except
  * that showing the history again leaves it.
@@ -66,6 +68,9 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
     /** The line the player must see, or null, and its ticks left; client thread only. */
     private String told;
     private int toldTicks;
+    /** The owner's tour: its title and lines, or null; it stays until its own class takes it away. Client thread only. */
+    private String walkTitle;
+    private List<String> walkLines;
 
     private static final class Shown {
         final String token;
@@ -100,9 +105,15 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
     }
 
     /** Shows a line the player must see above everything else in the panel, for this many client ticks. Client thread. */
-    void tell(String text, int ticks) {
+    public void tell(String text, int ticks) {
         told = text;
         toldTicks = ticks;
+    }
+
+    /** Shows the owner's tour, over a checkpoint; null takes it away. Client thread. */
+    public void showWalk(String title, List<String> lines) {
+        walkTitle = title;
+        walkLines = lines;
     }
 
     /** The line the player must see, or null. Client thread. */
@@ -182,7 +193,7 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
         String currentNotice = notice;
         String currentTold = told;
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL
-                || (current == null && currentNotice == null && currentTold == null)) {
+                || (current == null && currentNotice == null && currentTold == null && walkTitle == null)) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
@@ -199,13 +210,11 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
         if (currentTold != null) {
             rows.addAll(font.listFormattedStringToWidth(currentTold, textWidth));
         }
+        if (walkTitle != null) {
+            addTitled(rows, font, textWidth, walkTitle, walkLines);
+        }
         if (current != null) {
-            for (String part : font.listFormattedStringToWidth(TextFormatting.BOLD + current.label, textWidth)) {
-                rows.add(TextFormatting.GOLD + "" + TextFormatting.BOLD + part);
-            }
-            for (String line : current.lines) {
-                rows.addAll(font.listFormattedStringToWidth(line, textWidth));
-            }
+            addTitled(rows, font, textWidth, current.label, current.lines);
         }
         if (currentNotice != null) {
             // Last, so a checkpoint keeps its rows when the panel cannot fit them all.
@@ -248,6 +257,15 @@ public final class PromptPanel implements ToolkitChannel.PanelReceiver {
             GlStateManager.enableBlend();
         } else {
             GlStateManager.disableBlend();
+        }
+    }
+
+    private static void addTitled(List<String> rows, FontRenderer font, int textWidth, String title, List<String> lines) {
+        for (String part : font.listFormattedStringToWidth(TextFormatting.BOLD + title, textWidth)) {
+            rows.add(TextFormatting.GOLD + "" + TextFormatting.BOLD + part);
+        }
+        for (String line : lines) {
+            rows.addAll(font.listFormattedStringToWidth(line, textWidth));
         }
     }
 
