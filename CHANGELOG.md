@@ -21,6 +21,7 @@
 
 - **Answers that got lost.** When another program, such as a virus scanner, held an answer, status, result, snapshot or clip file for a moment, the file was never written. The toolkit now tries again for up to 10 seconds while the game goes on, and at a normal close for up to 2 seconds.
 - **Held keys that some mods did not see.** A key held with `raw=true`, and Shift, Ctrl or Alt held by a step, read as up on standard Forge for mods that loaded before the toolkit. It is now set before other mods run. `downTicks` and `listenersBefore` in the record say how long it was down and who still ran earlier.
+- **A refused tour said "No hold".** `devtool tour` said "No hold" for a player who is dead or rides something, although no hold was asked for. It now says "Refused". `devtool hold` says the same; the keys did not change.
 
 ### Compatibility
 
