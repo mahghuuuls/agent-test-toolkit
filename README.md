@@ -306,7 +306,7 @@ Two parts of this overlap things that exist. The honest comparison matters more 
 
 Two places carry released builds:
 
-- **CurseForge.** The project page is titled **Agent Diagnostics Toolkit**, not Agent Test Toolkit. That platform reserves `Test` as a release-stage word, so the page had to be named differently. Same mod, same `agenttesttoolkit` mod id, same jar.
+- **CurseForge.** The project page is titled **AgentTestToolkit**, in one word. Its address still has the earlier name, `agent-diagnostics-toolkit`. Same mod, same `agenttesttoolkit` mod id, same jar.
 - **GitHub Releases**, on this repository, with the jar attached to the tag.
 
 Each release records the SHA-256 of its jar in the release notes. To check what you downloaded:
